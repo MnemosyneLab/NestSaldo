@@ -6,7 +6,8 @@ struct AssetSankeyChart: View {
     let strings: AppLocalization
     @Binding var selection: String?
     @Environment(\.themePalette) private var palette
-    @State private var viewportWidth: CGFloat = AssetSankeyLayout.width
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var viewportWidth: CGFloat = 0
 
     @State private var position = ScrollPosition()
     @State private var visibleRect = CGRect.zero
@@ -90,7 +91,7 @@ struct AssetSankeyChart: View {
                 if visibleRect.minX > 1 { scrollHint(.leading) }
             }
             .overlay(alignment: .trailing) {
-                if width + 4 > viewportWidth + 1,
+                if viewportWidth > 0, width + 4 > viewportWidth + 1,
                    visibleRect.isEmpty || visibleRect.maxX < width + 3 { scrollHint(.trailing) }
             }
             .chartHoverCard(hover)
@@ -128,6 +129,7 @@ struct AssetSankeyChart: View {
                 .background(palette.panelSurface.opacity(0.88), in: shape)
                 .overlay { shape.strokeBorder(highlighted ? palette.selectionOutline : palette.panelBorder,
                                               lineWidth: highlighted || palette.increasedContrast ? 1 : 0.5) }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: highlighted)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(exact?.label ?? label)
@@ -175,8 +177,10 @@ struct AssetSankeyChart: View {
     }
 
     private func totalShareText(for row: FinancialChartRow) -> String? {
-        guard let rootAmount = data.nodes.first(where: { $0.level == .total })?.amount.flatMap(Double.init),
-              rootAmount > 0, let value = row.coordinate, value > 0, value < rootAmount else { return nil }
+        guard let root = data.nodes.first(where: { $0.level == .total }),
+              row.id != root.id,
+              let rootAmount = root.amount.flatMap(Double.init),
+              rootAmount > 0, let value = row.coordinate, value > 0 else { return nil }
         let pct = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), (value / rootAmount) * 100)
         return MoneyText.percentage(pct, strings: strings)
     }
@@ -194,14 +198,18 @@ struct AssetSankeyChart: View {
             return []
         }
         let byID = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0) })
+        let childrenBySource = Dictionary(grouping: layout.ribbons, by: \.sourceID)
         var result: Set<String> = [targetID]
         var current = byID[targetID]
         while let parentID = current?.parentID {
             result.insert(parentID)
             current = byID[parentID]
         }
-        for ribbon in layout.ribbons where ribbon.sourceID == targetID {
-            result.insert(ribbon.id)
+        var queue = [targetID]
+        while let nodeID = queue.popLast() {
+            for ribbon in childrenBySource[nodeID] ?? [] where result.insert(ribbon.id).inserted {
+                queue.append(ribbon.id)
+            }
         }
         return result
     }

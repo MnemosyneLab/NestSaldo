@@ -608,13 +608,18 @@ struct ReturnAnalysisScreen: View {
         .help(strings.performance("calendarNext"))
         .accessibilityIdentifier("return-calendar-next")
 
-        if !compact {
-            Button(strings.performance("calendarToday")) {
-                navigation.showCalendarMonth(context.defaultMonth)
+        Button {
+            navigation.showCalendarMonth(context.defaultMonth)
+        } label: {
+            if compact {
+                PageActionLabel(title: strings.performance("calendarToday"), symbol: "calendar", iconOnly: true)
+            } else {
+                Text(strings.performance("calendarToday"))
             }
-            .disabled(cursor == context.defaultMonth)
-            .accessibilityIdentifier("return-calendar-today")
         }
+        .disabled(cursor == context.defaultMonth)
+        .help(strings.performance("calendarToday"))
+        .accessibilityIdentifier("return-calendar-today")
 
         GlassSegmentedPicker(title: strings.performance("calendarPeriod"), selection: $navigation.yearView,
                              options: [false, true], accessibilityID: "return-calendar-period") {

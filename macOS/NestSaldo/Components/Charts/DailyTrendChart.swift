@@ -46,7 +46,7 @@ struct DailyTrendChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             plot.frame(height: 205)
-            if connections?.contains(where: \.provisional) == true {
+            if connections?.contains(where: \.provisional) == true || points.contains(where: { $0.row.state == .provisional }) {
                 provisionalLegend
             }
         }
@@ -66,17 +66,32 @@ struct DailyTrendChart: View {
             let ticks = ChartCivilDay.axisDates(in: dates, maximumCount: compact ? 3 : 5)
             let coordinates = points.compactMap(\.row.coordinate)
             let amountAxis = percentageAxis ? nil : AmountAxis(values: coordinates)
-            let includesBothSigns = coordinates.contains { $0 < 0 } && coordinates.contains { $0 > 0 }
-            let areaBaseline = includesBothSigns ? 0 : amountAxis?.ticks.first ?? coordinates.min() ?? 0
+            let hasNegative = coordinates.contains { $0 < 0 }
+            let hasPositive = coordinates.contains { $0 > 0 }
+            let hasZeroBaseline = hasNegative && (hasPositive || coordinates.contains { $0 == 0 })
+            let areaBaseline = hasZeroBaseline ? 0 : amountAxis?.ticks.first ?? coordinates.min() ?? 0
             let showRoutineDots = coordinates.count <= 2
+            let fillOpacity = palette.scheme == .dark ? 0.22 : 0.14
             let areaGradient = LinearGradient(
+                colors: [palette.series.opacity(fillOpacity), palette.series.opacity(0.0)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            let negativeAreaGradient = LinearGradient(
+                colors: [palette.series.opacity(0.0), palette.series.opacity(fillOpacity)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            let mixedAreaGradient = LinearGradient(
                 colors: [
-                    palette.series.opacity(palette.scheme == .dark ? 0.22 : 0.14),
-                    palette.series.opacity(0.0),
+                    palette.series.opacity(fillOpacity * 0.85),
+                    palette.series.opacity(0.03),
+                    palette.series.opacity(fillOpacity * 0.85),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
+            let pointAreaGradient = hasNegative ? (hasPositive ? mixedAreaGradient : negativeAreaGradient) : areaGradient
             let hoveringDate = hover.flatMap { ChartCivilDay.date($0.detail.id) }
             let highlightedDate = hoveringDate ?? points.first(where: { $0.id == selection })?.date
 
@@ -84,7 +99,15 @@ struct DailyTrendChart: View {
                 if let connections {
                     ForEach(connections) { edge in
                         if !edge.provisional {
-                            connectedArea(edge, baseline: areaBaseline, gradient: areaGradient)
+                            let edgeGradient: LinearGradient = {
+                                guard hasZeroBaseline, let start = edge.start.row.coordinate, let end = edge.end.row.coordinate else {
+                                    return pointAreaGradient
+                                }
+                                if start >= 0 && end >= 0 { return areaGradient }
+                                if start <= 0 && end <= 0 { return negativeAreaGradient }
+                                return mixedAreaGradient
+                            }()
+                            connectedArea(edge, baseline: areaBaseline, gradient: edgeGradient)
                         }
                         connectedLine(edge, color: edge.provisional ? palette.chartTone(.warning) : palette.series)
                     }
@@ -95,12 +118,12 @@ struct DailyTrendChart: View {
                                      yStart: .value(valueTitle, areaBaseline),
                                      yEnd: .value(valueTitle, value),
                                      series: .value(strings.text(.chartSegment), "area-\(point.segment)"))
-                                .foregroundStyle(areaGradient)
+                                .foregroundStyle(pointAreaGradient)
                                 .accessibilityHidden(true)
                         }
                     }
                 }
-                if includesBothSigns {
+                if hasZeroBaseline {
                     RuleMark(y: .value(valueTitle, 0))
                         .foregroundStyle(palette.chartGrid)
                         .lineStyle(StrokeStyle(lineWidth: 1))
@@ -178,8 +201,11 @@ struct DailyTrendChart: View {
                 let title = matched.first.flatMap { observationTitle?($0) } ?? strings.civilDate(id)
                 if let point = matched.first, matched.count == 1 {
                     let present = point.row.amount != nil || point.row.percentage != nil
+                    let text = readoutValue(point)
+                    let isSignedReadout = percentageAxis || text.hasPrefix("+") || text.hasPrefix("−")
+                    let tone = isSignedReadout ? MoneyText.changeTone(for: point.row.percentage ?? point.row.amount?.amount) : nil
                     return ChartHoverDetail(id: id, title: title,
-                                            primary: present ? .init(readoutValue(point)) : nil,
+                                            primary: present ? .init(text, tone: tone) : nil,
                                             status: point.row.state == .verified ? nil
                                                 : .init(point.row.qualityText(strings),
                                                         tone: point.row.state == .missing ? .neutral : .warning))
@@ -241,6 +267,7 @@ struct DailyTrendChart: View {
                     Text(verbatim: axisUnit)
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
+                        .padding(.bottom, 5)
                 }
             }
             .accessibilityLabel(accessibilityTitle)
@@ -255,7 +282,7 @@ struct DailyTrendChart: View {
     }
 
     private var axisUnit: String? {
-        percentageAxis ? "%" : points.lazy.compactMap { $0.row.amount?.currency }.first
+        percentageAxis ? nil : points.lazy.compactMap { $0.row.amount?.currency }.first
     }
 
     private var provisionalLegend: some View {

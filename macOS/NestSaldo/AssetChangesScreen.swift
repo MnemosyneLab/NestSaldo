@@ -636,7 +636,7 @@ struct AssetChangesScreen: View {
     @ViewBuilder
     private func contributionRows(_ groups: [AssetChangeGroup], rows: [AssetChangeDriver], query: AssetChangesQuery) -> some View {
         if groups.isEmpty {
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 AlternatingRows(rows, isSelected: { navigation.selectedDriver == $0.id }, interactive: true) {
                     driverRow($0, query: query)
                 }
@@ -646,7 +646,7 @@ struct AssetChangesScreen: View {
                 ForEach(groups) { group in
                     VStack(alignment: .leading, spacing: 6) {
                         driverTotal(groupName(group), amount: group.amount, id: "asset-change-group-" + group.id)
-                        VStack(spacing: 2) {
+                        VStack(spacing: 0) {
                             AlternatingRows(group.rows ?? [], isSelected: { navigation.selectedDriver == $0.id }, interactive: true) {
                                 driverRow($0, query: query)
                             }

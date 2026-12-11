@@ -404,23 +404,27 @@ struct LedgerDataTable<Row: Identifiable>: View {
         Group {
             if !isWide, let compactColumns, columns.contains(where: \.wideOnly) {
                 if scrollsVertically {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ScrollViewReader { proxy in
-                            ScrollView {
-                                compactTable(compactColumns, takeKeyboardFocus: keyboardFocus.take)
-                            }
-                            .frame(height: 394)
-                            .accessibilityIdentifier(accessibilityID + "-scroll")
-                            .background(alignment: .topLeading) {
-                                tableKeyboard(rows: rows, openFallback: { compactDetailID = $0.id }) { id in
-                                    proxy.scrollTo(id)
+                    let rowsToRender = displayedRows
+                    DataTableCard(focused: tableFocused) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ScrollViewReader { proxy in
+                                ScrollView {
+                                    compactTable(compactColumns, rows: rowsToRender, wrappedInCard: false,
+                                                 takeKeyboardFocus: keyboardFocus.take)
+                                }
+                                .frame(height: 394)
+                                .accessibilityIdentifier(accessibilityID + "-scroll")
+                                .background(alignment: .topLeading) {
+                                    tableKeyboard(rows: rowsToRender, openFallback: { compactDetailID = $0.id }) { id in
+                                        proxy.scrollTo(id)
+                                    }
                                 }
                             }
+                            rowCount
                         }
-                        rowCount
                     }
                 } else {
-                    compactTable(compactColumns)
+                    compactTable(compactColumns, rows: displayedRows)
                 }
             } else {
                 table()
@@ -442,11 +446,12 @@ struct LedgerDataTable<Row: Identifiable>: View {
         return LedgerDataSort.sorted(rows, by: columns[sortColumn], ascending: sortAscending)
     }
 
-    private func compactTable(_ compact: LedgerCompactColumns<Row>, takeKeyboardFocus: (() -> Void)? = nil) -> some View {
+    private func compactTable(_ compact: LedgerCompactColumns<Row>, rows: [Row], wrappedInCard: Bool = true,
+                              takeKeyboardFocus: (() -> Void)? = nil) -> some View {
         LedgerCompactRows(rows: rows, columns: columns, compact: compact, selectedRow: selectedRow,
                           accessibilityID: accessibilityID, rowIdentifier: rowIdentifier, openRow: openRow,
                           keyboardOpenRow: keyboardOpenRow, detailID: $compactDetailID,
-                          takeKeyboardFocus: takeKeyboardFocus)
+                          takeKeyboardFocus: takeKeyboardFocus, wrappedInCard: wrappedInCard)
     }
 
     private func table() -> some View {

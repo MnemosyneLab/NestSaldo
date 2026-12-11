@@ -537,36 +537,18 @@ private struct ChartHoverCard: ViewModifier {
                     } else {
                         max(4, above)
                     }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(verbatim: hover.detail.title)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        if let primary = hover.detail.primary {
-                            Text(verbatim: primary.text)
-                                .font(.financialAmount(size: 14))
-                                .financialValueTone(primary.tone)
-                        }
-                        ForEach(Array(hover.detail.rows.enumerated()), id: \.offset) { _, row in
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text(verbatim: row.label).foregroundStyle(.secondary)
-                                Spacer(minLength: 2)
-                                Text(verbatim: row.value.text).monospacedDigit()
-                                    .financialValueTone(row.value.tone)
-                            }
-                            .font(.caption)
-                        }
-                        if let status = hover.detail.status {
-                            StatusBadge(label: status.text,
-                                        symbol: status.tone == .warning ? "exclamationmark.circle" : "info.circle",
-                                        tone: status.tone)
-                                .font(.caption)
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        hoverContent(hover.detail)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .frame(minWidth: min(136, maxCardWidth), alignment: .leading)
+                            .fixedSize(horizontal: true, vertical: true)
+                        hoverContent(hover.detail)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .frame(width: maxCardWidth, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .lineLimit(2)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 8)
-                    .frame(minWidth: min(136, maxCardWidth), maxWidth: maxCardWidth, alignment: .leading)
-                    .fixedSize(horizontal: true, vertical: true)
                     .background(reduceTransparency ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor)) : AnyShapeStyle(.regularMaterial),
                                 in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay {
@@ -575,14 +557,47 @@ private struct ChartHoverCard: ViewModifier {
                     }
                     .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
+                    .frame(maxWidth: maxCardWidth, alignment: .topLeading)
                     .offset(x: x, y: y)
                     .transition(.opacity)
                 }
+            }
+            .onChange(of: hover == nil) { _, empty in
+                if empty { cardSize = .zero }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hover != nil)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+
+    private func hoverContent(_ detail: ChartHoverDetail) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(verbatim: detail.title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if let primary = detail.primary {
+                Text(verbatim: primary.text)
+                    .font(.financialAmount(size: 14))
+                    .financialValueTone(primary.tone)
+            }
+            ForEach(Array(detail.rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: row.label).foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Text(verbatim: row.value.text).monospacedDigit()
+                        .financialValueTone(row.value.tone)
+                }
+                .font(.caption)
+            }
+            if let status = detail.status {
+                StatusBadge(label: status.text,
+                            symbol: status.tone == .warning ? "exclamationmark.circle" : "info.circle",
+                            tone: status.tone)
+                    .font(.caption)
+            }
+        }
+        .lineLimit(2)
     }
 }
 

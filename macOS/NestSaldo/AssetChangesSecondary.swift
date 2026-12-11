@@ -92,9 +92,13 @@ struct AssetChangesTrendView: View {
         Menu {
             ForEach(Self.metricGroups, id: \.key) { group in
                 Section(strings.asset("metricGroup." + group.key)) {
-                    ForEach(group.items, id: \.self) { item in
-                        Button(metricName(item)) { metric = item }
+                    Picker(strings.asset("metricGroup." + group.key), selection: $metric) {
+                        ForEach(group.items, id: \.self) { item in
+                            Text(metricName(item)).tag(item)
+                        }
                     }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
             }
         } label: {
@@ -350,11 +354,13 @@ struct AssetChangesCategoriesView: View {
             .fixedSize()
 
             Menu {
-                ForEach(Self.categories, id: \.self) { category in
-                    Button(strings.assetLabel("category", category, fallback: strings.asset("categoryType"))) {
-                        categoryType = category
+                Picker(strings.asset("categoryType"), selection: $categoryType) {
+                    ForEach(Self.categories, id: \.self) { category in
+                        Text(strings.assetLabel("category", category, fallback: strings.asset("categoryType"))).tag(category)
                     }
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             } label: {
                 Label(strings.assetLabel("category", categoryType, fallback: strings.asset("categoryType")),
                       systemImage: "square.grid.2x2").insightMenuLabel()
@@ -377,7 +383,7 @@ struct AssetChangesCategoriesView: View {
 
         if let rows = result.rows, !rows.isEmpty, result.available {
             let maxMagnitude = rows.compactMap { $0.amount.flatMap { Double($0.amount) } }.map(abs).filter(\.isFinite).max() ?? 0
-            LazyVStack(spacing: 2) {
+            LazyVStack(spacing: 0) {
                 AlternatingRows(rows, isSelected: { selectedCategory == $0.id }, interactive: true) { row in
                     let magnitude = row.amount.flatMap { Double($0.amount) }.map(abs) ?? 0
                     let barRatio = maxMagnitude > 0 ? min(1, magnitude / maxMagnitude) : 0
@@ -491,6 +497,7 @@ struct InsightModeBar<Mode: View, Actions: View>: View {
 
 private struct InsightMenuLabel: ViewModifier {
     @Environment(\.themePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     func body(content: Content) -> some View {
@@ -504,6 +511,7 @@ private struct InsightMenuLabel: ViewModifier {
         .background(hovering ? palette.rowHover : palette.insetSurface, in: .capsule)
         .overlay { Capsule().strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5) }
         .contentShape(.capsule)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovering)
         .onHover { hovering = $0 }
     }
 }

@@ -110,21 +110,20 @@ struct AssetStructureView: View {
     }
 
     private func legend(_ keys: [String], focus: String?) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), alignment: .leading)], alignment: .leading, spacing: 5) {
+        AssetStructureLegendFlow(spacing: 6) {
             ForEach(keys, id: \.self) { key in
                 let pinned = pinnedCategory == key
                 let highlighted = focus == key
                 Button {
                     pinnedCategory = pinned ? nil : key
                 } label: {
-                    Label {
-                        Text(strings.assetClass(key)).fixedSize(horizontal: false, vertical: true)
-                    } icon: {
+                    HStack(spacing: 5) {
                         Circle().fill(palette.categorySeries(AllocationClassStyle.index(key)))
                             .frame(width: 8, height: 8).accessibilityHidden(true)
+                        Text(strings.assetClass(key)).lineLimit(1)
                     }
-                    .font(.caption)
-                    .padding(.horizontal, 7)
+                    .font(.caption.weight(pinned ? .semibold : .regular))
+                    .padding(.horizontal, 8.5)
                     .padding(.vertical, 4)
                     .background(highlighted ? palette.selectionFill : palette.insetSurface, in: .capsule)
                     .overlay {
@@ -252,6 +251,7 @@ private struct AssetStructurePlot: View {
     let detail: (AssetStructureData.Point) -> ChartHoverDetail
 
     @Environment(\.themePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hover: ChartHover?
     private let byID: [String: Date]
     private let hitIndex: ChartDateIndex<AssetStructureData.Point>
@@ -359,6 +359,15 @@ private struct AssetStructurePlot: View {
                         }
                     }
                 }
+                .chartYAxisLabel(position: .topLeading, alignment: .leading, spacing: 4) {
+                    if !percentage {
+                        Text(verbatim: currency)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.bottom, 5)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: focusedCategory)
                 .chartPlotInteractions(hover: $hover, detail: { proxy, location in
                     proxy.value(atX: location.x, as: Date.self).flatMap { hitIndex.nearest(to: $0)?.value }.map(detail)
                 }) { proxy, location in
@@ -370,5 +379,48 @@ private struct AssetStructurePlot: View {
             }
         }
         .onChange(of: percentage) { hover = nil }
+    }
+}
+
+private struct AssetStructureLegendFlow: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var usedWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > maxWidth {
+                y += rowHeight + spacing
+                x = 0
+                rowHeight = 0
+            }
+            usedWidth = max(usedWidth, x + size.width)
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: proposal.width ?? usedWidth, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + size.width > bounds.maxX {
+                y += rowHeight + spacing
+                x = bounds.minX
+                rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }

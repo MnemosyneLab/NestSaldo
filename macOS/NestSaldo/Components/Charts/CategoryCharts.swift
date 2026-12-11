@@ -227,31 +227,24 @@ struct CategoryDonutChart: View {
                     let bounds = geometry[plot]
                     let innerWidth = min(124, max(72, min(bounds.width, bounds.height) * 0.50))
                     VStack(spacing: 2) {
-                        if !active {
-                            Text(strings.catalog("catalog.charts.largestSlice"))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
                         Text(focused.row.label)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        if let share = focused.row.shareText(strings) {
-                            Text(share)
+                        if let headline = focused.row.shareText(strings) ?? (total > 0 ? MoneyText.axis(focused.sectorSize / total * 100, strings: strings, percentage: true) : nil) {
+                            Text(headline)
                                 .font(.financialAmount(size: size >= 224 ? 22 : 20, weight: .semibold))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                         }
-                        if active {
-                            Text(focused.row.hoverValue(strings, style: .compact))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
+                        Text(focused.row.hoverValue(strings, style: .compact))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: innerWidth)
-                    .contentTransition(.opacity)
+                    .contentTransition(reduceMotion ? .identity : .opacity)
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: focused.id)
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: active)
                     .position(x: bounds.midX, y: bounds.midY)
@@ -376,15 +369,16 @@ struct CategoryDonutChart: View {
                     if let categoryArtwork {
                         EntityIcon(artwork: categoryArtwork(slice.id), size: 18)
                     }
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(slice.row.label)
+                                .font(.callout.weight(.medium))
                                 .lineLimit(1)
                             if let share = slice.row.shareText(strings) {
                                 Spacer(minLength: 4)
                                 Text(share)
-                                    .font(.caption.monospacedDigit().weight(.medium))
-                                    .foregroundStyle(.secondary)
+                                    .font(.caption.monospacedDigit().weight(.semibold))
+                                    .foregroundStyle(.primary)
                                     .fixedSize()
                             }
                         }

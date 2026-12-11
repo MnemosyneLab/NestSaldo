@@ -7,6 +7,7 @@ struct AssetWaterfallChart: View {
     var selectable: (AssetWaterfallStep) -> Bool = { _ in true }
     var changeAmountStyle: MoneyText.Style = .full
     @Environment(\.themePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var hoverSpace
     @State private var hover: ChartHover?
 
@@ -21,7 +22,7 @@ struct AssetWaterfallChart: View {
 
     private func rows(compact: Bool) -> some View {
         VStack(spacing: 0) {
-            ForEach(plot.bars) { bar in
+            ForEach(Array(plot.bars.enumerated()), id: \.element.id) { index, bar in
                 if bar.step.kind == .closing || bar.step.kind == .groupSubtotal { stepDivider }
                 Group {
                     if selectable(bar.step) {
@@ -38,11 +39,14 @@ struct AssetWaterfallChart: View {
                     }
                 }
                 .accessibilityIdentifier("waterfall-step-" + bar.id)
-                if bar.step.kind == .opening { stepDivider }
+                let nextIsChange = index + 1 < plot.bars.count && plot.bars[index + 1].step.kind == .change
+                if bar.step.kind == .opening || (bar.step.kind == .groupSubtotal && nextIsChange) { stepDivider }
             }
         }
         .overlayPreferenceValue(WaterfallTrackBounds.self) { tracks in
-            bridgeLines(tracks)
+            if !compact {
+                bridgeLines(tracks)
+            }
         }
     }
 
@@ -77,7 +81,8 @@ struct AssetWaterfallChart: View {
     }
 
     private func rowContent(_ bar: AssetWaterfallPlot.Bar, compact: Bool, isSelectable: Bool) -> some View {
-        let isHighlighted = isSelectable && (hover?.detail.id ?? selection) == bar.id
+        let isSelected = isSelectable && selection == bar.id
+        let isHovered = hover?.detail.id == bar.id
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(bar.step.row.label)
@@ -107,12 +112,14 @@ struct AssetWaterfallChart: View {
         .padding(.vertical, compact ? 5 : 3.5)
         .frame(maxWidth: .infinity)
         .background {
-            if isHighlighted {
+            if isSelected {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(palette.selectionFill)
-            } else if hover?.detail.id == bar.id {
+            } else if isHovered {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(palette.rowHover)
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovered)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isSelected)
         .contentShape(Rectangle())
     }
 

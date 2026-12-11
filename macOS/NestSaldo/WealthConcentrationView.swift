@@ -72,18 +72,31 @@ struct WealthConcentrationView: View {
     private func selectedDetail(_ entry: FinancialChartRow, drillID: String?) -> some View {
         SectionPanel(style: .inset) {
             ViewThatFits(in: .horizontal) {
-                HStack {
+                HStack(alignment: .center, spacing: 10) {
                     selectedReadout(entry).fixedSize(horizontal: true, vertical: false)
                     Spacer(minLength: 12)
                     drillButton(drillID)
+                    clearSelectionButton
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    selectedReadout(entry)
+                    HStack(alignment: .top, spacing: 8) {
+                        selectedReadout(entry)
+                        Spacer(minLength: 4)
+                        clearSelectionButton
+                    }
                     drillButton(drillID)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var clearSelectionButton: some View {
+        Button(strings.catalog("catalog.clear"), systemImage: "xmark") { selected = nil }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .help(strings.catalog("catalog.clear"))
     }
 
     private func selectedReadout(_ row: FinancialChartRow) -> some View {
@@ -108,7 +121,12 @@ struct WealthConcentrationView: View {
             Button {
                 changeBranch(id)
             } label: {
-                Label(copy("drill"), systemImage: "chevron.forward")
+                HStack(spacing: 4) {
+                    Text(copy("drill"))
+                    Image(systemName: "chevron.forward")
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
             }
             .accessibilityIdentifier("history-concentration-drill")
         }
@@ -160,19 +178,28 @@ struct WealthConcentrationView: View {
 
     private func rectangle(_ tile: AssetTreemapLayout.Tile, row: FinancialChartRow, classKey: String) -> some View {
         let bounds = tile.bounds
-        let highlighted = hover?.detail.id == row.id || selected == row.id
+        let isHovered = hover?.detail.id == row.id
+        let isSelected = selected == row.id
         let tint = palette.categorySeries(AllocationClassStyle.index(classKey))
-        let normal = palette.scheme == .dark ? 0.30 : 0.36
-        let emphasis = palette.scheme == .dark ? 0.38 : 0.54
-        let fill = palette.increasedContrast ? (highlighted ? 0.38 : 0.19) : highlighted ? emphasis : normal
+        let normal = palette.scheme == .dark ? 0.28 : 0.34
+        let hoverFill = palette.scheme == .dark ? 0.42 : 0.48
+        let selectedFill = palette.scheme == .dark ? 0.50 : 0.56
+        let fill: Double = if palette.increasedContrast {
+            isSelected ? 0.42 : isHovered ? 0.32 : 0.19
+        } else {
+            isSelected ? selectedFill : isHovered ? hoverFill : normal
+        }
+        let strokeColor: Color = isSelected ? palette.selectionOutline
+            : isHovered ? tint.opacity(palette.scheme == .dark ? 0.95 : 0.90) : tint.opacity(0.65)
+        let strokeWidth: CGFloat = isSelected ? (palette.increasedContrast ? 2.5 : 2.0)
+            : isHovered ? 1.5 : 0.75
         let insetWidth = max(1, bounds.width - 3)
         let insetHeight = max(1, bounds.height - 3)
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         return ZStack(alignment: .topLeading) {
             shape.fill(palette.panelSurface)
             shape.fill(tint.opacity(fill))
-            shape.strokeBorder(highlighted ? palette.selectionOutline : tint.opacity(0.65),
-                               lineWidth: highlighted ? (palette.increasedContrast ? 2.5 : 1.8) : 0.75)
+            shape.strokeBorder(strokeColor, lineWidth: strokeWidth)
             if let metrics = AssetTreemapLabelMetrics(tile: CGSize(width: insetWidth, height: insetHeight)) {
                 AssetTreemapTileLabel(name: row.label,
                                       share: row.shareRatio.map { MoneyText.ratio($0, strings: strings) },
@@ -185,7 +212,8 @@ struct WealthConcentrationView: View {
         .frame(width: insetWidth, height: insetHeight)
         .clipShape(shape)
         .position(x: bounds.midX, y: bounds.midY)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: highlighted)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovered)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isSelected)
     }
 
     @ViewBuilder private func coverage(_ data: WealthHistoryConcentration) -> some View {

@@ -11,6 +11,7 @@ struct LedgerCompactRows<Row: Identifiable>: View {
     let keyboardOpenRow: ((Row) -> Void)?
     @Binding var detailID: Row.ID?
     let takeKeyboardFocus: (() -> Void)?
+    var wrappedInCard = true
 
     @State private var hoveredRowID: Row.ID?
     @FocusState private var focusedRow: Row.ID?
@@ -19,15 +20,27 @@ struct LedgerCompactRows<Row: Identifiable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        DataTableCard {
-            LazyVStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                    let item = compact.title.cell(row)
-                    let amount = compact.value.cell(row)
-                    let isSelected = selectedRow.wrappedValue == row.id
-                    let isHovered = hoveredRowID == row.id
-                    VStack(spacing: 0) {
-                        HStack(alignment: .top, spacing: 8) {
+        Group {
+            if wrappedInCard {
+                DataTableCard {
+                    rowsContent
+                }
+            } else {
+                rowsContent
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var rowsContent: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                let item = compact.title.cell(row)
+                let amount = compact.value.cell(row)
+                let isSelected = selectedRow.wrappedValue == row.id
+                let isHovered = hoveredRowID == row.id
+                VStack(spacing: 0) {
+                    HStack(alignment: .center, spacing: 8) {
                             Button {
                                 selectedRow.wrappedValue = row.id
                                 if let takeKeyboardFocus {
@@ -66,9 +79,15 @@ struct LedgerCompactRows<Row: Identifiable>: View {
                             .accessibilityLabel(item.value)
                             .accessibilityValue(amount.value)
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
-                            .accessibilityIdentifier(rowIdentifier?(row) ?? "")
-                            columnDetails(row, title: compact.detailsTitle, item: item.value)
+                        .accessibilityIdentifier(rowIdentifier?(row) ?? "")
+                        columnDetails(row, title: compact.detailsTitle, item: item.value)
+                        if openRow != nil {
+                            Image(systemName: "chevron.forward")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
                         }
+                    }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7.5)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -119,11 +138,9 @@ struct LedgerCompactRows<Row: Identifiable>: View {
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
-                    }
                 }
             }
         }
-        .accessibilityElement(children: .contain)
     }
 
     private func columnDetails(_ row: Row, title: String, item: String) -> some View {

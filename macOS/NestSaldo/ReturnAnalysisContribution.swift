@@ -58,8 +58,13 @@ struct ReturnAnalysisContribution: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 12) {
                         Text(strings.performance("contributionTitle")).font(.headline).accessibilityAddTraits(.isHeader)
+                            .fixedSize(horizontal: true, vertical: false)
                         Spacer(minLength: 8)
-                        choices
+                        HStack(spacing: 10) {
+                            typePicker.fixedSize()
+                            groupPicker.fixedSize()
+                            orderPicker.fixedSize()
+                        }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text(strings.performance("contributionTitle")).font(.headline).accessibilityAddTraits(.isHeader)
@@ -555,7 +560,7 @@ private struct ReturnContributionInspector: View {
     private func amounts(_ values: [ReturnAnalysisContributionItem.Component]?, title: String) -> some View {
         if let values, !values.isEmpty {
             Text(strings.performance(title)).font(.headline).accessibilityAddTraits(.isHeader)
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 AlternatingRows(values) { value in
                     let name = value.accountId.flatMap(catalog.accountName)
                         ?? value.instrumentId.flatMap(catalog.displayName(forInstrument:))
