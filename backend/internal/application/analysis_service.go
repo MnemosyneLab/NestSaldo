@@ -311,6 +311,10 @@ func (s *AnalysisService) computeUncachedUniverse(ctx context.Context, query dom
 	return computeAnalysisForValuationUniverseContext(ctx, input, query, investmentOnly)
 }
 
+type analysisQuoteEvidenceRepository interface {
+	LoadAnalysisQuoteEvidence(context.Context, domain.HouseholdID, domain.AnalysisQuoteRead) ([]domain.InstrumentQuote, []domain.FXQuote, error)
+}
+
 type analysisSnapshotSourceRepository interface {
 	ReadAnalysisSnapshotSources(context.Context, domain.HouseholdID, []domain.DailyValuationSnapshot) (domain.PortfolioSnapshot, error)
 }
@@ -410,9 +414,13 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 	for index := range snapshots {
 		normalizeSnapshotZeroCash(&snapshots[index])
 	}
-	fxQuotes, err := s.repository.ListFXQuotes(ctx, portfolio.Household.ID)
-	if err != nil {
-		return AnalysisInputs{}, err
+	quoteReader, narrowQuotes := s.repository.(analysisQuoteEvidenceRepository)
+	var fxQuotes []domain.FXQuote
+	if !narrowQuotes || query.From == domain.LocalDate(originDate) {
+		fxQuotes, err = s.repository.ListFXQuotes(ctx, portfolio.Household.ID)
+		if err != nil {
+			return AnalysisInputs{}, err
+		}
 	}
 	loadQuotes := func(quoteIDs []domain.InstrumentID) ([]domain.InstrumentQuote, error) {
 		if batchReader, ok := s.repository.(AnalysisQuoteBatchRepository); ok {
@@ -437,7 +445,7 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 		var batch domain.HistoricalSnapshotBatch
 		var loadErr error
 		if openingReader, ok := s.repository.(AnalysisOpeningBatchRepository); ok {
-			reuseFullQuotes := query.Scope.Kind != domain.ScopeAccount || query.Scope.ID == ""
+			reuseFullQuotes := !narrowQuotes && (query.Scope.Kind != domain.ScopeAccount || query.Scope.ID == "")
 			if reuseFullQuotes {
 				fullQuoteIDs := planAnalysisQuoteDependencies(AnalysisInputs{Portfolio: portfolio, Snapshots: snapshots, Activities: activities}, query)
 				instrumentQuotes, err = loadQuotes(fullQuoteIDs)
@@ -468,8 +476,15 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 		}
 		snapshots = append(snapshots, opening)
 	}
-	if !quotesLoaded {
-		quoteIDs := planAnalysisQuoteDependencies(AnalysisInputs{Portfolio: portfolio, Snapshots: snapshots, Activities: activities}, query)
+	input := AnalysisInputs{Origin: *origin, Portfolio: portfolio, Snapshots: snapshots, Activities: activities}
+	if narrowQuotes {
+		read := planAnalysisQuoteRead(input, query, location)
+		instrumentQuotes, fxQuotes, err = quoteReader.LoadAnalysisQuoteEvidence(ctx, portfolio.Household.ID, read)
+		if err != nil {
+			return AnalysisInputs{}, err
+		}
+	} else if !quotesLoaded {
+		quoteIDs := planAnalysisQuoteDependencies(input, query)
 		instrumentQuotes, err = loadQuotes(quoteIDs)
 		if err != nil {
 			return AnalysisInputs{}, err
@@ -490,7 +505,9 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 		portfolio.OriginInstrumentSources = evidence.OriginInstrumentSources
 		portfolio.InstrumentPreferenceSources = evidence.InstrumentPreferenceSources
 	}
-	return AnalysisInputs{Origin: *origin, Portfolio: portfolio, Snapshots: snapshots, Activities: activities, InstrumentQuotes: instrumentQuotes, FXQuotes: fxQuotes}, nil
+	input.Portfolio = portfolio
+	input.InstrumentQuotes, input.FXQuotes = instrumentQuotes, fxQuotes
+	return input, nil
 }
 
 // Analyze is the application-facing convenience method used by future Desktop

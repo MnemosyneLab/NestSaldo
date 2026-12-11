@@ -810,14 +810,17 @@ func (u analysisUniverse) convertAmount(value decimal.Decimal, currency domain.C
 	return domain.ConvertFXAmount(value, currency, base, *quote)
 }
 
-func fxQuoteAt(quotes []domain.FXQuote, preferences []domain.FXPreference, householdID domain.HouseholdID, native, base domain.CurrencyCode, cutoff time.Time) *domain.FXQuote {
-	preferred := domain.QuoteSourceKind("")
+func analysisFXPreference(preferences []domain.FXPreference, householdID domain.HouseholdID, native, base domain.CurrencyCode) domain.QuoteSourceKind {
 	for _, preference := range preferences {
 		if preference.HouseholdID == householdID && ((preference.CurrencyA == native && preference.CurrencyB == base) || (preference.CurrencyA == base && preference.CurrencyB == native)) {
-			preferred = preference.SourceKind
-			break
+			return preference.SourceKind
 		}
 	}
+	return ""
+}
+
+func fxQuoteAt(quotes []domain.FXQuote, preferences []domain.FXPreference, householdID domain.HouseholdID, native, base domain.CurrencyCode, cutoff time.Time) *domain.FXQuote {
+	preferred := analysisFXPreference(preferences, householdID, native, base)
 	var selection currentQuoteSelection[*domain.FXQuote]
 	for index := range quotes {
 		quote := &quotes[index]
