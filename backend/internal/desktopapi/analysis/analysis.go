@@ -308,3 +308,32 @@ func fromCategoryActivityRefs(values []application.CategoryActivityRef) []Catego
 func fromAssetChangeSummary(value application.AssetChangeSummary) AssetChangeSummaryDTO {
 	return AssetChangeSummaryDTO{BeginningValue: wire.FromSignedMoneyPtr(value.BeginningValue), EndingValue: wire.FromSignedMoneyPtr(value.EndingValue), Change: wire.FromSignedMoneyPtr(value.Change), ChangeRate: decimalStringPtr(value.ChangeRate), ChangeRateMissingReason: value.ChangeRateMissingReason}
 }
+
+// CapturePeriod adapts the report and its frozen details in one pass.
+func (s *Service) CapturePeriod(ctx context.Context, query domain.AnalysisQuery, drivers []string) (PeriodCapture, error) {
+	value, err := s.app.CapturePeriodAnalysis(ctx, query, drivers)
+	if err != nil {
+		return PeriodCapture{}, apierror.Wrap(err)
+	}
+	out := PeriodCapture{
+		Income: fromCategories(value.Income), Expenses: fromCategories(value.Expenses),
+		AssetChange: fromAssetChange(value.AssetChange), Returns: fromReturnTrend(value.Returns),
+		Days:    make([]wire.ReturnDayDTO, 0, len(value.ReturnDays)),
+		Drivers: make([]wire.AssetDriverDetailDTO, 0, len(value.Drivers)),
+	}
+	for _, day := range value.ReturnDays {
+		out.Days = append(out.Days, fromReturnDay(day))
+	}
+	for _, driver := range value.Drivers {
+		out.Drivers = append(out.Drivers, fromAssetDriverDetail(driver))
+	}
+	return out, nil
+}
+
+type PeriodCapture struct {
+	Income, Expenses wire.CategoriesDTO
+	AssetChange      wire.AssetChangeDTO
+	Returns          wire.ReturnTrendDTO
+	Days             []wire.ReturnDayDTO
+	Drivers          []wire.AssetDriverDetailDTO
+}

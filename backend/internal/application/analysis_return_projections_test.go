@@ -613,6 +613,20 @@ func TestReturnCalendarCase43UsesValuationFallback(t *testing.T) {
 	if firstDay.ReturnAmount == nil || firstDay.ReturnAmount.Currency() != "USD" || !firstDay.ReturnAmount.Amount().IsZero() {
 		t.Fatalf("return cell amount = %+v, want 0 USD", firstDay.ReturnAmount)
 	}
+	// The shared period capture still validates native valuation against two
+	// different universes. It reads the portfolio once for both projections.
+	service.repository = repository
+	service.SetClock(service.analysis.now)
+	service.writes.init()
+	beforeReads := repository.reads
+	capture, err := service.CapturePeriodAnalysis(t.Context(), query, []string{"price_change"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repository.reads != beforeReads+1 || capture.AssetChange.ValuationForced == nil || *capture.AssetChange.ValuationForced != "base" || capture.Returns.ValuationForced != nil || capture.ReturnDays[0].ValuationForced != nil {
+		t.Fatalf("shared capture changed fallback or loaded the portfolio twice: reads=%d assets=%v returns=%v", repository.reads-beforeReads, capture.AssetChange.ValuationForced, capture.Returns.ValuationForced)
+	}
+
 	// Exercise the exported service path: flat returns previously short-circuited
 	// to an empty row list, so the new summary lost a fully known zero.
 	contribution, err := service.Contribution(t.Context(), query, ContributionTotalReturn, ContributionGroupInstrument, ContributionSortAmountDesc)

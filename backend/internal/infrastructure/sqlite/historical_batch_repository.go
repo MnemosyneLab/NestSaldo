@@ -126,6 +126,11 @@ func loadHistoricalSnapshotBatchQueryOptions(ctx context.Context, query queryer,
 	if err != nil {
 		return domain.HistoricalSnapshotBatch{}, err
 	}
+	return loadHistoricalSnapshotFacts(ctx, query, origin, portfolio, cutoff, reviewRead, includeActivities, includeInstrumentQuotes, includeFXQuotes, opening, false)
+}
+
+func loadHistoricalSnapshotFacts(ctx context.Context, query queryer, origin domain.HistoryOrigin, portfolio domain.PortfolioSnapshot, cutoff time.Time, reviewRead, includeActivities, includeInstrumentQuotes, includeFXQuotes bool, opening *analysisOpeningRead, boundActivities bool) (domain.HistoricalSnapshotBatch, error) {
+	householdID := origin.HouseholdID
 	originData, err := historyOriginDataQuery(ctx, query, origin.ID)
 	if err != nil {
 		return domain.HistoricalSnapshotBatch{}, err
@@ -159,19 +164,15 @@ func loadHistoricalSnapshotBatchQueryOptions(ctx context.Context, query queryer,
 		return domain.HistoricalSnapshotBatch{}, err
 	}
 	currentFXPreferences := portfolio.FXPreferences
-	if opening == nil {
-		currentFXPreferences, err = listFXPreferencesQuery(ctx, query, householdID)
-		if err != nil {
-			return domain.HistoricalSnapshotBatch{}, err
-		}
-	}
 	var activities []domain.Activity
 	if includeActivities {
-		loadActivities := listActivitiesUntilQuery
-		if reviewRead {
-			loadActivities = listReviewActivitiesUntilQuery
+		if boundActivities {
+			activities, err = listHistoricalContextActivities(ctx, query, householdID, cutoff, originData.Components)
+		} else if reviewRead {
+			activities, err = listReviewActivitiesUntilQuery(ctx, query, householdID, cutoff)
+		} else {
+			activities, err = listActivitiesUntilQuery(ctx, query, householdID, cutoff)
 		}
-		activities, err = loadActivities(ctx, query, householdID, cutoff)
 		if err != nil {
 			return domain.HistoricalSnapshotBatch{}, err
 		}
@@ -284,4 +285,18 @@ func listZeroAccountBaselines(ctx context.Context, query queryer, householdID do
 		result = append(result, domain.AccountValue{AccountID: id, Amount: amount, EffectiveAt: effective})
 	}
 	return result, rows.Err()
+}
+
+// Prefix activities are required for exact carry and recalculating reversals.
+// Bound the suffix before decoding and reuse the already-read origin balances.
+func listHistoricalContextActivities(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time, components []domain.HistoryOriginComponent) ([]domain.Activity, error) {
+	statement := correctedActivityCTE + `SELECT id, household_id, kind, reason, effective_at, effective_local_date, created_at, note, reverses_activity_id, correction_group_id, transaction_fx_rate, ordering_id FROM economic_activities WHERE household_id = ? AND nestsaldo_instant_key(effective_at) <= ? ORDER BY effective_at, created_at, ordering_id`
+	activities, err := readOrderedActivities(ctx, query, statement, []any{householdID.String(), instantKey(cutoff)}, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	if err := hydrateAnalysisActivities(ctx, query, activities); err != nil {
+		return nil, err
+	}
+	return domain.ReplayMoneyEffectsContext(ctx, activities, components)
 }

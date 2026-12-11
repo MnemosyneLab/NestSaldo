@@ -283,6 +283,11 @@ func foldAssetChange(result domain.PeriodAnalysisResult, forced string) AssetCha
 }
 
 func foldAssetChangeWithValuations(result domain.PeriodAnalysisResult, forced string, useDisplayValuations bool) AssetChangeResult {
+	asset, _ := foldAssetChangeAndWaterfall(result, forced, useDisplayValuations)
+	return asset
+}
+
+func foldAssetChangeAndWaterfall(result domain.PeriodAnalysisResult, forced string, useDisplayValuations bool) (AssetChangeResult, map[domain.AttributionBucket]decimal.Decimal) {
 	status := availability(result, forced)
 	waterfall, currency := aggregateAssetWaterfall(result)
 
@@ -303,7 +308,7 @@ func foldAssetChangeWithValuations(result domain.PeriodAnalysisResult, forced st
 		rows = append(rows, AssetChangeRow{Key: string(bucket), Label: assetBucketLabel(bucket), Bucket: bucket, Amount: signedPointer(amount, currency)})
 	}
 	groups := foldAssetGroups(waterfall, currency)
-	return AssetChangeResult{AnalysisAvailability: status, Summary: summary, Waterfall: rows, Groups: groups, ResidualIssueCount: countResidualIssues(result)}
+	return AssetChangeResult{AnalysisAvailability: status, Summary: summary, Waterfall: rows, Groups: groups, ResidualIssueCount: countResidualIssues(result)}, waterfall
 }
 
 func aggregateAssetWaterfall(result domain.PeriodAnalysisResult) (map[domain.AttributionBucket]decimal.Decimal, domain.CurrencyCode) {
@@ -450,15 +455,18 @@ func foldAssetGroups(waterfall map[domain.AttributionBucket]decimal.Decimal, cur
 }
 
 func foldAssetDriverDetail(result domain.PeriodAnalysisResult, forced, driverKey string) AssetDriverDetailResult {
-	status := availability(result, forced)
 	bucket := domain.AttributionBucket(strings.TrimSpace(driverKey))
+	waterfall, currency := aggregateAssetWaterfall(result)
+	summary := assetLevelSummary(result, TrendNetWorth, currency)
+	target := reconcileAssetWaterfall(waterfall, summary.Change)[bucket]
+	return foldAssetDriverWithTarget(result, availability(result, forced), bucket, target)
+}
+
+func foldAssetDriverWithTarget(result domain.PeriodAnalysisResult, status AnalysisAvailability, bucket domain.AttributionBucket, target decimal.Decimal) AssetDriverDetailResult {
 	byInstrument := make(map[string]decimal.Decimal)
 	byAccount := make(map[string]decimal.Decimal)
 	residualDetails := make([]AssetResidualDetail, 0)
 	var currency domain.CurrencyCode
-	waterfall, waterfallCurrency := aggregateAssetWaterfall(result)
-	summary := assetLevelSummary(result, TrendNetWorth, waterfallCurrency)
-	roundedWaterfall := reconcileAssetWaterfall(waterfall, summary.Change)
 	for _, day := range result.Days {
 		amount, amountCurrency, ok := assetBucketAmount(day, bucket)
 		if !ok {
@@ -475,13 +483,8 @@ func foldAssetDriverDetail(result domain.PeriodAnalysisResult, forced, driverKey
 		instrumentKey := analysisInstrumentGroupKey(component)
 		byInstrument[instrumentKey] = byInstrument[instrumentKey].Add(amount)
 	}
-	if target, ok := roundedWaterfall[bucket]; ok {
-		byAccount = reconcileDimensionAmounts(byAccount, target)
-		byInstrument = reconcileDimensionAmounts(byInstrument, target)
-	} else {
-		byAccount = reconcileDimensionAmounts(byAccount, decimal.Zero)
-		byInstrument = reconcileDimensionAmounts(byInstrument, decimal.Zero)
-	}
+	byAccount = reconcileDimensionAmounts(byAccount, target)
+	byInstrument = reconcileDimensionAmounts(byInstrument, target)
 	instrumentRows := make(map[string]AnalysisDimensionAmount, len(byInstrument))
 	for key, amount := range byInstrument {
 		instrumentID := key

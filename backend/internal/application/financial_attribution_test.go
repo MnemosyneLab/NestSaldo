@@ -3,11 +3,11 @@ package application
 import (
 	"context"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture/repos"
 )
@@ -263,7 +263,7 @@ func TestFinancialAttributionSerializesConcurrentRevision(t *testing.T) {
 	}
 	*now = now.AddDate(0, 0, 2)
 	repo := repos.New(db)
-	port := &blockingAttributionRepository{Repository: repo, port: repo, captured: make(chan struct{}), release: make(chan struct{})}
+	port := &blockingAttributionRepository{Repository: repo, financialHistoryRepository: repo, captured: make(chan struct{}), release: make(chan struct{})}
 	// Both services must share the same application's coordinator in this test.
 	s.repository = port
 	done := make(chan FinancialComparisonResult, 1)
@@ -298,20 +298,17 @@ func TestFinancialAttributionSerializesConcurrentRevision(t *testing.T) {
 
 type blockingAttributionRepository struct {
 	Repository
-	port              FinancialContextRepository
+	financialHistoryRepository
 	captured, release chan struct{}
-	calls             atomic.Int32
 }
 
-func (r *blockingAttributionRepository) ReadFinancialContextInputs(ctx context.Context, historical bool, ids []domain.AccountID, now time.Time) (FinancialContextInputs, error) {
-	input, err := r.port.ReadFinancialContextInputs(ctx, historical, ids, now)
-	if r.calls.Add(1) == 2 {
-		close(r.captured)
-		select {
-		case <-r.release:
-		case <-ctx.Done():
-			return FinancialContextInputs{}, ctx.Err()
-		}
+func (r *blockingAttributionRepository) ReadFinancialHistoryInputs(ctx context.Context, ids []domain.AccountID, plan func(domain.HistoryOrigin) (domain.FinancialHistoryRead, error)) (FinancialContextInputs, error) {
+	input, err := r.financialHistoryRepository.ReadFinancialHistoryInputs(ctx, ids, plan)
+	close(r.captured)
+	select {
+	case <-r.release:
+	case <-ctx.Done():
+		return FinancialContextInputs{}, ctx.Err()
 	}
 	return input, err
 }
@@ -409,7 +406,7 @@ func TestFinancialAttributionConcurrentExternalRevisionIsRejected(t *testing.T) 
 	}
 	*now = now.AddDate(0, 0, 2)
 	repo := repos.New(db)
-	port := &blockingAttributionRepository{Repository: repo, port: repo, captured: make(chan struct{}), release: make(chan struct{})}
+	port := &blockingAttributionRepository{Repository: repo, financialHistoryRepository: repo, captured: make(chan struct{}), release: make(chan struct{})}
 	s.repository = port
 	done := make(chan FinancialComparisonResult, 1)
 	errs := make(chan error, 1)
@@ -419,7 +416,13 @@ func TestFinancialAttributionConcurrentExternalRevisionIsRejected(t *testing.T) 
 		errs <- err
 	}()
 	<-port.captured
-	other := NewService(repo)
+	writer, err := sqlite.OpenExisting(db.Path)
+	if err != nil {
+		close(port.release)
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	other := NewService(sqlite.NewRepository(writer))
 	other.SetClock(s.clock)
 	if _, err := other.RecordChange(t.Context(), domain.MoneyAddedInput{HouseholdID: a.Account.HouseholdID, AccountID: a.Account.ID, Amount: mustMoney(t, "10", "CNY"), Reason: domain.ReasonIncome, EffectiveAt: now.AddDate(0, 0, -1)}); err != nil {
 		close(port.release)

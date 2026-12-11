@@ -102,32 +102,73 @@ func (s *Service) buildFinancialAttribution(ctx context.Context, in FinancialCom
 	if in.RightAsOf != "current" && in.LeftAsOf >= in.RightAsOf {
 		return FinancialComparisonResult{}, contextValidation("attribution requires leftAsOf before rightAsOf")
 	}
-	// Validate history and cutoffs before any maintenance. Unsupported scopes and
-	// current endpoints still return a comparison, but never fabricated returns.
-	inputs, now, provider, ttl, err := s.captureFinancialContext(ctx, true, ids)
+	unsupported := len(ids) > 1
+	current := right.AsOf == "current"
+	strictReadOnly := readOnlyFinancialAttribution(ctx)
+	day, _ := time.Parse(time.DateOnly, left.AsOf)
+	from := day.AddDate(0, 0, 1).Format(time.DateOnly)
+	query := domain.AnalysisQuery{From: from, To: right.AsOf, Scope: domain.AnalysisScope{Kind: domain.ScopeHousehold}, Valuation: domain.ValuationBase, Basis: domain.ReturnBasisInvestment}
+	if len(ids) == 1 {
+		query.Scope = domain.AnalysisScope{Kind: domain.ScopeAccount, ID: ids[0].String()}
+	}
+	canVerify := func(origin domain.HistoryOrigin) bool {
+		return !unsupported && !current && attributionBoundariesSupported(left.AsOf, right.AsOf, origin.Timezone)
+	}
+	var inputs FinancialContextInputs
+	var now time.Time
+	var provider string
+	var ttl time.Duration
+	if repository, bounded := s.repository.(financialHistoryRepository); bounded {
+		if !strictReadOnly && !unsupported && !current {
+			// Reject illegal dates and accounts before derived writes. The capture
+			// repeats these checks in its transaction after snapshot maintenance.
+			origin, err := repository.ReadFinancialHistoryOrigin(ctx, ids)
+			if err != nil {
+				return FinancialComparisonResult{}, err
+			}
+			if _, err := planFinancialEndpoints(origin, s.clock(), []FinancialContextRequest{left, right}); err != nil {
+				return FinancialComparisonResult{}, err
+			}
+			if canVerify(origin) {
+				if err := s.ensureSnapshotCoverage(ctx, origin.HouseholdID, left.AsOf, right.AsOf); err != nil {
+					return FinancialComparisonResult{}, err
+				}
+			}
+		}
+		inputs, now, provider, ttl, err = s.captureFinancialEndpoints(ctx, ids, func(origin domain.HistoryOrigin, read *domain.FinancialHistoryRead) {
+			if !canVerify(origin) {
+				return
+			}
+			if strictReadOnly {
+				// This path creates its own in-memory snapshot stamps. Keep the full
+				// candidate input until these can be planned within the read transaction.
+				read.FullQuoteHistory = right.AsOf <= day.AddDate(0, 0, 365).Format(time.DateOnly)
+				return
+			}
+			read.VerifySnapshots = true
+			location, _ := time.LoadLocation(origin.Timezone) // endpoint plan validated it
+			read.PlanAnalysisQuotes = func(inputs FinancialContextInputs) domain.AnalysisQuoteRead {
+				return planAnalysisQuoteRead(attributionAnalysisInputs(inputs, inputs.Snapshots), query, location)
+			}
+		}, left, right)
+	} else {
+		// Other repository implementations can continue supplying the full capture.
+		inputs, now, provider, ttl, err = s.captureFinancialContext(ctx, true, ids)
+		if err == nil && !strictReadOnly && canVerify(inputs.History.Origin) {
+			if _, err := planFinancialEndpoints(inputs.History.Origin, now, []FinancialContextRequest{left, right}); err != nil {
+				return FinancialComparisonResult{}, err
+			}
+			if err := s.ensureSnapshotCoverage(ctx, inputs.History.Origin.HouseholdID, left.AsOf, right.AsOf); err != nil {
+				return FinancialComparisonResult{}, err
+			}
+			inputs, now, provider, ttl, err = s.captureFinancialContext(ctx, true, ids)
+		}
+	}
 	if err != nil {
 		return FinancialComparisonResult{}, err
 	}
-	for _, request := range []FinancialContextRequest{left, right} {
-		if _, err := s.prepareFinancialContextSide(ctx, request, ids, inputs, now, provider, ttl); err != nil {
-			return FinancialComparisonResult{}, err
-		}
-	}
-	unsupported := len(ids) > 1
-	current := right.AsOf == "current"
 	boundaryUnsupported := !current && !attributionBoundariesSupported(left.AsOf, right.AsOf, inputs.History.Origin.Timezone)
-	strictReadOnly := readOnlyFinancialAttribution(ctx)
-	if !strictReadOnly && !unsupported && !current && !boundaryUnsupported {
-		if err := s.ensureSnapshotCoverage(ctx, inputs.History.Origin.HouseholdID, left.AsOf, right.AsOf); err != nil {
-			return FinancialComparisonResult{}, err
-		}
-		// Maintenance can invalidate analysis memos. Only now capture the immutable
-		// facts/configuration used by both projections; do not use a previous memo.
-		inputs, now, provider, ttl, err = s.captureFinancialContext(ctx, true, ids)
-		if err != nil {
-			return FinancialComparisonResult{}, err
-		}
-	}
+
 	comparison, err := s.buildFinancialComparison(ctx, left, right, ids, inputs, now, provider, ttl)
 	if err != nil {
 		return FinancialComparisonResult{}, err
@@ -159,8 +200,6 @@ func (s *Service) buildFinancialAttribution(ctx context.Context, in FinancialCom
 	if current {
 		return finish("unavailable", "right_endpoint_not_closed")
 	}
-	day, _ := time.Parse("2006-01-02", left.AsOf)
-	from := day.AddDate(0, 0, 1).Format("2006-01-02")
 	link.Period = &FinancialAttributionPeriod{From: from, To: right.AsOf, Timezone: inputs.History.Origin.Timezone, StartExclusive: c.Left.AsOf.CutoffAt, EndInclusive: c.Right.AsOf.CutoffAt}
 	if boundaryUnsupported {
 		return finish("incompatible", "historical_boundary_unsupported")
@@ -171,10 +210,6 @@ func (s *Service) buildFinancialAttribution(ctx context.Context, in FinancialCom
 				return finish("unavailable", "account_endpoint_absent")
 			}
 		}
-	}
-	query := domain.AnalysisQuery{From: from, To: right.AsOf, Scope: domain.AnalysisScope{Kind: domain.ScopeHousehold}, Valuation: domain.ValuationBase, Basis: domain.ReturnBasisInvestment}
-	if len(ids) == 1 {
-		query.Scope = domain.AnalysisScope{Kind: domain.ScopeAccount, ID: ids[0].String()}
 	}
 	start, _ := time.Parse("2006-01-02", left.AsOf)
 	end, _ := time.Parse("2006-01-02", right.AsOf)
@@ -187,6 +222,8 @@ func (s *Service) buildFinancialAttribution(ctx context.Context, in FinancialCom
 		if errors.Is(err, errReadOnlyAttributionBudget) {
 			return finish("unavailable", "read_only_snapshot_budget_exceeded")
 		}
+	} else if inputs.HasAnalysisEvidence {
+		snapshots = inputs.Snapshots
 	} else {
 		snapshots, err = s.repository.ListDailyValuationSnapshots(ctx, inputs.History.Origin.HouseholdID, start, end)
 	}
@@ -213,7 +250,7 @@ func (s *Service) buildFinancialAttribution(ctx context.Context, in FinancialCom
 		return finish("incompatible", reason)
 	}
 	link.BasisHash = basisHash
-	input := AnalysisInputs{Origin: inputs.History.Origin, Portfolio: inputs.Portfolio, Snapshots: snapshots, Activities: inputs.History.Activities, InstrumentQuotes: inputs.History.InstrumentQuoteFacts, FXQuotes: inputs.History.FXQuoteFacts}
+	input := attributionAnalysisInputs(inputs, snapshots)
 	result, err := ComputeAnalysis(input, query)
 	if err != nil {
 		return FinancialComparisonResult{}, err
@@ -223,6 +260,16 @@ func (s *Service) buildFinancialAttribution(ctx context.Context, in FinancialCom
 		return FinancialComparisonResult{}, err
 	}
 	return finish(status, reasons...)
+}
+
+func attributionAnalysisInputs(inputs FinancialContextInputs, snapshots []domain.DailyValuationSnapshot) AnalysisInputs {
+	input := AnalysisInputs{Origin: inputs.History.Origin, Portfolio: inputs.Portfolio, Snapshots: snapshots, Activities: inputs.History.Activities}
+	if inputs.HasAnalysisEvidence {
+		input.InstrumentQuotes, input.FXQuotes = inputs.AnalysisPrices, inputs.AnalysisRates
+	} else {
+		input.InstrumentQuotes, input.FXQuotes = inputs.History.InstrumentQuoteFacts, inputs.History.FXQuoteFacts
+	}
+	return input
 }
 
 // Project only already disclosed endpoint scopes/positions. No identity lookup
@@ -407,7 +454,7 @@ func (s *Service) validateAttributionSnapshots(ctx context.Context, inputs Finan
 				return "", "inclusion_mismatch", nil
 			}
 		}
-		fresh, err := builder.valueHistoricalSnapshot(ctx, &batch.Origin, cutoff, date)
+		fresh, err := builder.valueHistoricalPortfolioSnapshot(portfolio, cutoff, date)
 		if err != nil {
 			return "", "", err
 		}

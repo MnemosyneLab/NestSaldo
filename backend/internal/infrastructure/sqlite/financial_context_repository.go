@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -121,4 +122,134 @@ func (r *Repository) ReadFinancialContextInputs(ctx context.Context, historical 
 		return result, err
 	}
 	return result, nil
+}
+
+func financialHistoryOrigin(ctx context.Context, q queryer, ids []domain.AccountID) (domain.HistoryOrigin, error) {
+	var id string
+	if err := q.QueryRowContext(ctx, `SELECT id FROM households WHERE singleton_key=1`).Scan(&id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.HistoryOrigin{}, &domain.Error{Code: domain.ErrorCode("household_required"), Message: "household is required"}
+		}
+		return domain.HistoryOrigin{}, err
+	}
+	household, err := domain.ParseHouseholdID(id)
+	if err != nil {
+		return domain.HistoryOrigin{}, err
+	}
+	if len(ids) > 0 {
+		values := make([]string, len(ids))
+		for i, id := range ids {
+			values[i] = id.String()
+		}
+		marks, args := sqlInArgs(values)
+		var count int
+		if err := q.QueryRowContext(ctx, `SELECT count(*) FROM accounts WHERE household_id=? AND id IN (`+marks+`)`, append([]any{household.String()}, args...)...).Scan(&count); err != nil {
+			return domain.HistoryOrigin{}, err
+		}
+		if count != len(ids) {
+			return domain.HistoryOrigin{}, &domain.Error{Code: domain.ErrNotFound, Message: "selected account was not found"}
+		}
+	}
+	origin, err := historyOriginQuery(ctx, q, household)
+	if err != nil {
+		return domain.HistoryOrigin{}, err
+	}
+	if origin == nil {
+		return domain.HistoryOrigin{}, &domain.Error{Code: domain.ErrMissingHistoryOrigin, Message: "ledger history origin is missing"}
+	}
+	return *origin, nil
+}
+
+func (r *Repository) ReadFinancialHistoryOrigin(ctx context.Context, ids []domain.AccountID) (domain.HistoryOrigin, error) {
+	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return domain.HistoryOrigin{}, err
+	}
+	defer tx.Rollback()
+	origin, err := financialHistoryOrigin(ctx, tx, ids)
+	if err != nil {
+		return domain.HistoryOrigin{}, err
+	}
+	return origin, tx.Commit()
+}
+
+func (r *Repository) ReadFinancialHistoryInputs(ctx context.Context, ids []domain.AccountID, plan func(domain.HistoryOrigin) (domain.FinancialHistoryRead, error)) (result domain.FinancialContextInputs, err error) {
+	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return result, err
+	}
+	defer tx.Rollback()
+	origin, err := financialHistoryOrigin(ctx, tx, ids)
+	if err != nil {
+		return result, err
+	}
+	read, err := plan(origin)
+	if err != nil {
+		return result, err
+	}
+	// The financial-context package has its own cumulative admission budget.
+	// Wealth History keeps the bounded-read policy of its existing entry point.
+	var q queryer = tx
+	if read.EnforceContextBudget {
+		budget := &contextBudgetQuery{tx: tx, rows: contextInputRows, bytes: contextInputBytes}
+		q = budget
+		defer func() {
+			if budget.err != nil {
+				err = budget.err
+			}
+		}()
+	}
+	var portfolio domain.PortfolioSnapshot
+	if read.IncludeCurrent {
+		portfolio, err = readPortfolioSnapshotQuery(ctx, q, domain.AccountFilter{IncludeArchived: true})
+	} else {
+		portfolio, err = readHistoricalSeriesPortfolio(ctx, q, origin.HouseholdID)
+		if err == nil {
+			portfolio.FXPreferences, err = listFXPreferencesQuery(ctx, q, origin.HouseholdID)
+		}
+	}
+	if err != nil {
+		return result, err
+	}
+	result.Portfolio = portfolio
+	batch, err := loadHistoricalSnapshotFacts(ctx, q, origin, portfolio, read.ActivityThrough, false, true, false, false, nil, true)
+	if err != nil {
+		return result, err
+	}
+	result.History = &batch
+	// Snapshot completeness is a household property even for a scoped report.
+	// Keep all relevant historical prices for its replay, but scope stored items.
+	priceScope := ids
+	if read.VerifySnapshots {
+		priceScope = nil
+	}
+	batch.InstrumentQuoteFacts, batch.FXQuoteFacts, err = loadFinancialHistoryQuotes(ctx, q, portfolio, priceScope, read)
+	if err != nil {
+		return result, err
+	}
+	if read.VerifySnapshots {
+		start, _ := time.Parse(time.DateOnly, read.FirstDate)
+		end, _ := time.Parse(time.DateOnly, read.LastDate)
+		var account domain.AccountID
+		var known map[domain.AccountID]bool
+		if len(ids) == 1 {
+			account = ids[0]
+			known = make(map[domain.AccountID]bool, len(portfolio.Accounts))
+			for _, record := range portfolio.Accounts {
+				known[record.Account.ID] = true
+			}
+		}
+		result.Snapshots, err = listDailyValuationSnapshotsForAccountQuery(ctx, q, origin.HouseholdID, start, end, account, known)
+		if err != nil {
+			return result, err
+		}
+		if read.PlanAnalysisQuotes != nil {
+			result.AnalysisPrices, result.AnalysisRates, err = loadFinancialAnalysisQuoteEvidence(ctx, q, batch, read.PlanAnalysisQuotes(result))
+			if err != nil {
+				return result, err
+			}
+			result.HasAnalysisEvidence = true
+		}
+	}
+	return result, tx.Commit()
 }

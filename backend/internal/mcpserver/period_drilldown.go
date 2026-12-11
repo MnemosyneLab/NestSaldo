@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/analysis"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
@@ -86,52 +85,17 @@ func newPeriodDrilldown(from, to string, days []wire.ReturnDayDTO, drivers []wir
 	return out, nil
 }
 
-func loadPeriodAnalysis(ctx context.Context, app *application.Service, adapter *analysis.Service, query PeriodAnalysisQuery) (PeriodAnalysisDTO, *periodDrilldown, error) {
-	request := query.request()
-	domainQuery, err := request.ToDomain()
+func loadPeriodAnalysis(ctx context.Context, adapter *analysis.Service, query PeriodAnalysisQuery) (PeriodAnalysisDTO, *periodDrilldown, error) {
+	domainQuery, err := query.request().ToDomain()
 	if err != nil {
 		return PeriodAnalysisDTO{}, nil, err
 	}
-	var result PeriodAnalysisDTO
-	var calendar wire.ReturnCalendarDTO
-	drivers := make([]wire.AssetDriverDetailDTO, 0, len(assetDriverKeys))
-	// One write fence covers the period projections and the drill-down that
-	// get_read_item will serve. Later item reads do not refresh snapshots.
-	err = app.WithWrite(ctx, func(ctx context.Context) error {
-		var err error
-		result.Income, err = adapter.Categories(ctx, request, "income")
-		if err != nil {
-			return err
-		}
-		result.Expenses, err = adapter.Categories(ctx, request, "spending")
-		if err != nil {
-			return err
-		}
-		result.AssetChange, err = adapter.AssetChange(ctx, request)
-		if err != nil {
-			return err
-		}
-		result.InvestmentReturns, err = adapter.ReturnTrend(ctx, request, "period_return_amount")
-		if err != nil {
-			return err
-		}
-		calendar, err = adapter.ReturnCalendar(ctx, request, "", "day")
-		if err != nil {
-			return err
-		}
-		for _, key := range assetDriverKeys {
-			detail, err := adapter.AssetDriverDetail(ctx, request, key)
-			if err != nil {
-				return err
-			}
-			drivers = append(drivers, detail)
-		}
-		return nil
-	})
+	capture, err := adapter.CapturePeriod(ctx, domainQuery, assetDriverKeys)
 	if err != nil {
 		return PeriodAnalysisDTO{}, nil, err
 	}
-	drill, err := newPeriodDrilldown(string(domainQuery.From), string(domainQuery.To), calendar.Cells, drivers)
+	result := PeriodAnalysisDTO{Income: capture.Income, Expenses: capture.Expenses, AssetChange: capture.AssetChange, InvestmentReturns: capture.Returns}
+	drill, err := newPeriodDrilldown(string(domainQuery.From), string(domainQuery.To), capture.Days, capture.Drivers)
 	return result, drill, err
 }
 

@@ -23,12 +23,23 @@ func (r *Repository) LoadAnalysisQuoteEvidence(ctx context.Context, household do
 	}
 	defer tx.Rollback()
 
+	instruments, fx, err := loadAnalysisQuoteEvidence(ctx, tx, household, read)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	return instruments, fx, nil
+}
+
+func loadAnalysisQuoteEvidence(ctx context.Context, query queryer, household domain.HouseholdID, read domain.AnalysisQuoteRead) ([]domain.InstrumentQuote, []domain.FXQuote, error) {
 	var instruments []domain.InstrumentQuote
 	var fx []domain.FXQuote
 	seenInstrument := make(map[domain.InstrumentQuoteID]bool)
 	seenFX := make(map[domain.FXQuoteID]bool)
 	readInstrument := func(statement string, args ...any) error {
-		rows, err := tx.QueryContext(ctx, statement, args...)
+		rows, err := query.QueryContext(ctx, statement, args...)
 		if err != nil {
 			return err
 		}
@@ -43,7 +54,7 @@ func (r *Repository) LoadAnalysisQuoteEvidence(ctx context.Context, household do
 		return err
 	}
 	readFX := func(statement string, args ...any) error {
-		rows, err := tx.QueryContext(ctx, statement, args...)
+		rows, err := query.QueryContext(ctx, statement, args...)
 		if err != nil {
 			return err
 		}
@@ -100,9 +111,6 @@ func (r *Repository) LoadAnalysisQuoteEvidence(ctx context.Context, household do
 		if err := readFX(analysisFXFallbackSQL(values), args...); err != nil {
 			return nil, nil, err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, nil, err
 	}
 	return instruments, fx, nil
 }
