@@ -146,6 +146,36 @@ func ParseAccountBaseAmount(value string, accountType AccountType) (string, erro
 	return parseAccountValuationAmount(value, accountType, ParseBaseAmountExact)
 }
 
+// ParseAccountBaseMoney validates a persisted snapshot base amount once and
+// returns both its canonical exact string and rounded Money representation.
+func ParseAccountBaseMoney(value string, currency CurrencyCode, accountType AccountType) (string, Money, error) {
+	negative := accountType == TypeCreditCard && strings.HasPrefix(value, "-")
+	raw := value
+	if negative {
+		raw = value[1:]
+	}
+	if !baseAmountSyntax.MatchString(raw) {
+		return "", Money{}, validation("baseAmountExact", "must be a canonical non-negative decimal with up to twenty-eight fractional digits")
+	}
+	parsed, err := decimal.NewFromString(raw)
+	if err != nil {
+		return "", Money{}, validation("baseAmountExact", "is not a valid decimal")
+	}
+	if err := validateBoundedDecimal("baseAmountExact", parsed, maxMoney, 12, maxSnapshotBaseAmountFractionDigits, false); err != nil {
+		return "", Money{}, err
+	}
+	exact := canonicalDecimal(parsed)
+	if negative && exact != "0" {
+		exact = "-" + exact
+		parsed = parsed.Neg()
+	}
+	rounded, err := NewAccountAmount(parsed, currency, accountType)
+	if err != nil {
+		return "", Money{}, err
+	}
+	return exact, rounded, nil
+}
+
 func parseAccountValuationAmount(value string, accountType AccountType, parse func(string) (string, error)) (string, error) {
 	if accountType != TypeCreditCard || !strings.HasPrefix(value, "-") {
 		return parse(value)

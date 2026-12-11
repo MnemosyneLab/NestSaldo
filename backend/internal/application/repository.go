@@ -76,6 +76,21 @@ type AnalysisSnapshotRepository interface {
 	LoadAnalysisAccountSnapshots(context.Context, domain.HouseholdID, time.Time, time.Time, domain.AccountID, []domain.AccountID) ([]domain.DailyValuationSnapshot, error)
 }
 
+// AnalysisPortfolioRepository optionally loads portfolio metadata for historical
+// analysis without running latest-only current quote or cash projections that
+// analysis never consumes.
+type AnalysisPortfolioRepository interface {
+	ReadAnalysisPortfolioSnapshot(context.Context, domain.AccountFilter) (domain.PortfolioSnapshot, error)
+}
+
+// AnalysisOpeningBatchRepository optionally loads the immutable Starting-point
+// replay inputs without current latest-quote projections or post-origin
+// activities. When includeQuotes is false, the caller supplies full historical
+// instrument and FX quotes already loaded for the analysis run.
+type AnalysisOpeningBatchRepository interface {
+	LoadAnalysisOpeningBatch(ctx context.Context, householdID domain.HouseholdID, cutoff time.Time, includeQuotes bool) (domain.HistoricalSnapshotBatch, error)
+}
+
 // PortfolioRepository owns instruments, holdings, quotes, cash, and FX.
 type PortfolioRepository interface {
 	ReadSnapshot(context.Context, domain.AccountFilter) (domain.ReadSnapshot, error)
@@ -160,6 +175,25 @@ type SnapshotRepository interface {
 type GenerationAwareSnapshotRepository interface {
 	SaveDailyValuationSnapshotAndMarkCompletedAtGeneration(context.Context, domain.DailyValuationSnapshot, time.Time, int) (bool, error)
 	CompleteDailySnapshotRangeAtGeneration(context.Context, domain.HouseholdID, string, time.Time, int) error
+}
+
+// SnapshotCoverageRepository optionally loads only the latest-revision header
+// metadata needed to plan snapshot coverage without hydrating snapshot items.
+// Adapters without this port retain the full ListDailyValuationSnapshots fallback.
+type SnapshotCoverageRepository interface {
+	ListDailyValuationSnapshotCoverage(ctx context.Context, householdID domain.HouseholdID, since, until time.Time, hashPrefix, fundingGapHashPrefix, fundingGapReason string) ([]domain.DailySnapshotCoverage, error)
+}
+
+// DatabaseVersionReader optionally exposes a lightweight database mutation
+// stamp that advances on both in-connection DML/DDL and external commits.
+type DatabaseVersionReader interface {
+	DatabaseReadVersion(context.Context) (domain.DatabaseReadVersion, error)
+}
+
+// VersionedPortfolioRepository optionally captures the database read version
+// inside the same read transaction as ReadPortfolioSnapshot with no extra queries.
+type VersionedPortfolioRepository interface {
+	ReadVersionedPortfolioSnapshot(context.Context, domain.AccountFilter) (domain.PortfolioSnapshot, domain.DatabaseReadVersion, error)
 }
 
 // DatabaseAdminRepository is the live-file snapshot and close path used by

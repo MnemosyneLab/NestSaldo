@@ -64,26 +64,26 @@ func (s *Service) NetWorthTrend(ctx context.Context, trendRange domain.TrendRang
 		})
 	}
 	if window.todayKey != "" && window.includeCurrent {
-		current, err := s.overviewAt(ctx, domain.AccountFilter{}, window.capturedAt)
+		current, err := s.currentNetWorthForTrend(ctx, window.origin.HouseholdID, window.todayKey, window.capturedAt)
 		if err != nil {
 			return domain.NetWorthTrend{}, err
 		}
 		point := domain.NetWorthTrendPoint{
-			Current: true, DisplayValuation: current.DisplayValuation,
-			CutoffAt:  current.ValuationReadAt,
-			LocalDate: window.todayKey, Complete: current.Complete,
-			MissingCount: len(current.MissingInputs), Status: domain.TrendPointIncomplete,
+			Current: true, DisplayValuation: current.display,
+			CutoffAt:  current.valuationReadAt,
+			LocalDate: window.todayKey, Complete: current.complete,
+			MissingCount: current.missingCount, Status: domain.TrendPointIncomplete,
 		}
-		if current.Complete {
-			netWorth, err := domain.NewSignedMoney(current.NetWorth, current.Currency)
+		if current.complete {
+			netWorth, err := domain.NewSignedMoney(current.netWorth, current.currency)
 			if err != nil {
 				return domain.NetWorthTrend{}, err
 			}
-			assets, err := domain.NewMoney(current.Assets, current.Currency)
+			assets, err := domain.NewMoney(current.assets, current.currency)
 			if err != nil {
 				return domain.NetWorthTrend{}, err
 			}
-			liabilities, err := domain.NewMoney(current.Liabilities, current.Currency)
+			liabilities, err := domain.NewMoney(current.liabilities, current.currency)
 			if err != nil {
 				return domain.NetWorthTrend{}, err
 			}
@@ -93,11 +93,11 @@ func (s *Service) NetWorthTrend(ctx context.Context, trendRange domain.TrendRang
 			point.Status = domain.TrendPointComplete
 		}
 		if len(points) > 0 {
-			compatible = compatible && lastScope == current.DisplayScopeKey && lastBasis == current.DisplayBasisKey
+			compatible = compatible && lastScope == current.displayScopeKey && lastBasis == current.displayBasisKey
 		} else {
-			firstScope, firstBasis = current.DisplayScopeKey, current.DisplayBasisKey
+			firstScope, firstBasis = current.displayScopeKey, current.displayBasisKey
 		}
-		lastScope, lastBasis = current.DisplayScopeKey, current.DisplayBasisKey
+		lastScope, lastBasis = current.displayScopeKey, current.displayBasisKey
 		points = append(points, point)
 	}
 	if len(points) == 0 {
@@ -309,21 +309,21 @@ func WithReadOnlyTrend(ctx context.Context) context.Context {
 }
 
 func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.TrendRange) (*closedTrendWindow, error) {
-	bootstrap, err := s.Bootstrap(ctx)
+	household, err := s.repository.Household(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if bootstrap.Household == nil {
+	if household == nil {
 		return nil, nil
 	}
-	origin, err := s.HistoryOrigin(ctx)
+	origin, err := s.repository.HistoryOrigin(ctx, household.ID)
 	if err != nil {
 		return nil, err
 	}
 	if origin == nil {
 		return nil, missingHistoryOrigin()
 	}
-	window := &closedTrendWindow{origin: origin, currency: bootstrap.Household.BaseCurrency, includeCurrent: true, capturedAt: s.clock(), timezone: origin.Timezone}
+	window := &closedTrendWindow{origin: origin, currency: household.BaseCurrency, includeCurrent: true, capturedAt: s.clock(), timezone: origin.Timezone}
 	location, err := time.LoadLocation(origin.Timezone)
 	if err != nil {
 		return nil, err
@@ -368,11 +368,11 @@ func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.Trend
 	// The repository filters local-date labels, independently of UTC offsets.
 	sinceDate, _ := time.Parse("2006-01-02", first.Format("2006-01-02"))
 	untilDate, _ := time.Parse("2006-01-02", last.Format("2006-01-02"))
-	generationBefore, err := s.repository.DailySnapshotState(ctx, bootstrap.Household.ID)
+	generationBefore, err := s.repository.DailySnapshotState(ctx, household.ID)
 	if err != nil {
 		return nil, err
 	}
-	snapshots, err := s.repository.ListDailyValuationSnapshots(ctx, bootstrap.Household.ID, sinceDate, untilDate)
+	snapshots, err := s.repository.ListDailyValuationSnapshots(ctx, household.ID, sinceDate, untilDate)
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +385,7 @@ func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.Trend
 	// Hydrate only selected immutable evidence, without panorama profile limits.
 	if len(snapshots) > 0 {
 		if reader, ok := s.repository.(snapshotQuoteEvidenceRepository); ok {
-			facts, err := reader.ReadSnapshotQuoteEvidence(ctx, bootstrap.Household.ID, snapshots)
+			facts, err := reader.ReadSnapshotQuoteEvidence(ctx, household.ID, snapshots)
 			if err != nil {
 				return nil, err
 			}
@@ -393,7 +393,7 @@ func (s *Service) closedTrendWindow(ctx context.Context, trendRange domain.Trend
 		}
 	}
 	window.evidence.ledgerLocation = location
-	generationAfter, err := s.repository.DailySnapshotState(ctx, bootstrap.Household.ID)
+	generationAfter, err := s.repository.DailySnapshotState(ctx, household.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -516,4 +516,178 @@ func (s *Service) ensureClosedDaySnapshots(ctx context.Context, startDate, endDa
 
 type snapshotQuoteEvidenceRepository interface {
 	ReadSnapshotQuoteEvidence(context.Context, domain.HouseholdID, []domain.DailyValuationSnapshot) (domain.PortfolioSnapshot, error)
+}
+
+type liveNetWorthCacheEntry struct {
+	householdID      domain.HouseholdID
+	currency         domain.CurrencyCode
+	todayKey         string
+	valuationReadAt  time.Time
+	complete         bool
+	missingCount     int
+	netWorth         decimal.Decimal
+	assets           decimal.Decimal
+	liabilities      decimal.Decimal
+	display          domain.HouseholdDisplayValuation
+	displayScopeKey  string
+	displayBasisKey  string
+	stamp            readCacheStamp
+	fxProviderKey    string
+	quoteCacheTTL    time.Duration
+	nextTransitionAt time.Time
+}
+
+func (s *Service) storeLiveNetWorthCache(entry *liveNetWorthCacheEntry) {
+	if s == nil || entry == nil {
+		return
+	}
+	copied := *entry
+	copied.display = cloneHouseholdDisplayValuation(entry.display)
+	s.liveNetWorthMu.Lock()
+	s.liveNetWorth = &copied
+	s.liveNetWorthMu.Unlock()
+}
+
+func (s *Service) clearLiveNetWorthCache() {
+	if s == nil {
+		return
+	}
+	s.liveNetWorthMu.Lock()
+	s.liveNetWorth = nil
+	s.liveNetWorthMu.Unlock()
+}
+
+func (s *Service) cachedLiveNetWorth(ctx context.Context, householdID domain.HouseholdID, todayKey string, capturedAt time.Time) (*liveNetWorthCacheEntry, bool) {
+	s.liveNetWorthMu.Lock()
+	entry := s.liveNetWorth
+	s.liveNetWorthMu.Unlock()
+	if entry == nil || entry.householdID != householdID || entry.todayKey != todayKey {
+		return nil, false
+	}
+	if entry.fxProviderKey != s.FXProviderKey() || entry.quoteCacheTTL != s.QuoteCacheTTL() {
+		return nil, false
+	}
+	if capturedAt.Before(entry.valuationReadAt) {
+		return nil, false
+	}
+	if !entry.nextTransitionAt.IsZero() && !capturedAt.Before(entry.nextTransitionAt) {
+		return nil, false
+	}
+	stamp, err := s.readCacheStamp(ctx)
+	if err != nil || !stamp.hasDBVersion || stamp != entry.stamp {
+		return nil, false
+	}
+	copied := *entry
+	copied.display = cloneHouseholdDisplayValuation(entry.display)
+	return &copied, true
+}
+
+func (s *Service) currentNetWorthForTrend(ctx context.Context, householdID domain.HouseholdID, todayKey string, capturedAt time.Time) (*liveNetWorthCacheEntry, error) {
+	if cached, ok := s.cachedLiveNetWorth(ctx, householdID, todayKey, capturedAt); ok {
+		return cached, nil
+	}
+	current, err := s.overviewAtWithOptions(ctx, domain.AccountFilter{}, capturedAt, false)
+	if err != nil {
+		return nil, err
+	}
+	return &liveNetWorthCacheEntry{
+		householdID:     householdID,
+		currency:        current.Currency,
+		todayKey:        current.ValuationReadDate,
+		valuationReadAt: current.ValuationReadAt,
+		complete:        current.Complete,
+		missingCount:    len(current.MissingInputs),
+		netWorth:        current.NetWorth,
+		assets:          current.Assets,
+		liabilities:     current.Liabilities,
+		display:         current.DisplayValuation,
+		displayScopeKey: current.DisplayScopeKey,
+		displayBasisKey: current.DisplayBasisKey,
+	}, nil
+}
+
+// nextValuationFreshnessTransition returns the earliest instant at which any
+// non-manual quote used in valuations would change freshness classification
+// (fresh/delayed -> stale at QuotedAt+ttl, or future-skewed -> valid at
+// QuotedAt-QuoteClockSkewTolerance). Returns zero when no future transition exists.
+func nextValuationFreshnessTransition(valuations []domain.AccountValuation, ttl time.Duration) time.Time {
+	if ttl <= 0 {
+		ttl = 12 * time.Hour
+	}
+	var earliest time.Time
+	consider := func(at time.Time) {
+		if at.IsZero() {
+			return
+		}
+		if earliest.IsZero() || at.Before(earliest) {
+			earliest = at
+		}
+	}
+	for _, valuation := range valuations {
+		if !domain.AccountEligibleForNetWorth(valuation.Account) {
+			continue
+		}
+		for _, component := range valuation.Components {
+			for _, evidence := range []*domain.QuoteEvidenceView{component.PriceEvidence, component.FXEvidence} {
+				if evidence == nil || evidence.Source == domain.QuoteSourceManual || evidence.Freshness == domain.FreshnessManual || evidence.ClosedCarry || evidence.QuotedAt.IsZero() {
+					continue
+				}
+				switch evidence.Freshness {
+				case domain.FreshnessStale:
+					// Already stale; remains stale as time advances.
+				case domain.FreshnessUnavailable:
+					if !evidence.QuotedAt.Before(domain.ProviderObservationEarliest()) {
+						consider(evidence.QuotedAt.Add(-domain.QuoteClockSkewTolerance))
+					}
+				default:
+					consider(evidence.QuotedAt.Add(ttl))
+				}
+			}
+		}
+	}
+	return earliest
+}
+
+func cloneHouseholdDisplayValuation(src domain.HouseholdDisplayValuation) domain.HouseholdDisplayValuation {
+	return domain.HouseholdDisplayValuation{
+		Assets:      cloneValuationAmount(src.Assets),
+		Liabilities: cloneValuationAmount(src.Liabilities),
+		NetWorth:    cloneValuationAmount(src.NetWorth),
+	}
+}
+
+func cloneValuationAmount(src domain.ValuationAmount) domain.ValuationAmount {
+	out := src
+	if src.Total != nil {
+		copied := *src.Total
+		out.Total = &copied
+	}
+	if src.KnownSubtotal != nil {
+		copied := *src.KnownSubtotal
+		out.KnownSubtotal = &copied
+	}
+	out.Quality = cloneValuationQuality(src.Quality)
+	return out
+}
+
+func cloneValuationQuality(src domain.ValuationQuality) domain.ValuationQuality {
+	out := src
+	if src.OldestCarriedMarketDate != nil {
+		copied := *src.OldestCarriedMarketDate
+		out.OldestCarriedMarketDate = &copied
+	}
+	if src.OldestMarketDate != nil {
+		copied := *src.OldestMarketDate
+		out.OldestMarketDate = &copied
+	}
+	if src.NewestMarketDate != nil {
+		copied := *src.NewestMarketDate
+		out.NewestMarketDate = &copied
+	}
+	if src.Reasons != nil {
+		copied := make([]domain.ValuationReason, len(src.Reasons))
+		copy(copied, src.Reasons)
+		out.Reasons = copied
+	}
+	return out
 }

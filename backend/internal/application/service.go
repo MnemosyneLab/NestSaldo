@@ -39,6 +39,9 @@ type Service struct {
 	writes       WriteCoordinator
 	refreshEpoch atomic.Uint64
 
+	liveNetWorthMu sync.Mutex
+	liveNetWorth   *liveNetWorthCacheEntry
+
 	lastSuccessfulCheck map[string]time.Time
 
 	syncMu                sync.Mutex
@@ -82,6 +85,7 @@ func (s *Service) SetMarketDataRegistry(registry MarketDataRegistryPort) {
 	s.stateMu.Lock()
 	s.marketData = registry
 	s.stateMu.Unlock()
+	s.clearLiveNetWorthCache()
 	s.notifyReviewProviderSelection()
 }
 
@@ -126,6 +130,7 @@ func (s *Service) setFXProvider(key string, storedOnly bool) error {
 	s.advanceReviewProviderLocked()
 	s.fxProviderKey = key
 	s.stateMu.Unlock()
+	s.clearLiveNetWorthCache()
 	s.notifyReviewProviderSelection()
 	return nil
 }
@@ -155,6 +160,7 @@ func (s *Service) SetQuoteCacheTTL(ttl time.Duration) {
 	s.stateMu.Lock()
 	s.quoteCacheTTL = ttl
 	s.stateMu.Unlock()
+	s.clearLiveNetWorthCache()
 }
 
 func (s *Service) QuoteCacheTTL() time.Duration {
@@ -1284,8 +1290,44 @@ func (s *Service) Overview(ctx context.Context, filter domain.AccountFilter) (do
 }
 
 func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, capturedAt time.Time) (domain.OverviewResult, error) {
+	return s.overviewAtWithOptions(ctx, filter, capturedAt, true)
+}
+
+func isUnfilteredOverviewFilter(filter domain.AccountFilter) bool {
+	return filter.MemberID == nil &&
+		filter.InstitutionID == nil &&
+		filter.GroupID == nil &&
+		filter.AccountType == nil &&
+		filter.OwnershipScope == "" &&
+		len(filter.AccountIDs) == 0
+}
+
+func (s *Service) overviewAtWithOptions(ctx context.Context, filter domain.AccountFilter, capturedAt time.Time, includeDetails bool) (domain.OverviewResult, error) {
+	unfiltered := isUnfilteredOverviewFilter(filter)
+	var genBefore, revBefore uint64
+	var fxProvider string
+	var quoteTTL time.Duration
+	if unfiltered {
+		genBefore = s.analysisService().AnalysisDataGeneration()
+		revBefore = s.writes.currentRevision()
+		fxProvider = s.FXProviderKey()
+		quoteTTL = s.QuoteCacheTTL()
+	}
 	filter.IncludeArchived = true
-	snapshot, err := s.repository.ReadPortfolioSnapshot(ctx, filter)
+	var snapshot domain.PortfolioSnapshot
+	var dbVersion domain.DatabaseReadVersion
+	var haveDBVersion bool
+	var err error
+	if unfiltered {
+		if versionedReader, ok := s.repository.(VersionedPortfolioRepository); ok {
+			snapshot, dbVersion, err = versionedReader.ReadVersionedPortfolioSnapshot(ctx, filter)
+			haveDBVersion = err == nil
+		} else {
+			snapshot, err = s.repository.ReadPortfolioSnapshot(ctx, filter)
+		}
+	} else {
+		snapshot, err = s.repository.ReadPortfolioSnapshot(ctx, filter)
+	}
 	if err != nil {
 		return domain.OverviewResult{}, err
 	}
@@ -1321,51 +1363,63 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 	if err != nil {
 		return domain.OverviewResult{}, err
 	}
-	presets, err := overviewTrendPresets(calendar)
-	if err != nil {
-		return domain.OverviewResult{}, err
+	var presets []domain.OverviewTrendPreset
+	if includeDetails {
+		presets, err = overviewTrendPresets(calendar)
+		if err != nil {
+			return domain.OverviewResult{}, err
+		}
 	}
 	result := domain.OverviewResult{
 		Currency: snapshot.Household.BaseCurrency, AccountCount: accountCount, Complete: true,
 		ValuationReadDate: calendar.Today, ValuationReadAt: capturedAt, ValuationTimezone: calendar.Timezone,
 		HistoryOriginDate: calendar.OriginDate, HistoryLastClosedDate: calendar.LastClosedDate, TrendPresets: presets,
 	}
-	composition := overviewAssetComposition{paths: make(map[overviewAssetPathKey]domain.OverviewAssetPath)}
-	assetsByType := map[string]decimal.Decimal{}
-	liabilitiesByType := map[string]decimal.Decimal{}
-	assetCategories, debtCategories := overviewComposition{}, overviewComposition{}
-	member := newOverviewBreakdown()
-	institution := newOverviewBreakdown()
-	group := newOverviewBreakdown()
-	accountType := newOverviewBreakdown()
-	memberLabels := map[string]string{}
-	institutionLabels := map[string]string{}
-	groupLabels := map[string]string{}
-	memberIcons := map[string]string{}
-	institutionIcons := map[string]string{}
-	institutionIconTypes := map[string]domain.InstitutionType{}
-	groupIcons := map[string]string{}
-	accountTypeIcons := map[string]string{}
+	var composition overviewAssetComposition
+	var assetsByType, liabilitiesByType map[string]decimal.Decimal
+	var assetCategories, debtCategories overviewComposition
+	var member, institution, group, accountType overviewBreakdown
+	var memberLabels, institutionLabels, groupLabels map[string]string
+	var memberIcons, institutionIcons, groupIcons, accountTypeIcons map[string]string
+	var institutionIconTypes map[string]domain.InstitutionType
+	if includeDetails {
+		composition = overviewAssetComposition{paths: make(map[overviewAssetPathKey]domain.OverviewAssetPath)}
+		assetsByType = map[string]decimal.Decimal{}
+		liabilitiesByType = map[string]decimal.Decimal{}
+		assetCategories, debtCategories = overviewComposition{}, overviewComposition{}
+		member = newOverviewBreakdown()
+		institution = newOverviewBreakdown()
+		group = newOverviewBreakdown()
+		accountType = newOverviewBreakdown()
+		memberLabels = map[string]string{}
+		institutionLabels = map[string]string{}
+		groupLabels = map[string]string{}
+		memberIcons = map[string]string{}
+		institutionIcons = map[string]string{}
+		institutionIconTypes = map[string]domain.InstitutionType{}
+		groupIcons = map[string]string{}
+		accountTypeIcons = map[string]string{}
+		for _, current := range snapshot.Members {
+			memberLabels[current.ID.String()] = current.Name
+			if current.IconKey != nil {
+				memberIcons[current.ID.String()] = *current.IconKey
+			}
+		}
+		for _, current := range snapshot.Institutions {
+			institutionLabels[current.ID.String()] = current.Name
+			institutionIcons[current.ID.String()] = current.DisplayIconKey()
+			institutionIconTypes[current.ID.String()] = current.AutomaticIconType()
+		}
+		for _, current := range snapshot.Groups {
+			groupLabels[current.ID.String()] = current.Name
+			if current.IconKey != nil {
+				groupIcons[current.ID.String()] = *current.IconKey
+			}
+		}
+	}
 	instruments := map[domain.InstrumentID]domain.Instrument{}
 	for _, instrument := range snapshot.Instruments {
 		instruments[instrument.ID] = instrument
-	}
-	for _, current := range snapshot.Members {
-		memberLabels[current.ID.String()] = current.Name
-		if current.IconKey != nil {
-			memberIcons[current.ID.String()] = *current.IconKey
-		}
-	}
-	for _, current := range snapshot.Institutions {
-		institutionLabels[current.ID.String()] = current.Name
-		institutionIcons[current.ID.String()] = current.DisplayIconKey()
-		institutionIconTypes[current.ID.String()] = current.AutomaticIconType()
-	}
-	for _, current := range snapshot.Groups {
-		groupLabels[current.ID.String()] = current.Name
-		if current.IconKey != nil {
-			groupIcons[current.ID.String()] = *current.IconKey
-		}
 	}
 	for _, valuation := range valuations {
 		if !domain.AccountEligibleForNetWorth(valuation.Account) {
@@ -1388,7 +1442,7 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 		// An empty holdings account has an authoritative zero. Other accounts
 		// need at least one available base value to have a known subtotal.
 		coverage := domain.OverviewBreakdownCoverage{HasKnownValue: len(valuation.Components) == 0 && valuation.Complete}
-		if isAsset && valuation.Account.InstitutionID != nil && valuation.InstitutionName != "" {
+		if includeDetails && isAsset && valuation.Account.InstitutionID != nil && valuation.InstitutionName != "" {
 			institutionLabels[valuation.Account.InstitutionID.String()] = valuation.InstitutionName
 		}
 		for _, component := range valuation.Components {
@@ -1406,6 +1460,18 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 			class, classErr := domain.ClassifyAccountComponent(valuation.Account, instrument, cash)
 			if classErr != nil {
 				return domain.OverviewResult{}, classErr
+			}
+			if !includeDetails {
+				if !component.Available || component.BaseAmountExact == "" {
+					continue
+				}
+				if _, parseErr := decimal.NewFromString(component.BaseAmountExact); parseErr != nil {
+					return domain.OverviewResult{}, &domain.Error{Code: domain.ErrIntegrity, Field: "amount", Message: "stored valuation amount is invalid"}
+				}
+				if class.MissingInstrument {
+					result.Complete = false
+				}
+				continue
 			}
 			role, projected := projectComponentSide(valuation.Account, component)
 			provisional := false
@@ -1450,6 +1516,9 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 		}
 		value = projection.Magnitude
 		result.Assets = result.Assets.Add(value)
+		if !includeDetails {
+			continue
+		}
 		if value.IsZero() && valuation.Complete {
 			continue
 		}
@@ -1482,20 +1551,46 @@ func (s *Service) overviewAt(ctx context.Context, filter domain.AccountFilter, c
 		return domain.OverviewResult{}, err
 	}
 	result.NetWorth = result.Assets.Sub(result.Liabilities)
-	result.AssetComposition = composition.finish()
-	result.AssetCategories = assetCategories.finish()
-	result.DebtCategories = debtCategories.finish()
-	result.AssetsByType = makeBreakdown(assetsByType, result.Assets)
-	result.LiabilitiesByType = makeBreakdown(liabilitiesByType, result.Liabilities)
-	result.ByMember = member.finish(result.Assets, memberLabels, memberIcons)
-	result.ByInstitution = institution.finish(result.Assets, institutionLabels, institutionIcons)
-	for index := range result.ByInstitution {
-		result.ByInstitution[index].OverviewIconType = institutionIconTypes[result.ByInstitution[index].Key]
+	if includeDetails {
+		result.AssetComposition = composition.finish()
+		result.AssetCategories = assetCategories.finish()
+		result.DebtCategories = debtCategories.finish()
+		result.AssetsByType = makeBreakdown(assetsByType, result.Assets)
+		result.LiabilitiesByType = makeBreakdown(liabilitiesByType, result.Liabilities)
+		result.ByMember = member.finish(result.Assets, memberLabels, memberIcons)
+		result.ByInstitution = institution.finish(result.Assets, institutionLabels, institutionIcons)
+		for index := range result.ByInstitution {
+			result.ByInstitution[index].OverviewIconType = institutionIconTypes[result.ByInstitution[index].Key]
+		}
+		result.ByGroup = group.finish(result.Assets, groupLabels, groupIcons)
+		result.ByAccountType = accountType.finish(result.Assets, nil, accountTypeIcons)
+		if err := s.attachOverviewHeadlines(ctx, snapshot, &result); err != nil {
+			return domain.OverviewResult{}, err
+		}
 	}
-	result.ByGroup = group.finish(result.Assets, groupLabels, groupIcons)
-	result.ByAccountType = accountType.finish(result.Assets, nil, accountTypeIcons)
-	if err := s.attachOverviewHeadlines(ctx, snapshot, &result); err != nil {
-		return domain.OverviewResult{}, err
+	if unfiltered && haveDBVersion {
+		if s.analysisService().AnalysisDataGeneration() == genBefore &&
+			s.writes.currentRevision() == revBefore &&
+			fxProvider == s.FXProviderKey() && quoteTTL == s.QuoteCacheTTL() {
+			s.storeLiveNetWorthCache(&liveNetWorthCacheEntry{
+				householdID:      snapshot.Household.ID,
+				currency:         result.Currency,
+				todayKey:         result.ValuationReadDate,
+				valuationReadAt:  result.ValuationReadAt,
+				complete:         result.Complete,
+				missingCount:     len(result.MissingInputs),
+				netWorth:         result.NetWorth,
+				assets:           result.Assets,
+				liabilities:      result.Liabilities,
+				display:          result.DisplayValuation,
+				displayScopeKey:  result.DisplayScopeKey,
+				displayBasisKey:  result.DisplayBasisKey,
+				stamp:            readCacheStamp{analysisGeneration: genBefore, writeRevision: revBefore, hasDBVersion: true, dbVersion: dbVersion},
+				fxProviderKey:    fxProvider,
+				quoteCacheTTL:    quoteTTL,
+				nextTransitionAt: nextValuationFreshnessTransition(valuations, quoteTTL),
+			})
+		}
 	}
 	return result, nil
 }

@@ -239,3 +239,41 @@ func TestConvertFXAmountRetainsIntermediatePrecisionForAggregation(t *testing.T)
 		t.Fatalf("reciprocal intermediate precision = %s, want at least 16 fractional digits", converted)
 	}
 }
+
+func TestParseAccountBaseMoneyMatchesTwoStepValidation(t *testing.T) {
+	cases := []struct {
+		raw         string
+		accountType AccountType
+		wantErr     bool
+	}{
+		{"0", TypeBankAccount, false},
+		{"0.00000000", TypeCreditCard, false},
+		{"-0", TypeCreditCard, false},
+		{"-12.3456789", TypeCreditCard, false},
+		{"-12.34", TypeBankAccount, true},
+		{"12345.67890123456789", TypeBrokerage, false},
+		{"not-a-number", TypeBankAccount, true},
+		{"1e5", TypeBankAccount, true},
+		{"9999999999999.00", TypeBankAccount, true},
+	}
+	for _, tc := range cases {
+		exact, money, err := ParseAccountBaseMoney(tc.raw, "CNY", tc.accountType)
+		wantExact, wantErr := ParseAccountBaseAmount(tc.raw, tc.accountType)
+		if (err != nil) != tc.wantErr || (wantErr != nil) != tc.wantErr {
+			t.Fatalf("ParseAccountBaseMoney(%q, %s) err=%v wantErr=%v (ref=%v)", tc.raw, tc.accountType, err, tc.wantErr, wantErr)
+		}
+		if tc.wantErr {
+			continue
+		}
+		if exact != wantExact {
+			t.Fatalf("exact(%q, %s) = %q, want %q", tc.raw, tc.accountType, exact, wantExact)
+		}
+		wantMoney, err := NewAccountAmount(decimal.RequireFromString(wantExact), "CNY", tc.accountType)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if money.CanonicalAmount() != wantMoney.CanonicalAmount() || money.Currency() != wantMoney.Currency() {
+			t.Fatalf("money(%q, %s) = %s %s, want %s %s", tc.raw, tc.accountType, money.CanonicalAmount(), money.Currency(), wantMoney.CanonicalAmount(), wantMoney.Currency())
+		}
+	}
+}

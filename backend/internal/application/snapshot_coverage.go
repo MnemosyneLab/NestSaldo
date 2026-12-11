@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
@@ -21,13 +22,13 @@ func (s *Service) ensureSnapshotCoverage(ctx context.Context, householdID domain
 	if startErr != nil || endErr != nil || end.Before(start) {
 		return &domain.Error{Code: domain.ErrValidation, Field: "dateRange", Message: "snapshot date range is invalid"}
 	}
-	snapshots, err := s.repository.ListDailyValuationSnapshots(ctx, householdID, start, end)
+	coverage, err := s.listSnapshotCoverage(ctx, householdID, start, end)
 	if err != nil {
 		return err
 	}
-	present := make(map[string]domain.DailyValuationSnapshot, len(snapshots))
-	for _, snapshot := range snapshots {
-		present[snapshot.LocalDate] = snapshot
+	present := make(map[string]domain.DailySnapshotCoverage, len(coverage))
+	for _, entry := range coverage {
+		present[entry.LocalDate] = entry
 	}
 	var gapStart time.Time
 	rebuildGap := func(gapEnd time.Time) error {
@@ -49,8 +50,8 @@ func (s *Service) ensureSnapshotCoverage(ctx context.Context, householdID domain
 			return err
 		}
 		key := day.Format("2006-01-02")
-		snapshot, exists := present[key]
-		if !exists || !usableDailySnapshot(snapshot, state, key, left, generationAware) {
+		entry, exists := present[key]
+		if !exists || !usableDailySnapshotCoverage(entry, state, key, generationAware) {
 			if gapStart.IsZero() {
 				gapStart = day
 			}
@@ -91,11 +92,51 @@ func (s *Service) ensureSnapshotCoverage(ctx context.Context, householdID domain
 	return nil
 }
 
+func (s *Service) listSnapshotCoverage(ctx context.Context, householdID domain.HouseholdID, start, end time.Time) ([]domain.DailySnapshotCoverage, error) {
+	if reader, ok := s.repository.(SnapshotCoverageRepository); ok {
+		return reader.ListDailyValuationSnapshotCoverage(ctx, householdID, start, end, snapshotContentHashVersion+":", fundingGapSnapshotHashPrefix, fundingCashAfterProductStart)
+	}
+	snapshots, err := s.repository.ListDailyValuationSnapshots(ctx, householdID, start, end)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]domain.DailySnapshotCoverage, len(snapshots))
+	for i, snapshot := range snapshots {
+		result[i] = domain.DailySnapshotCoverage{
+			LocalDate:             snapshot.LocalDate,
+			Revision:              snapshot.Revision,
+			ContentHash:           snapshot.ContentHash,
+			InputGeneration:       snapshot.InputGeneration,
+			ResolverPolicyVersion: snapshot.ResolverPolicyVersion,
+			Complete:              snapshot.Complete,
+			HasFundingGapItem:     fundingGapItemReason(snapshot.Items...) != "",
+		}
+	}
+	return result, nil
+}
+
 // A dirty range can include rows already rebuilt for the current input generation.
 func usableDailySnapshot(snapshot domain.DailyValuationSnapshot, state domain.DailySnapshotState, date, left string, generationAware bool) bool {
+	return usableDailySnapshotCoverage(domain.DailySnapshotCoverage{
+		LocalDate:             snapshot.LocalDate,
+		Revision:              snapshot.Revision,
+		ContentHash:           snapshot.ContentHash,
+		InputGeneration:       snapshot.InputGeneration,
+		ResolverPolicyVersion: snapshot.ResolverPolicyVersion,
+		Complete:              snapshot.Complete,
+		HasFundingGapItem:     fundingGapItemReason(snapshot.Items...) != "",
+	}, state, date, generationAware)
+}
+
+func usableDailySnapshotCoverage(coverage domain.DailySnapshotCoverage, state domain.DailySnapshotState, date string, generationAware bool) bool {
 	dirty := state.DirtyFrom != nil && date >= *state.DirtyFrom && (state.DirtyTo == nil || date <= *state.DirtyTo)
-	if dirty && generationAware && state.InputGeneration > 0 && snapshot.InputGeneration == state.InputGeneration {
+	if dirty && generationAware && state.InputGeneration > 0 && coverage.InputGeneration == state.InputGeneration {
 		dirty = false
 	}
-	return !dirty && !snapshotNeedsRebuild(snapshot) && snapshot.ResolverPolicyVersion == domain.MarketDataResolverPolicy
+	return !dirty && !snapshotCoverageNeedsRebuild(coverage) && coverage.ResolverPolicyVersion == domain.MarketDataResolverPolicy
+}
+
+func snapshotCoverageNeedsRebuild(coverage domain.DailySnapshotCoverage) bool {
+	return snapshotHashNeedsRebuild(coverage.ContentHash) ||
+		(coverage.HasFundingGapItem && !strings.HasPrefix(coverage.ContentHash, fundingGapSnapshotHashPrefix))
 }

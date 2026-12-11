@@ -19,7 +19,51 @@ func (r *Repository) ReadPortfolioSnapshot(ctx context.Context, filter domain.Ac
 	if err != nil {
 		return domain.PortfolioSnapshot{}, err
 	}
-	snapshot, err := readPortfolioSnapshotQuery(ctx, tx, filter)
+	snapshot, _, err := readPortfolioSnapshotQueryOptions(ctx, tx, filter, true, true, true, false)
+	if err != nil {
+		_ = tx.Rollback()
+		return domain.PortfolioSnapshot{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.PortfolioSnapshot{}, err
+	}
+	return snapshot, nil
+}
+
+// ReadVersionedPortfolioSnapshot reads the full current portfolio snapshot and
+// the SQLite connection's read-version counters in the same read-only
+// transaction without issuing an extra query.
+func (r *Repository) ReadVersionedPortfolioSnapshot(ctx context.Context, filter domain.AccountFilter) (domain.PortfolioSnapshot, domain.DatabaseReadVersion, error) {
+	conn, id, err := r.readVersionConnection(ctx)
+	if err != nil {
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
+	}
+	defer conn.Close()
+	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
+	}
+	snapshot, version, err := readPortfolioSnapshotQueryOptions(ctx, tx, filter, true, true, true, true)
+	if err != nil {
+		_ = tx.Rollback()
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
+	}
+	version.ConnectionID = id
+	return snapshot, version, nil
+}
+
+// ReadAnalysisPortfolioSnapshot loads the portfolio metadata needed by
+// historical analysis without running the latest-only quote window scans or
+// current cash-value scan that analysis replaces with historical facts.
+func (r *Repository) ReadAnalysisPortfolioSnapshot(ctx context.Context, filter domain.AccountFilter) (domain.PortfolioSnapshot, error) {
+	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return domain.PortfolioSnapshot{}, err
+	}
+	snapshot, _, err := readPortfolioSnapshotQueryOptions(ctx, tx, filter, false, false, false, false)
 	if err != nil {
 		_ = tx.Rollback()
 		return domain.PortfolioSnapshot{}, err
@@ -31,7 +75,8 @@ func (r *Repository) ReadPortfolioSnapshot(ctx context.Context, filter domain.Ac
 }
 
 func readPortfolioSnapshotQuery(ctx context.Context, query queryer, filter domain.AccountFilter) (domain.PortfolioSnapshot, error) {
-	return readPortfolioSnapshotQueryMode(ctx, query, filter, true)
+	snapshot, _, err := readPortfolioSnapshotQueryOptions(ctx, query, filter, true, true, true, false)
+	return snapshot, err
 }
 
 // Review historical batches also carry the complete immutable quote history.
@@ -39,36 +84,44 @@ func readPortfolioSnapshotQuery(ctx context.Context, query queryer, filter domai
 // portfolio quote projection is redundant and only adds a second scan of the
 // same quote table.
 func readPortfolioReviewSnapshotQuery(ctx context.Context, query queryer, filter domain.AccountFilter) (domain.PortfolioSnapshot, error) {
-	return readPortfolioSnapshotQueryMode(ctx, query, filter, false)
+	snapshot, _, err := readPortfolioSnapshotQueryOptions(ctx, query, filter, false, true, true, false)
+	return snapshot, err
 }
 
-func readPortfolioSnapshotQueryMode(ctx context.Context, query queryer, filter domain.AccountFilter, includeCurrentInstrumentQuotes bool) (domain.PortfolioSnapshot, error) {
-	household, err := scanHousehold(query.QueryRowContext(ctx, `SELECT id, name, base_currency, created_at, updated_at FROM households WHERE singleton_key = 1`))
+func readPortfolioSnapshotQueryOptions(ctx context.Context, query queryer, filter domain.AccountFilter, includeCurrentInstrumentQuotes, includeCurrentFXQuotes, includeCashValues, captureVersion bool) (domain.PortfolioSnapshot, domain.DatabaseReadVersion, error) {
+	var household *domain.Household
+	var version domain.DatabaseReadVersion
+	var err error
+	if captureVersion {
+		household, version, err = scanHouseholdWithVersion(query.QueryRowContext(ctx, `SELECT id, name, base_currency, created_at, updated_at, (SELECT data_version FROM pragma_data_version), total_changes(), (SELECT schema_version FROM pragma_schema_version) FROM households WHERE singleton_key = 1`))
+	} else {
+		household, err = scanHousehold(query.QueryRowContext(ctx, `SELECT id, name, base_currency, created_at, updated_at FROM households WHERE singleton_key = 1`))
+	}
 	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
 	if household == nil {
-		return domain.PortfolioSnapshot{}, nil
+		return domain.PortfolioSnapshot{}, version, nil
 	}
 	origin, err := historyOriginQuery(ctx, query, household.ID)
 	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
 	members, err := listMembersQuery(ctx, query, true)
 	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
 	institutions, err := listInstitutionsQuery(ctx, query, true)
 	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
 	groups, err := listGroupsQuery(ctx, query, true)
 	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
 	accounts, err := listAccountRecords(ctx, query, household.ID, filter)
 	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
 	if len(filter.AccountIDs) > 0 {
 		query = scopedAccountInputs(query, accounts)
@@ -76,40 +129,46 @@ func readPortfolioSnapshotQueryMode(ctx context.Context, query queryer, filter d
 
 	instruments, err := listInstrumentsQuery(ctx, query, household.ID, true)
 	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
 	holdings, err := listHoldingsQuery(ctx, query, household.ID, true)
 	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
-	cashValues, err := listCashValuesQuery(ctx, query, household.ID)
-	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+	var cashValues []domain.AccountCashValue
+	if includeCashValues {
+		cashValues, err = listCashValuesQuery(ctx, query, household.ID)
+		if err != nil {
+			return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
+		}
 	}
 	var instrumentQuotes []domain.InstrumentQuote
 	if includeCurrentInstrumentQuotes {
 		instrumentQuotes, err = listInstrumentQuotesQuery(ctx, query, household.ID)
 		if err != nil {
-			return domain.PortfolioSnapshot{}, err
+			return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 		}
 	}
-	fxQuotes, err := listLatestFXQuotesQuery(ctx, query, household.ID)
-	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+	var fxQuotes []domain.FXQuote
+	if includeCurrentFXQuotes {
+		fxQuotes, err = listLatestFXQuotesQuery(ctx, query, household.ID)
+		if err != nil {
+			return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
+		}
 	}
 	fxPreferences, err := listFXPreferencesQuery(ctx, query, household.ID)
 	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
 	closures, err := listAgentClosuresQuery(ctx, query, household.ID)
 	if err != nil {
-		return domain.PortfolioSnapshot{}, err
+		return domain.PortfolioSnapshot{}, domain.DatabaseReadVersion{}, err
 	}
 	return domain.PortfolioSnapshot{InstrumentClosures: closures,
 		Household: household, Origin: origin, Members: members, Institutions: institutions, Groups: groups,
 		Accounts: accounts, Instruments: instruments, Holdings: holdings, CashValues: cashValues,
 		InstrumentQuotes: instrumentQuotes, FXQuotes: fxQuotes, FXPreferences: fxPreferences,
-	}, nil
+	}, version, nil
 }
 
 func (r *Repository) CreateInstrumentWithObservation(ctx context.Context, instrument domain.Instrument, observation domain.InstrumentPreferenceObservation) error {
@@ -1283,12 +1342,98 @@ func scanInstrumentQuote(row interface{ Scan(...any) error }) (domain.Instrument
 
 func scanInstrumentQuotes(rows *sql.Rows) ([]domain.InstrumentQuote, error) {
 	var result []domain.InstrumentQuote
+	instruments := make(map[string]domain.InstrumentID, 32)
+	currencies := make(map[string]domain.CurrencyCode, 8)
+	sources := make(map[string]domain.QuoteSourceKind, 4)
+	prices := make(map[string]domain.UnitPrice, 128)
+	times := make(map[string]time.Time, 256)
+	parseTime := func(raw string) (time.Time, error) {
+		if parsed, ok := times[raw]; ok {
+			return parsed, nil
+		}
+		parsed, err := parsePortfolioTime(raw)
+		if err != nil {
+			return time.Time{}, err
+		}
+		if len(times) < 4096 {
+			times[raw] = parsed
+		}
+		return parsed, nil
+	}
+	parseOptTime := func(raw sql.NullString) (time.Time, error) {
+		if !raw.Valid || raw.String == "" {
+			return time.Time{}, nil
+		}
+		return parseTime(raw.String)
+	}
 	for rows.Next() {
-		quote, err := scanInstrumentQuote(rows)
+		var id, instrumentID, unitPrice, currency, sourceKind, sourceKey, quotedAt, createdAt string
+		var observationKind, effectiveDate, sourcePolicy, priceBasis, timestampBasis, supersedes, splitFactor, dividendCash, conversionJSON sql.NullString
+		var providerTimestamp, fetchedAt, valueEffectiveAt sql.NullString
+		var delayed int
+		var revision, bindingRevision sql.NullInt64
+		if err := rows.Scan(&id, &instrumentID, &unitPrice, &currency, &sourceKind, &sourceKey, &quotedAt, &createdAt, &delayed, &observationKind, &effectiveDate, &providerTimestamp, &fetchedAt, &valueEffectiveAt, &bindingRevision, &sourcePolicy, &priceBasis, &timestampBasis, &revision, &supersedes, &splitFactor, &dividendCash, &conversionJSON); err != nil {
+			return nil, err
+		}
+		quoteID, err := domain.ParseInstrumentQuoteID(id)
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, quote)
+		parsedInstrument, ok := instruments[instrumentID]
+		if !ok {
+			parsedInstrument, err = domain.ParseInstrumentID(instrumentID)
+			if err != nil {
+				return nil, err
+			}
+			instruments[instrumentID] = parsedInstrument
+		}
+		price, ok := prices[unitPrice]
+		if !ok {
+			price, err = domain.ParseUnitPrice(unitPrice)
+			if err != nil {
+				return nil, err
+			}
+			if len(prices) < 4096 {
+				prices[unitPrice] = price
+			}
+		}
+		parsedCurrency, ok := currencies[currency]
+		if !ok {
+			parsedCurrency, err = domain.ParseCurrency(currency)
+			if err != nil {
+				return nil, err
+			}
+			currencies[currency] = parsedCurrency
+		}
+		parsedSource, ok := sources[sourceKind]
+		if !ok {
+			parsedSource, err = domain.ParseQuoteSourceKind(sourceKind)
+			if err != nil {
+				return nil, err
+			}
+			sources[sourceKind] = parsedSource
+		}
+		quoted, err := parseTime(quotedAt)
+		if err != nil {
+			return nil, err
+		}
+		created, err := parseTime(createdAt)
+		if err != nil {
+			return nil, err
+		}
+		providerTime, err := parseOptTime(providerTimestamp)
+		if err != nil {
+			return nil, err
+		}
+		fetched, err := parseOptTime(fetchedAt)
+		if err != nil {
+			return nil, err
+		}
+		effective, err := parseOptTime(valueEffectiveAt)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, domain.InstrumentQuote{ID: quoteID, InstrumentID: parsedInstrument, UnitPrice: price, Currency: parsedCurrency, SourceKind: parsedSource, SourceKey: sourceKey, QuotedAt: quoted, CreatedAt: created, Delayed: delayed != 0, ObservationKind: nullString(observationKind), EffectiveDate: nullString(effectiveDate), ProviderTimestamp: providerTime, FetchedAt: fetched, ValueEffectiveAt: effective, BindingRevision: int(bindingRevision.Int64), SourcePolicyVersion: nullString(sourcePolicy), PriceBasis: nullString(priceBasis), TimestampBasis: nullString(timestampBasis), Revision: int(revision.Int64), SupersedesQuoteID: nullableStringPointer(supersedes), SplitFactor: nullString(splitFactor), DividendCash: nullString(dividendCash), ConversionJSON: nullString(conversionJSON)})
 	}
 	return result, rows.Err()
 }
@@ -1353,12 +1498,108 @@ func scanFXQuote(row interface{ Scan(...any) error }) (domain.FXQuote, error) {
 
 func scanFXQuotes(rows *sql.Rows) ([]domain.FXQuote, error) {
 	var result []domain.FXQuote
+	households := make(map[string]domain.HouseholdID, 2)
+	currencies := make(map[string]domain.CurrencyCode, 8)
+	sources := make(map[string]domain.QuoteSourceKind, 4)
+	rates := make(map[string]domain.FxRate, 128)
+	times := make(map[string]time.Time, 256)
+	parseCurrency := func(raw string) (domain.CurrencyCode, error) {
+		if code, ok := currencies[raw]; ok {
+			return code, nil
+		}
+		code, err := domain.ParseCurrency(raw)
+		if err != nil {
+			return "", err
+		}
+		currencies[raw] = code
+		return code, nil
+	}
+	parseTime := func(raw string) (time.Time, error) {
+		if parsed, ok := times[raw]; ok {
+			return parsed, nil
+		}
+		parsed, err := parsePortfolioTime(raw)
+		if err != nil {
+			return time.Time{}, err
+		}
+		if len(times) < 4096 {
+			times[raw] = parsed
+		}
+		return parsed, nil
+	}
+	parseOptTime := func(raw sql.NullString) (time.Time, error) {
+		if !raw.Valid || raw.String == "" {
+			return time.Time{}, nil
+		}
+		return parseTime(raw.String)
+	}
 	for rows.Next() {
-		quote, err := scanFXQuote(rows)
+		var id, householdID, baseCurrency, quoteCurrency, rate, sourceKind, sourceKey, quotedAt, createdAt string
+		var observationKind, effectiveDate, sourcePolicy, timestampBasis, supersedes sql.NullString
+		var fetchedAt, valueEffectiveAt sql.NullString
+		var delayed int
+		var revision sql.NullInt64
+		if err := rows.Scan(&id, &householdID, &baseCurrency, &quoteCurrency, &rate, &sourceKind, &sourceKey, &quotedAt, &createdAt, &delayed, &observationKind, &effectiveDate, &fetchedAt, &valueEffectiveAt, &sourcePolicy, &timestampBasis, &revision, &supersedes); err != nil {
+			return nil, err
+		}
+		quoteID, err := domain.ParseFXQuoteID(id)
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, quote)
+		hID, ok := households[householdID]
+		if !ok {
+			hID, err = domain.ParseHouseholdID(householdID)
+			if err != nil {
+				return nil, err
+			}
+			households[householdID] = hID
+		}
+		base, err := parseCurrency(baseCurrency)
+		if err != nil {
+			return nil, err
+		}
+		quote, err := parseCurrency(quoteCurrency)
+		if err != nil {
+			return nil, err
+		}
+		if base == quote {
+			return nil, fmt.Errorf("invalid identical currencies in FX quote")
+		}
+		parsedRate, ok := rates[rate]
+		if !ok {
+			parsedRate, err = domain.ParseFxRate(rate)
+			if err != nil {
+				return nil, err
+			}
+			if len(rates) < 4096 {
+				rates[rate] = parsedRate
+			}
+		}
+		parsedSource, ok := sources[sourceKind]
+		if !ok {
+			parsedSource, err = domain.ParseQuoteSourceKind(sourceKind)
+			if err != nil {
+				return nil, err
+			}
+			sources[sourceKind] = parsedSource
+		}
+		quoted, err := parseTime(quotedAt)
+		if err != nil {
+			return nil, err
+		}
+		created, err := parseTime(createdAt)
+		if err != nil {
+			return nil, err
+		}
+		fetched, err := parseOptTime(fetchedAt)
+		if err != nil {
+			return nil, err
+		}
+		effective, err := parseOptTime(valueEffectiveAt)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, domain.FXQuote{ID: quoteID, HouseholdID: hID, BaseCurrency: base, QuoteCurrency: quote, Rate: parsedRate, SourceKind: parsedSource, SourceKey: sourceKey, QuotedAt: quoted, CreatedAt: created, Delayed: delayed != 0, ObservationKind: nullString(observationKind), EffectiveDate: nullString(effectiveDate), FetchedAt: fetched, ValueEffectiveAt: effective, SourcePolicyVersion: nullString(sourcePolicy), TimestampBasis: nullString(timestampBasis), Revision: int(revision.Int64), SupersedesQuoteID: nullableStringPointer(supersedes)})
 	}
 	return result, rows.Err()
 }
