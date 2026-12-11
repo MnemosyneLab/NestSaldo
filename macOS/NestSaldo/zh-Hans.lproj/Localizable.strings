@@ -783,6 +783,7 @@
 "catalog.account.reconcile.sessionDetails" = "本轮对账详情";
 "catalog.account.reconcile.productPrincipal" = "账面本金";
 "catalog.account.reconcile.close" = "关闭";
+"catalog.account.product.empty" = "暂无金融产品。";
 "catalog.account.product.title" = "定存与锁定产品";
 "catalog.account.product.add" = "新增产品";
 "catalog.account.product.kind" = "产品类型";
@@ -1831,6 +1832,7 @@
 "catalog.returnAnalysis.calendarUsePeriod" = "使用此期间";
 "catalog.returnAnalysis.includeCash" = "计入投资现金";
 
+"catalog.overview.reviewAndReconciliation" = "核对与复盘";
 "catalog.overview.refresh" = "刷新概览";
 "catalog.overview.todayEstimate" = "今日估算";
 "catalog.overview.valuationReadAt" = "估值读取时间 %@";

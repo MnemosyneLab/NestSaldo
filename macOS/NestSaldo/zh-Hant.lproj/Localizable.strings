@@ -783,6 +783,7 @@
 "catalog.account.reconcile.sessionDetails" = "本輪對帳詳情";
 "catalog.account.reconcile.productPrincipal" = "帳面本金";
 "catalog.account.reconcile.close" = "關閉";
+"catalog.account.product.empty" = "暫無金融產品。";
 "catalog.account.product.title" = "定存與鎖定商品";
 "catalog.account.product.add" = "新增商品";
 "catalog.account.product.kind" = "商品類型";
@@ -1831,6 +1832,7 @@
 "catalog.returnAnalysis.calendarUsePeriod" = "使用此期間";
 "catalog.returnAnalysis.includeCash" = "計入投資現金";
 
+"catalog.overview.reviewAndReconciliation" = "核對與複盤";
 "catalog.overview.refresh" = "重新整理概覽";
 "catalog.overview.todayEstimate" = "今日估算";
 "catalog.overview.valuationReadAt" = "估值讀取時間 %@";

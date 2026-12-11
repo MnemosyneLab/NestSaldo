@@ -783,6 +783,7 @@
 "catalog.account.reconcile.sessionDetails" = "Session details";
 "catalog.account.reconcile.productPrincipal" = "Recorded principal";
 "catalog.account.reconcile.close" = "Close";
+"catalog.account.product.empty" = "No financial products yet.";
 "catalog.account.product.title" = "Deposits and Locked Products";
 "catalog.account.product.add" = "Add Product";
 "catalog.account.product.kind" = "Product type";
@@ -1831,6 +1832,7 @@
 "catalog.returnAnalysis.calendarUsePeriod" = "Use this period";
 "catalog.returnAnalysis.includeCash" = "Include investment cash";
 
+"catalog.overview.reviewAndReconciliation" = "Review and reconciliation";
 "catalog.overview.refresh" = "Refresh Overview";
 "catalog.overview.todayEstimate" = "Today’s estimate";
 "catalog.overview.valuationReadAt" = "Valuation read at %@";

@@ -783,6 +783,7 @@
 "catalog.account.reconcile.sessionDetails" = "今回の照合の詳細";
 "catalog.account.reconcile.productPrincipal" = "帳簿上の元本";
 "catalog.account.reconcile.close" = "閉じる";
+"catalog.account.product.empty" = "金融商品はまだありません。";
 "catalog.account.product.title" = "定期預金とロック商品";
 "catalog.account.product.add" = "商品を追加";
 "catalog.account.product.kind" = "商品種類";
@@ -1828,6 +1829,7 @@
 "catalog.returnAnalysis.relatedLedger" = "関連する帳簿の記録を表示";
 "catalog.returnAnalysis.relatedLedgerWarning" = "帳簿の記録には日付と、指定できる口座・銘柄の絞り込みが引き継がれます。その他の絞り込みはこの収益分析に適用されます。";
 
+"catalog.overview.reviewAndReconciliation" = "照合とレビュー";
 "catalog.overview.refresh" = "概要を更新";
 "catalog.overview.todayEstimate" = "本日の概算";
 "catalog.overview.valuationReadAt" = "評価の読取時刻 %@";

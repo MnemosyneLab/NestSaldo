@@ -47,6 +47,7 @@ struct LedgerScreen: View {
     @Environment(\.mainPageHeader) private var pageHeader
     @Environment(\.timeZone) private var ledgerTimeZone
     @Environment(\.themePalette) private var palette
+    @Environment(\.colorScheme) private var scheme
     @State private var pages = LedgerPageState()
     @State private var revision = 0
     @State private var detail: LedgerActivityDetail?
@@ -336,16 +337,23 @@ struct LedgerScreen: View {
     private func activityTable(_ activities: [LedgerActivity], width: CGFloat, compact: Bool) -> some View {
         let names = LedgerActivityNames(options)
         let days = LedgerActivity.days(activities)
-        return VStack(alignment: .leading, spacing: 0) {
-            if !compact {
-                activityColumns.frame(width: max(0, width - activityScrollerInset))
-            }
-            ScrollViewReader { reader in
-                activityRows(days, names: names, width: width, compact: compact)
-                    .onAppear { restoreActivityPosition(reader, to: navigation.anchor(for: filter)) }
-                    .onChange(of: navigation.scrollRequest) { _, request in
-                        restoreActivityPosition(reader, to: request.anchor ?? activities.first?.id)
-                    }
+        return DataTableCard {
+            VStack(alignment: .leading, spacing: 0) {
+                if !compact {
+                    activityColumns.frame(width: max(0, width - activityScrollerInset))
+                        .background(DataTableStyle.headerBackground(scheme: scheme))
+                    Rectangle()
+                        .fill(DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
+                        .frame(height: palette.increasedContrast ? 1 : 0.5)
+                        .accessibilityHidden(true)
+                }
+                ScrollViewReader { reader in
+                    activityRows(days, names: names, width: width, compact: compact)
+                        .onAppear { restoreActivityPosition(reader, to: navigation.anchor(for: filter)) }
+                        .onChange(of: navigation.scrollRequest) { _, request in
+                            restoreActivityPosition(reader, to: request.anchor ?? activities.first?.id)
+                        }
+                }
             }
         }
     }
@@ -360,11 +368,21 @@ struct LedgerScreen: View {
     private func activityRows(_ days: [(date: String, activities: [LedgerActivity])], names: LedgerActivityNames, width: CGFloat, compact: Bool) -> some View {
         let displayedFilter = filter
         return ScrollView(.vertical) {
-            LazyVStack(spacing: 2, pinnedViews: .sectionHeaders) {
+            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
                 ForEach(days, id: \.date) { day in
                     Section {
                         ForEach(day.activities.enumerated(), id: \.element.id) { index, activity in
-                            activityRow(activity, names: names, compact: compact).alternatingDataRow(index).id(activity.id)
+                            activityRow(activity, names: names, compact: compact)
+                                .background(index.isMultiple(of: 2) ? .clear :
+                                    DataTableStyle.zebraFill(scheme: scheme, increasedContrast: palette.increasedContrast))
+                                .overlay(alignment: .bottom) {
+                                    Rectangle()
+                                        .fill(DataTableStyle.rowDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
+                                        .frame(height: 0.5)
+                                        .allowsHitTesting(false)
+                                        .accessibilityHidden(true)
+                                }
+                                .id(activity.id)
                         }
                     } header: {
                         Label {
@@ -378,7 +396,7 @@ struct LedgerScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, Self.listRowInset)
                         .padding(.vertical, 7)
-                        .background { palette.pageSurface }
+                        .background { palette.panelSurface }
                         .overlay(alignment: .bottom) {
                             Rectangle()
                                 .fill(palette.panelBorder)
@@ -387,8 +405,6 @@ struct LedgerScreen: View {
                         }
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("ledger-day-" + day.date)
-                    } footer: {
-                        Color.clear.frame(height: 12).accessibilityHidden(true)
                     }
                 }
             }
@@ -468,8 +484,17 @@ struct LedgerScreen: View {
             }
             .padding(.horizontal, Self.listRowInset)
             .padding(.vertical, 9)
-            .interactiveRow(cornerRadius: 6)
-            .themedSelection(selected)
+            .interactiveRow(cornerRadius: 0)
+            .themedSelection(selected, cornerRadius: 0)
+            .overlay(alignment: .leading) {
+                if selected {
+                    Rectangle()
+                        .fill(palette.accent)
+                        .frame(width: 3)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -497,11 +522,9 @@ struct LedgerScreen: View {
             } else {
                 ForEach(values.indices, id: \.self) { index in
                     let value = values[index]
-                    Text(value.value)
-                        .financialValueTone(value.tone)
+                    FinancialValueText(value.value, role: .row, tone: value.tone, help: value.help ?? value.value)
                         .lineLimit(1)
                         .minimumScaleFactor(0.65)
-                        .help(value.help ?? value.value)
                 }
             }
             if let fee {
@@ -511,7 +534,6 @@ struct LedgerScreen: View {
                     .lineLimit(1)
             }
         }
-        .font(.financialAmount(.callout))
     }
 
     private func activityTime(_ time: String) -> some View {
@@ -570,70 +592,57 @@ struct LedgerScreen: View {
         let activity = selection.activity
         let presentation = LedgerActivityPresentation(activity: activity, names: LedgerActivityNames(options), strings: strings)
         let dates = strings.withTimeZone(ledgerTimeZone)
-        PageHeader(title: presentation.title,
-                   artwork: .catalogArtwork(presentation.artwork)) {
-            if selection.undoEligible || selection.fixDraft != nil || selection.repeatDraft != nil {
-                Menu {
-                    if let draft = selection.fixDraft, selection.fixEligible {
-                        Button(strings.ledger("entry.fix")) {
-                            let correction = InvestmentCorrection(original: activity, draft: draft)
-                            if correction.operation != nil {
-                                investmentAmendment = InvestmentAmendment(correction: correction)
-                            } else {
-                                editor = Editor(accountID: draft.accountId, suggestedKind: draft.kind,
-                                                intent: .fix(original: activity, draft: draft))
-                            }
-                        }
-                        .accessibilityIdentifier("ledger-fix")
+        SectionPanel(style: .prominent) {
+            VStack(alignment: .leading, spacing: 9) {
+                activityDetailHeader(selection, presentation: presentation)
+                ForEach(Array(presentation.monetaryListValues.enumerated()), id: \.offset) { _, value in
+                    Label {
+                        FinancialAmountText(formatted: value.value, decimalSeparator: strings.decimalSeparator,
+                                            size: 28, tone: value.tone)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                            .help(value.help ?? value.value)
+                    } icon: {
+                        Image(systemName: value.tone == .success ? "arrow.down.left" :
+                              value.tone == .loss ? "arrow.up.right" : "arrow.left.arrow.right")
+                            .foregroundStyle(value.tone.map(palette.textTone) ?? Color.secondary)
+                            .accessibilityHidden(true)
                     }
-                    if selection.undoEligible {
-                        Button(strings.ledger("undo"), role: .destructive) { reversal = Reversal(id: activity.id) }
-                            .accessibilityIdentifier("ledger-undo")
-                    }
-                    if let draft = selection.repeatDraft {
-                        Button(strings.ledger("entry.repeat")) {
-                            editor = Editor(accountID: draft.accountId, suggestedKind: draft.kind,
-                                            intent: .repeatEntry(original: activity, draft: draft))
-                        }
-                        .accessibilityIdentifier("ledger-repeat")
-                    }
-                } label: {
-                    Label(strings.ledger("actions"), systemImage: "ellipsis.circle")
                 }
-                .menuStyle(.borderlessButton)
-                .accessibilityIdentifier("ledger-actions")
             }
         }
         if activity.reversesActivityId != nil || selection.reversedById != nil || activity.correctionGroupId != nil {
-            HStack(spacing: 10) {
-                if let id = activity.reversesActivityId {
-                    Button(strings.ledger("original")) { selectActivity(id) }
-                        .buttonStyle(.link)
-                }
-                if let id = selection.reversedById {
-                    Button(strings.ledger("reversal")) { selectActivity(id) }
-                        .buttonStyle(.link)
-                }
-                if activity.correctionGroupId != nil {
-                    StatusBadge(label: strings.ledger("correction"), symbol: "arrow.trianglehead.clockwise", tone: .neutral)
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { correctionLinks(selection) }
+                VStack(alignment: .leading, spacing: 6) { correctionLinks(selection) }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(palette.pillBackground(.warning), in: .rect(cornerRadius: 9))
+            .overlay {
+                RoundedRectangle(cornerRadius: 9)
+                    .strokeBorder(palette.pillBorder(.warning), lineWidth: palette.increasedContrast ? 1 : 0.5)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         SectionPanel {
             VStack(alignment: .leading, spacing: 9) {
                 Text(strings.ledger("detail.record")).font(.headline).accessibilityAddTraits(.isHeader)
-                exactRow(strings.ledger("entry.date"), strings.civilDate(activity.effectiveLocalDate))
+                recordRow(strings.ledger("entry.date"), strings.civilDate(activity.effectiveLocalDate))
                 let time = dates.accountTime(activity.effectiveAt)
-                if !time.isEmpty { exactRow(strings.ledger("entry.time"), time) }
+                if !time.isEmpty { recordRow(strings.ledger("entry.time"), time) }
                 if !activity.reason.isEmpty {
-                    exactRow(strings.ledger("entry.reason"), strings.ledgerLabel("reason", activity.reason))
+                    recordRow(strings.ledger("entry.reason"), strings.ledgerLabel("reason", activity.reason))
                 }
                 if let rate = activity.transactionFxRate {
                     let base = activity.effects.first(where: { $0.role == "transfer_from" })?.money?.currency
                     let quote = activity.effects.first(where: { $0.role == "transfer_to" })?.money?.currency
                     let value = if let base, let quote { MoneyText.exchangeRate(rate, base: base, quote: quote, strings: strings) }
                         else { MoneyText.rate(rate, strings: strings) }
-                    exactRow(strings.ledger("entry.rate"), value, raw: rate)
+                    DetailFactRow(label: strings.ledger("entry.rate")) {
+                        exactValue(value, raw: rate)
+                    }
                 }
                 if let note = activity.note, !note.isEmpty {
                     Divider().opacity(0.6)
@@ -683,6 +692,60 @@ struct LedgerScreen: View {
         }
     }
 
+    private func activityDetailHeader(_ selection: LedgerActivityDetail, presentation: LedgerActivityPresentation) -> some View {
+        let activity = selection.activity
+        return PageHeader(title: presentation.title, artwork: .catalogArtwork(presentation.artwork)) {
+            if selection.undoEligible || selection.fixDraft != nil || selection.repeatDraft != nil {
+                Menu {
+                    if let draft = selection.fixDraft, selection.fixEligible {
+                        Button(strings.ledger("entry.fix")) {
+                            let correction = InvestmentCorrection(original: activity, draft: draft)
+                            if correction.operation != nil {
+                                investmentAmendment = InvestmentAmendment(correction: correction)
+                            } else {
+                                editor = Editor(accountID: draft.accountId, suggestedKind: draft.kind,
+                                                intent: .fix(original: activity, draft: draft))
+                            }
+                        }
+                        .accessibilityIdentifier("ledger-fix")
+                    }
+                    if selection.undoEligible {
+                        Button(strings.ledger("undo"), role: .destructive) { reversal = Reversal(id: activity.id) }
+                            .accessibilityIdentifier("ledger-undo")
+                    }
+                    if let draft = selection.repeatDraft {
+                        Button(strings.ledger("entry.repeat")) {
+                            editor = Editor(accountID: draft.accountId, suggestedKind: draft.kind,
+                                            intent: .repeatEntry(original: activity, draft: draft))
+                        }
+                        .accessibilityIdentifier("ledger-repeat")
+                    }
+                } label: {
+                    Label(strings.ledger("actions"), systemImage: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .accessibilityIdentifier("ledger-actions")
+            }
+        }
+    }
+
+    @ViewBuilder private func correctionLinks(_ selection: LedgerActivityDetail) -> some View {
+        if selection.activity.correctionGroupId != nil {
+            StatusBadge(label: strings.ledger("correction"), symbol: "arrow.trianglehead.clockwise", tone: .warning,
+                        style: .inline)
+        }
+        if let id = selection.activity.reversesActivityId {
+            Button(strings.ledger("original"), systemImage: "arrow.uturn.backward") { selectActivity(id) }
+                .buttonStyle(.link)
+                .foregroundStyle(palette.textTone(.warning))
+        }
+        if let id = selection.reversedById {
+            Button(strings.ledger("reversal"), systemImage: "arrow.uturn.forward") { selectActivity(id) }
+                .buttonStyle(.link)
+                .foregroundStyle(palette.textTone(.warning))
+        }
+    }
+
     private func effectRow(_ effect: LedgerEffect, presentation: LedgerActivityPresentation) -> some View {
         let amount = presentation.effectAmount(effect)
         let quantity = effect.quantity
@@ -694,7 +757,8 @@ struct LedgerScreen: View {
             if amount != nil || quantity != nil || cost != nil {
                 LedgerDetailValueRows {
                     if let amount {
-                        detailValueCells(strings.ledger("role.amount"), amount.value, raw: amount.exact)
+                        detailValueCells(strings.ledger("role.amount"), amount.value, raw: amount.exact,
+                                         tone: presentation.effectTone(effect))
                     }
                     if let quantity {
                         detailValueCells(strings.ledger("role.quantity"), MoneyText.quantity(quantity, strings: strings), raw: quantity)
@@ -706,24 +770,33 @@ struct LedgerScreen: View {
             }
             let holder = effect.holdingId.flatMap { id in options?.holdings?.first(where: { $0.id == id }) }
             if let id = effect.accountId ?? holder?.accountId, let name = options?.accountName(id) {
-                changeLinkRow(strings.ledger("account"), name: name, id: "ledger-account-" + id) { openAccount(id) }
+                let artwork = options?.accounts.first { $0.id == id }.map(DirectoryIcons.accountArtwork)
+                changeLinkRow(strings.ledger("account"), name: name, id: "ledger-account-" + id,
+                              artwork: artwork ?? .symbol("creditcard")) { openAccount(id) }
             }
             if let id = effect.instrumentId ?? holder?.instrumentId,
                let name = presentation.names.instruments[id] {
-                changeLinkRow(strings.ledger("instrument"), name: name, id: "ledger-instrument-" + id) { openInstrument(id) }
+                let artwork = options?.instruments?.first { $0.id == id }.map(DirectoryIcons.instrumentArtwork)
+                changeLinkRow(strings.ledger("instrument"), name: name, id: "ledger-instrument-" + id,
+                              artwork: artwork ?? .symbol("chart.line.uptrend.xyaxis")) { openInstrument(id) }
             }
         }
     }
 
-    private func changeLinkRow(_ title: String, name: String, id: String, action: @escaping () -> Void) -> some View {
+    private func changeLinkRow(_ title: String, name: String, id: String, artwork: EntityIcon.Artwork,
+                               action: @escaping () -> Void) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(title).fixedSize()
                 .accessibilityIdentifier(id + "-label")
             Button(action: action) {
-                Text(name)
-                    .multilineTextAlignment(.trailing)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentShape(.rect)
+                HStack(spacing: 6) {
+                    EntityIcon(artwork: artwork, size: 20)
+                    Text(name)
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.forward").font(.caption2).accessibilityHidden(true)
+                }
+                .contentShape(.rect)
             }
             .buttonStyle(.link)
             .accessibilityIdentifier(id)
@@ -731,25 +804,26 @@ struct LedgerScreen: View {
         }
     }
 
-    private func exactRow(_ title: String, _ value: String, raw: String? = nil) -> some View {
+    private func recordRow(_ title: String, _ value: String) -> some View {
         DetailFactRow(label: title) {
-            exactValue(value, raw: raw ?? value)
+            Text(value)
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
         }
     }
 
     @ViewBuilder
-    private func detailValueCells(_ title: String, _ value: String, raw: String) -> some View {
+    private func detailValueCells(_ title: String, _ value: String, raw: String, tone: ProductTone? = nil) -> some View {
         Text(title)
             .fixedSize(horizontal: false, vertical: true)
-        exactValue(value, raw: raw)
+        exactValue(value, raw: raw, tone: tone)
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func exactValue(_ value: String, raw: String) -> some View {
-        Text(value).font(.financialAmount(.body))
+    private func exactValue(_ value: String, raw: String, tone: ProductTone? = nil) -> some View {
+        FinancialValueText(value, role: .body, tone: tone, help: raw)
             .multilineTextAlignment(.trailing)
             .textSelection(.enabled)
-            .help(raw)
     }
 
     private func load(_ paths: LedgerPaths, query: LedgerPageState.Query) async {
