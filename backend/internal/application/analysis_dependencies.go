@@ -137,7 +137,7 @@ func planAnalysisQuoteRead(input AnalysisInputs, query domain.AnalysisQuery, loc
 					priceIDs[*item.QuoteID] = true
 					read.InstrumentQuoteIDs = append(read.InstrumentQuoteIDs, *item.QuoteID)
 				}
-			} else if item.InstrumentID != nil {
+			} else if item.InstrumentID != nil && item.NativeAmount != "" && item.NativeAmount != "0" {
 				addPrice(*item.InstrumentID, snapshot.CutoffAt)
 			}
 			if item.FXQuoteID != nil {
@@ -145,7 +145,7 @@ func planAnalysisQuoteRead(input AnalysisInputs, query domain.AnalysisQuery, loc
 					fxIDs[*item.FXQuoteID] = true
 					read.FXQuoteIDs = append(read.FXQuoteIDs, *item.FXQuoteID)
 				}
-			} else {
+			} else if item.NativeAmount != "" && item.NativeAmount != "0" {
 				addFX(item.NativeCurrency, snapshot.CutoffAt)
 			}
 		}
@@ -195,13 +195,20 @@ func planAnalysisQuoteRead(input AnalysisInputs, query domain.AnalysisQuery, loc
 			}
 		}
 		if kind == domain.ActivityPositionTransfer {
-			// A removed position can use the prior item's price as of the
-			// transfer day's close, in addition to its own close.
+			// Transfer classification can inspect zero endpoints. A removed
+			// position can also value the prior item as of the transfer day's close.
+			for _, item := range current.Items {
+				if item.InstrumentID != nil && item.QuoteID == nil {
+					addPrice(*item.InstrumentID, current.CutoffAt)
+				}
+			}
 			label, _ := time.Parse(time.DateOnly, date)
 			previous, err := analysisPreviousExistingCivilDateLabel(label, location)
 			if err == nil {
-				for _, item := range byDate[previous.Format(time.DateOnly)].Items {
+				prior := byDate[previous.Format(time.DateOnly)]
+				for _, item := range prior.Items {
 					if item.InstrumentID != nil && item.QuoteID == nil {
+						addPrice(*item.InstrumentID, prior.CutoffAt)
 						addPrice(*item.InstrumentID, current.CutoffAt)
 					}
 				}
