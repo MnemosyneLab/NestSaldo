@@ -14,7 +14,7 @@ func (r *Repository) ListInstrumentHistoryCoverage(ctx context.Context, househol
 }
 
 func listInstrumentHistoryCoverageQuery(ctx context.Context, query queryer, householdID domain.HouseholdID) ([]domain.InstrumentHistoryCoverage, error) {
-	return listInstrumentHistoryCoverageForRouteSet(ctx, query, householdID, false)
+	return listInstrumentHistoryCoverageForRouteSet(ctx, query, householdID, false, nil)
 }
 
 // ListHistoricalInstrumentHistoryCoverage includes every enabled effective
@@ -27,10 +27,17 @@ func (r *Repository) ListHistoricalInstrumentHistoryCoverage(ctx context.Context
 }
 
 func listHistoricalInstrumentHistoryCoverageQuery(ctx context.Context, query queryer, householdID domain.HouseholdID) ([]domain.InstrumentHistoryCoverage, error) {
-	return listInstrumentHistoryCoverageForRouteSet(ctx, query, householdID, true)
+	return listInstrumentHistoryCoverageForRouteSet(ctx, query, householdID, true, nil)
 }
 
-func listInstrumentHistoryCoverageForRouteSet(ctx context.Context, query queryer, householdID domain.HouseholdID, includeHistoricalRoutes bool) ([]domain.InstrumentHistoryCoverage, error) {
+func listInstrumentHistoryCoverageForRouteSet(ctx context.Context, query queryer, householdID domain.HouseholdID, includeHistoricalRoutes bool, opening *openingMarketScope) ([]domain.InstrumentHistoryCoverage, error) {
+	if opening != nil && (!opening.hasInstruments || opening.priceSince == "") {
+		return nil, nil
+	}
+	var openingInstrumentFilter string
+	if opening != nil {
+		openingInstrumentFilter = " AND i.id IN (SELECT value FROM json_each(?3))"
+	}
 	statement := `
 		SELECT i.id,
 		       COALESCE(NULLIF(b.provider_key, ''), i.provider_key, ''),
@@ -73,7 +80,7 @@ func listInstrumentHistoryCoverageForRouteSet(ctx context.Context, query queryer
 			LEFT JOIN instrument_provider_bindings b ON b.instrument_id = i.id
 			  AND b.provider_key = i.provider_key
 			  AND b.enabled = 1
-			WHERE i.household_id = ?
+			WHERE i.household_id = ?1` + openingInstrumentFilter + `
 			  AND COALESCE(NULLIF(b.provider_key, ''), i.provider_key, '') <> ''
 			UNION
 			SELECT i.id, b.provider_key, b.provider_symbol,
@@ -81,7 +88,7 @@ func listInstrumentHistoryCoverageForRouteSet(ctx context.Context, query queryer
 			       i.quote_currency, b.binding_revision, i.instrument_type
 			FROM instruments i
 			JOIN instrument_provider_binding_revisions b ON b.instrument_id = i.id
-			WHERE i.household_id = ?
+			WHERE i.household_id = ?2` + openingInstrumentFilter + `
 			  AND b.enabled = 1
 			  AND TRIM(b.provider_key) <> ''
 		)
@@ -101,6 +108,11 @@ func listInstrumentHistoryCoverageForRouteSet(ctx context.Context, query queryer
 	args := []any{householdID.String()}
 	if includeHistoricalRoutes {
 		args = append(args, householdID.String())
+	}
+	var first, last string
+	if opening != nil {
+		args = append(args, opening.instrumentIDs)
+		first, last = opening.priceSince, opening.marketDate
 	}
 	rows, err := query.QueryContext(ctx, statement, args...)
 	if err != nil {
@@ -137,17 +149,17 @@ func listInstrumentHistoryCoverageForRouteSet(ctx context.Context, query queryer
 	}
 	result := make([]domain.InstrumentHistoryCoverage, 0, len(seeds))
 	for _, item := range seeds {
-		closes, fetchedAt, closeErr := listCloseMarketDates(ctx, query, item.InstrumentID.String(), item.ProviderKey, item.BindingRevision, item.SourcePolicyVersion)
+		closes, fetchedAt, closeErr := listCloseMarketDates(ctx, query, item.InstrumentID.String(), item.ProviderKey, item.BindingRevision, item.SourcePolicyVersion, first, last)
 		if closeErr != nil {
 			return nil, closeErr
 		}
 		item.CloseMarketDates = closes
 		item.CloseFetchedAt = fetchedAt
-		noObs, expires, checked, coverageErr := listNoObservationCoverage(ctx, query, item.InstrumentID.String(), householdID.String(), item.ProviderKey, item.BindingRevision, item.SourcePolicyVersion)
+		noObs, expires, checked, coverageErr := listNoObservationCoverage(ctx, query, item.InstrumentID.String(), householdID.String(), item.ProviderKey, item.BindingRevision, item.SourcePolicyVersion, first, last)
 		if coverageErr != nil {
 			return nil, coverageErr
 		}
-		unverified, unverifiedErr := listUnverifiedCoverage(ctx, query, "instrument", item.InstrumentID.String(), householdID.String(), item.ProviderKey, item.BindingRevision, item.SourcePolicyVersion)
+		unverified, unverifiedErr := listUnverifiedCoverage(ctx, query, "instrument", item.InstrumentID.String(), householdID.String(), item.ProviderKey, item.BindingRevision, item.SourcePolicyVersion, first, last)
 		if unverifiedErr != nil {
 			return nil, unverifiedErr
 		}
@@ -157,11 +169,19 @@ func listInstrumentHistoryCoverageForRouteSet(ctx context.Context, query queryer
 		item.UnverifiedDates = unverified
 		result = append(result, item)
 	}
-	closures, err := listAgentClosuresQuery(ctx, query, householdID)
-	if err != nil {
-		return nil, err
+	var closures []domain.InstrumentClosure
+	if opening == nil {
+		closures, err = listAgentClosuresQuery(ctx, query, householdID)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		closures = opening.closures
 	}
 	for _, c := range closures {
+		if opening != nil && (c.Date < first || c.Date > last) {
+			continue
+		}
 		for i := range result {
 			if result[i].InstrumentID == c.InstrumentID {
 				result[i].ClosedDates = append(result[i].ClosedDates, c.Date)
@@ -185,12 +205,22 @@ func instrumentHistorySourcePolicy(providerKey, observedPolicy string) string {
 	}
 }
 
-func listCloseMarketDates(ctx context.Context, query queryer, instrumentID, providerKey string, bindingRevision int, policy string) ([]string, map[string]time.Time, error) {
-	rows, err := query.QueryContext(ctx, `
-		SELECT s.market_date, s.updated_at FROM instrument_observation_slots s
-		JOIN instrument_quotes q ON q.id = s.quote_id
-		WHERE s.instrument_id = ? AND s.provider_key = ? AND s.binding_revision = ? AND s.source_policy_version = ? AND s.observation_kind = ?
-		ORDER BY s.market_date`, instrumentID, providerKey, bindingRevision, policy, observationKindClose)
+func listCloseMarketDates(ctx context.Context, query queryer, instrumentID, providerKey string, bindingRevision int, policy, first, last string) ([]string, map[string]time.Time, error) {
+	const route = `s.instrument_id = ?1 AND s.provider_key = ?2 AND s.binding_revision = ?3 AND s.source_policy_version = ?4 AND s.observation_kind = ?5`
+	statement := `SELECT s.market_date, s.updated_at FROM instrument_observation_slots s
+		JOIN instrument_quotes q ON q.id = s.quote_id WHERE ` + route
+	args := []any{instrumentID, providerKey, bindingRevision, policy, observationKindClose}
+	if first != "" {
+		// Inferred equity closures need evidence on both sides of a date.
+		// One valid close beyond each edge suffices for that comparison.
+		const verifiedDates = ` FROM instrument_observation_slots s
+			JOIN instrument_quotes q ON q.id = s.quote_id WHERE ` + route
+		statement += ` AND (s.market_date BETWEEN ?6 AND ?7
+			OR s.market_date = (SELECT MAX(s.market_date)` + verifiedDates + ` AND s.market_date < ?6)
+			OR s.market_date = (SELECT MIN(s.market_date)` + verifiedDates + ` AND s.market_date > ?7))`
+		args = append(args, first, last)
+	}
+	rows, err := query.QueryContext(ctx, statement+` ORDER BY s.market_date`, args...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -218,12 +248,26 @@ func (r *Repository) ListFXHistoryCoverage(ctx context.Context, householdID doma
 }
 
 func listFXHistoryCoverageQuery(ctx context.Context, query queryer, householdID domain.HouseholdID) ([]domain.FXHistoryCoverage, error) {
+	return listFXHistoryCoverageScoped(ctx, query, householdID, nil)
+}
+
+func listFXHistoryCoverageScoped(ctx context.Context, query queryer, householdID domain.HouseholdID, opening *openingMarketScope) ([]domain.FXHistoryCoverage, error) {
+	var slotScope, statusScope string
+	var scopeArgs []any
+	if opening != nil {
+		if !opening.hasFX || opening.fxSince == "" {
+			return nil, nil
+		}
+		slotScope = " AND (s.base_currency || '/' || s.quote_currency) IN (SELECT value FROM json_each(?3)) AND s.market_date BETWEEN ?4 AND ?5"
+		statusScope = " AND trim(target_id) IN (SELECT value FROM json_each(?3)) AND effective_date BETWEEN ?4 AND ?5"
+		scopeArgs = []any{opening.fxTargets, opening.fxSince, opening.marketDate}
+	}
 	rows, err := query.QueryContext(ctx, `
 		SELECT s.base_currency, s.quote_currency, s.provider_key, s.source_policy_version, s.market_date, s.updated_at
 		FROM fx_observation_slots s
 		JOIN fx_quotes q ON q.id = s.quote_id
-		WHERE s.household_id = ? AND s.observation_kind = ?
-		ORDER BY s.base_currency, s.quote_currency, s.provider_key, s.source_policy_version, s.market_date`, householdID.String(), observationKindDailyReference)
+		WHERE s.household_id = ?1 AND s.observation_kind = ?2`+slotScope+`
+		ORDER BY s.base_currency, s.quote_currency, s.provider_key, s.source_policy_version, s.market_date`, append([]any{householdID.String(), observationKindDailyReference}, scopeArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -271,8 +315,8 @@ func listFXHistoryCoverageQuery(ctx context.Context, query queryer, householdID 
 	noObsRows, err := query.QueryContext(ctx, `
 		SELECT target_id, provider_key, source_policy_version, effective_date, expires_at, checked_at
 		FROM market_data_day_status
-		WHERE household_id = ? AND target_type = 'fx' AND status = ?
-		ORDER BY target_id, provider_key, source_policy_version, effective_date`, householdID.String(), coverageStatusNoObservation)
+		WHERE household_id = ?1 AND target_type = 'fx' AND status = ?2`+statusScope+`
+		ORDER BY target_id, provider_key, source_policy_version, effective_date`, append([]any{householdID.String(), coverageStatusNoObservation}, scopeArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -320,8 +364,8 @@ func listFXHistoryCoverageQuery(ctx context.Context, query queryer, householdID 
 	unverifiedRows, err := query.QueryContext(ctx, `
 		SELECT target_id, provider_key, source_policy_version, effective_date
 		FROM market_data_day_status
-		WHERE household_id = ? AND target_type = 'fx' AND status <> ?
-		ORDER BY target_id, provider_key, source_policy_version, effective_date`, householdID.String(), coverageStatusNoObservation)
+		WHERE household_id = ?1 AND target_type = 'fx' AND status <> ?2`+statusScope+`
+		ORDER BY target_id, provider_key, source_policy_version, effective_date`, append([]any{householdID.String(), coverageStatusNoObservation}, scopeArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -370,11 +414,15 @@ func fxCoverageKeyFromTarget(target, provider, policy string) string {
 	return strings.TrimSpace(target) + ":" + strings.TrimSpace(provider) + ":" + strings.TrimSpace(policy)
 }
 
-func listNoObservationCoverage(ctx context.Context, query queryer, instrumentID, householdID, providerKey string, bindingRevision int, policy string) ([]string, map[string]time.Time, map[string]time.Time, error) {
-	rows, err := query.QueryContext(ctx, `
-		SELECT effective_date, expires_at, checked_at FROM market_data_day_status
-		WHERE target_type = 'instrument' AND target_id = ? AND household_id = ? AND provider_key = ? AND binding_revision = ? AND source_policy_version = ? AND status = ?
-		ORDER BY effective_date`, instrumentID, householdID, providerKey, bindingRevision, policy, coverageStatusNoObservation)
+func listNoObservationCoverage(ctx context.Context, query queryer, instrumentID, householdID, providerKey string, bindingRevision int, policy, first, last string) ([]string, map[string]time.Time, map[string]time.Time, error) {
+	statement := `SELECT effective_date, expires_at, checked_at FROM market_data_day_status
+		WHERE target_type = 'instrument' AND target_id = ? AND household_id = ? AND provider_key = ? AND binding_revision = ? AND source_policy_version = ? AND status = ?`
+	args := []any{instrumentID, householdID, providerKey, bindingRevision, policy, coverageStatusNoObservation}
+	if first != "" {
+		statement += " AND effective_date BETWEEN ? AND ?"
+		args = append(args, first, last)
+	}
+	rows, err := query.QueryContext(ctx, statement+` ORDER BY effective_date`, args...)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -403,11 +451,15 @@ func listNoObservationCoverage(ctx context.Context, query queryer, instrumentID,
 	return dates, expires, checked, rows.Err()
 }
 
-func listUnverifiedCoverage(ctx context.Context, query queryer, targetType, targetID, householdID, providerKey string, bindingRevision int, policy string) ([]string, error) {
-	rows, err := query.QueryContext(ctx, `
-		SELECT effective_date FROM market_data_day_status
-		WHERE target_type = ? AND target_id = ? AND household_id = ? AND provider_key = ? AND binding_revision = ? AND source_policy_version = ? AND status <> ?
-		ORDER BY effective_date`, targetType, targetID, householdID, providerKey, bindingRevision, policy, coverageStatusNoObservation)
+func listUnverifiedCoverage(ctx context.Context, query queryer, targetType, targetID, householdID, providerKey string, bindingRevision int, policy, first, last string) ([]string, error) {
+	statement := `SELECT effective_date FROM market_data_day_status
+		WHERE target_type = ? AND target_id = ? AND household_id = ? AND provider_key = ? AND binding_revision = ? AND source_policy_version = ? AND status <> ?`
+	args := []any{targetType, targetID, householdID, providerKey, bindingRevision, policy, coverageStatusNoObservation}
+	if first != "" {
+		statement += " AND effective_date BETWEEN ? AND ?"
+		args = append(args, first, last)
+	}
+	rows, err := query.QueryContext(ctx, statement+` ORDER BY effective_date`, args...)
 	if err != nil {
 		return nil, err
 	}

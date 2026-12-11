@@ -79,7 +79,7 @@ func (r *Repository) LoadAnalysisOpeningBatch(ctx context.Context, householdID d
 		return domain.HistoricalSnapshotBatch{}, err
 	}
 	defer tx.Rollback()
-	batch, err := loadHistoricalSnapshotBatchQueryOptions(ctx, tx, householdID, cutoff, false, false, false, includeQuotes, false)
+	batch, err := loadHistoricalSnapshotBatchQueryOptions(ctx, tx, householdID, cutoff, false, false, false, includeQuotes, false, nil)
 	if cancelErr := ctx.Err(); cancelErr != nil {
 		return domain.HistoricalSnapshotBatch{}, cancelErr
 	}
@@ -93,14 +93,14 @@ func (r *Repository) LoadAnalysisOpeningBatch(ctx context.Context, householdID d
 }
 
 func loadHistoricalSnapshotBatchQuery(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time) (domain.HistoricalSnapshotBatch, error) {
-	return loadHistoricalSnapshotBatchQueryOptions(ctx, query, householdID, cutoff, false, true, true, true, true)
+	return loadHistoricalSnapshotBatchQueryOptions(ctx, query, householdID, cutoff, false, true, true, true, true, nil)
 }
 
 func loadReviewHistoricalSnapshotBatchQuery(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time) (domain.HistoricalSnapshotBatch, error) {
-	return loadHistoricalSnapshotBatchQueryOptions(ctx, query, householdID, cutoff, true, true, true, true, true)
+	return loadHistoricalSnapshotBatchQueryOptions(ctx, query, householdID, cutoff, true, true, true, true, true, nil)
 }
 
-func loadHistoricalSnapshotBatchQueryOptions(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time, reviewRead, includePortfolioCurrentQuotes, includeActivities, includeInstrumentQuotes, includeFXQuotes bool) (domain.HistoricalSnapshotBatch, error) {
+func loadHistoricalSnapshotBatchQueryOptions(ctx context.Context, query queryer, householdID domain.HouseholdID, cutoff time.Time, reviewRead, includePortfolioCurrentQuotes, includeActivities, includeInstrumentQuotes, includeFXQuotes bool, opening *analysisOpeningRead) (domain.HistoricalSnapshotBatch, error) {
 	var origin domain.HistoryOrigin
 	if _, err := scanHistoryOrigin(query.QueryRowContext(ctx, `SELECT id, household_id, timezone, started_at, created_at FROM history_origins WHERE household_id = ?`, householdID.String()), &origin); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -114,6 +114,8 @@ func loadHistoricalSnapshotBatchQueryOptions(ctx context.Context, query queryer,
 	var portfolio domain.PortfolioSnapshot
 	var err error
 	switch {
+	case opening != nil:
+		portfolio = opening.portfolio
 	case !includePortfolioCurrentQuotes:
 		portfolio, _, err = readPortfolioSnapshotQueryOptions(ctx, query, domain.AccountFilter{IncludeArchived: true}, false, false, false, false)
 	case reviewRead:
@@ -156,9 +158,12 @@ func loadHistoricalSnapshotBatchQueryOptions(ctx context.Context, query queryer,
 	if err != nil {
 		return domain.HistoricalSnapshotBatch{}, err
 	}
-	currentFXPreferences, err := listFXPreferencesQuery(ctx, query, householdID)
-	if err != nil {
-		return domain.HistoricalSnapshotBatch{}, err
+	currentFXPreferences := portfolio.FXPreferences
+	if opening == nil {
+		currentFXPreferences, err = listFXPreferencesQuery(ctx, query, householdID)
+		if err != nil {
+			return domain.HistoricalSnapshotBatch{}, err
+		}
 	}
 	var activities []domain.Activity
 	if includeActivities {
@@ -185,11 +190,30 @@ func loadHistoricalSnapshotBatchQueryOptions(ctx context.Context, query queryer,
 			return domain.HistoricalSnapshotBatch{}, err
 		}
 	}
-	instrumentCoverage, err := listHistoricalInstrumentHistoryCoverageQuery(ctx, query, householdID)
-	if err != nil {
-		return domain.HistoricalSnapshotBatch{}, err
+	var instrumentCoverage []domain.InstrumentHistoryCoverage
+	var fxCoverage []domain.FXHistoryCoverage
+	if opening != nil {
+		scope, scopeErr := newOpeningMarketScope(portfolio, originData, opening.marketDate)
+		if scopeErr != nil {
+			return domain.HistoricalSnapshotBatch{}, scopeErr
+		}
+		instrumentQuotes, fxQuotes, err = scope.loadQuotes(ctx, query, householdID, cutoff, opening.priceDescending)
+		if err != nil {
+			return domain.HistoricalSnapshotBatch{}, err
+		}
+		scope.setCoverageStart(instrumentQuotes, fxQuotes)
+		instrumentCoverage, err = listInstrumentHistoryCoverageForRouteSet(ctx, query, householdID, true, &scope)
+		if err != nil {
+			return domain.HistoricalSnapshotBatch{}, err
+		}
+		fxCoverage, err = listFXHistoryCoverageScoped(ctx, query, householdID, &scope)
+	} else {
+		instrumentCoverage, err = listHistoricalInstrumentHistoryCoverageQuery(ctx, query, householdID)
+		if err != nil {
+			return domain.HistoricalSnapshotBatch{}, err
+		}
+		fxCoverage, err = listFXHistoryCoverageQuery(ctx, query, householdID)
 	}
-	fxCoverage, err := listFXHistoryCoverageQuery(ctx, query, householdID)
 	if err != nil {
 		return domain.HistoricalSnapshotBatch{}, err
 	}

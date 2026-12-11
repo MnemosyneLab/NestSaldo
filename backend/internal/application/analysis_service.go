@@ -311,6 +311,14 @@ func (s *AnalysisService) computeUncachedUniverse(ctx context.Context, query dom
 	return computeAnalysisForValuationUniverseContext(ctx, input, query, investmentOnly)
 }
 
+type analysisOpeningEvidenceRepository interface {
+	LoadAnalysisOpeningEvidence(context.Context, domain.PortfolioSnapshot, time.Time, string, bool) (domain.HistoricalSnapshotBatch, error)
+}
+
+type analysisActivityRepository interface {
+	LoadAnalysisActivities(context.Context, domain.HouseholdID, time.Time, time.Time, []domain.AccountID) ([]domain.Activity, error)
+}
+
 type analysisQuoteEvidenceRepository interface {
 	LoadAnalysisQuoteEvidence(context.Context, domain.HouseholdID, domain.AnalysisQuoteRead) ([]domain.InstrumentQuote, []domain.FXQuote, error)
 }
@@ -393,18 +401,20 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 	if err != nil {
 		return AnalysisInputs{}, err
 	}
-	activities, err := s.repository.ListActivitiesUntil(ctx, portfolio.Household.ID, activityCutoff)
-	if err != nil {
-		return AnalysisInputs{}, err
-	}
 	var snapshots []domain.DailyValuationSnapshot
 	reader, canScope := s.repository.(AnalysisSnapshotRepository)
-	if canScope && query.Scope.Kind == domain.ScopeAccount && query.Scope.ID != "" {
+	var selected domain.AccountID
+	if query.Scope.Kind == domain.ScopeAccount {
+		selected = domain.AccountID(query.Scope.ID)
+	} else if query.Filters.AccountID != nil {
+		selected = *query.Filters.AccountID
+	}
+	if canScope && selected != "" {
 		known := make([]domain.AccountID, 0, len(portfolio.Accounts))
 		for _, record := range portfolio.Accounts {
 			known = append(known, record.Account.ID)
 		}
-		snapshots, err = reader.LoadAnalysisAccountSnapshots(ctx, portfolio.Household.ID, sinceAt, untilAt, domain.AccountID(query.Scope.ID), known)
+		snapshots, err = reader.LoadAnalysisAccountSnapshots(ctx, portfolio.Household.ID, sinceAt, untilAt, selected, known)
 	} else {
 		snapshots, err = s.repository.ListDailyValuationSnapshots(ctx, portfolio.Household.ID, sinceAt, untilAt)
 	}
@@ -414,9 +424,42 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 	for index := range snapshots {
 		normalizeSnapshotZeroCash(&snapshots[index])
 	}
+	var activities []domain.Activity
+	if activityReader, ok := s.repository.(analysisActivityRepository); ok {
+		startLabel, parseErr := time.Parse(time.DateOnly, string(query.From))
+		if parseErr != nil {
+			return AnalysisInputs{}, parseErr
+		}
+		priorClose, boundsErr := analysisCivilDateCutoffAtOrBefore(startLabel.AddDate(0, 0, -1), location)
+		if boundsErr != nil {
+			return AnalysisInputs{}, boundsErr
+		}
+		earliestCutoff := priorClose
+		if query.From == domain.LocalDate(originDate) {
+			earliestCutoff = origin.StartedAt
+		}
+		for _, snapshot := range snapshots {
+			if snapshot.CutoffAt.Before(earliestCutoff) {
+				earliestCutoff = snapshot.CutoffAt
+			}
+		}
+		var existence []domain.AccountID
+		for _, record := range portfolio.Accounts {
+			if record.Account.CreatedAt.After(earliestCutoff) {
+				existence = append(existence, record.Account.ID)
+			}
+		}
+		activities, err = activityReader.LoadAnalysisActivities(ctx, portfolio.Household.ID, priorClose.Add(time.Millisecond), activityCutoff, existence)
+	} else {
+		activities, err = s.repository.ListActivitiesUntil(ctx, portfolio.Household.ID, activityCutoff)
+	}
+	if err != nil {
+		return AnalysisInputs{}, err
+	}
 	quoteReader, narrowQuotes := s.repository.(analysisQuoteEvidenceRepository)
 	var fxQuotes []domain.FXQuote
-	if !narrowQuotes || query.From == domain.LocalDate(originDate) {
+	openingEvidenceReader, narrowOpening := s.repository.(analysisOpeningEvidenceRepository)
+	if !narrowQuotes || (query.From == domain.LocalDate(originDate) && !narrowOpening) {
 		fxQuotes, err = s.repository.ListFXQuotes(ctx, portfolio.Household.ID)
 		if err != nil {
 			return AnalysisInputs{}, err
@@ -444,7 +487,11 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 		// close or a claim that we tracked the day before history began.
 		var batch domain.HistoricalSnapshotBatch
 		var loadErr error
-		if openingReader, ok := s.repository.(AnalysisOpeningBatchRepository); ok {
+		openingDate := origin.StartedAt.In(location).AddDate(0, 0, -1).Format(time.DateOnly)
+		if narrowOpening {
+			priceDescending := query.Scope.Kind != domain.ScopeAccount || query.Scope.ID == ""
+			batch, loadErr = openingEvidenceReader.LoadAnalysisOpeningEvidence(ctx, portfolio, origin.StartedAt, openingDate, priceDescending)
+		} else if openingReader, ok := s.repository.(AnalysisOpeningBatchRepository); ok {
 			reuseFullQuotes := !narrowQuotes && (query.Scope.Kind != domain.ScopeAccount || query.Scope.ID == "")
 			if reuseFullQuotes {
 				fullQuoteIDs := planAnalysisQuoteDependencies(AnalysisInputs{Portfolio: portfolio, Snapshots: snapshots, Activities: activities}, query)
@@ -469,7 +516,6 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 		}
 		batch.Activities = nil
 		openingCtx := context.WithValue(ctx, historicalSnapshotBatchKey{}, &batch)
-		openingDate := origin.StartedAt.In(location).AddDate(0, 0, -1).Format("2006-01-02")
 		opening, valueErr := s.valueOpening(openingCtx, origin, origin.StartedAt, openingDate)
 		if valueErr != nil {
 			return AnalysisInputs{}, valueErr
