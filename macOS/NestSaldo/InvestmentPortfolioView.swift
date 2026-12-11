@@ -105,7 +105,7 @@ struct InvestmentPortfolioView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.investment("portfolio.allocation")).font(.headline).accessibilityAddTraits(.isHeader)
                 if rows.isEmpty {
-                    Text(strings.investment("portfolio.noAllocation")).foregroundStyle(.secondary)
+                    PanelEmptyState(title: strings.investment("portfolio.noAllocation"), symbol: "chart.pie")
                 } else {
                     if valuation.quality.unpricedCount > 0 {
                         Text(strings.investment("portfolio.shareBasis")).font(.caption).foregroundStyle(.secondary)
@@ -137,12 +137,12 @@ struct InvestmentPortfolioView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.investment("portfolio.accounts")).font(.headline).accessibilityAddTraits(.isHeader)
                 if accounts.isEmpty {
-                    Text(strings.investment("portfolio.noAccounts")).foregroundStyle(.secondary)
+                    PanelEmptyState(title: strings.investment("portfolio.noAccounts"), symbol: "building.columns")
                 } else {
-                    VStack(spacing: 2) {
+                    VStack(spacing: 0) {
                         AlternatingRows(accounts, interactive: true) { row in
                             Button { openAccount(row.id) } label: {
-                                HStack(alignment: .top, spacing: 9) {
+                                HStack(alignment: .center, spacing: 9) {
                                     EntityIcon(artwork: DirectoryIcons.accountArtwork(row.displayIconKey, type: row.account.accountType,
                                         institutionID: row.account.institutionId, institutionIconType: row.institutionIconType,
                                         usesTypeIcon: row.usesTypeIcon == true))

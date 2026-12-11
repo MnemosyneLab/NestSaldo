@@ -81,7 +81,7 @@ struct ThemePalette {
         let green = Self.linearChannel((shade >> 8) & 0xff)
         let blue = Self.linearChannel(shade & 0xff)
         let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
-        return luminance > 0.179 ? .black : .white
+        return luminance > 0.45 ? .black : .white
     }
 
     private static func linearChannel(_ value: UInt32) -> Double {

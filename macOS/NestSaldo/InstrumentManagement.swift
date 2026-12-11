@@ -163,6 +163,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                     .padding(.trailing, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("instrument-catalog")
             }

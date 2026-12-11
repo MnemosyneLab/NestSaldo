@@ -73,7 +73,7 @@ struct AccountReconciliationPanel: View {
                         refresh += 1
                     }
                 } else {
-                    ProgressView().controlSize(.small)
+                    PanelLoadingState(title: strings.text(.ledgerLoading), minHeight: 48)
                 }
             }
         }

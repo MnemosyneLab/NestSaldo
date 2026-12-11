@@ -292,7 +292,7 @@ enum MoneyText {
         let scaled = value / axis.scale
         // The unlocalized formatter retains the Double's fractional bits;
         // localized Foundation formatting can round very large values early.
-        let canonical = String(format: "%.16f", scaled)
+        let canonical = String(format: "%.16f", locale: Locale(identifier: "en_US_POSIX"), scaled)
         return number(canonical, minimum: 0, maximum: axis.precision, strings: strings) + axis.suffix
     }
 
@@ -436,18 +436,25 @@ struct ChangeText: View {
         let tone: ProductTone = direction > 0 ? .success : direction < 0 ? .loss : .neutral
         let symbol = direction > 0 ? "arrow.up.right" : direction < 0 ? "arrow.down.right" : "minus"
         let description = strings.catalog(direction > 0 ? "catalog.change.up" : direction < 0 ? "catalog.change.down" : "catalog.change.flat")
-        let label = Label {
-            FinancialValueText(value, strings: strings, style: style, signed: true, role: role, tone: tone)
-        } icon: {
+        let iconFont: Font = switch role {
+        case .title2: .callout.weight(.semibold)
+        case .title3, .headline: .subheadline.weight(.semibold)
+        case .body, .row, .rowMedium: .caption.weight(.semibold)
+        case .caption, .captionRegular: .caption2.weight(.semibold)
+        }
+        let label = HStack(spacing: pill ? 4.5 : 3.5) {
             Image(systemName: symbol)
+                .font(iconFont)
                 .foregroundStyle(palette.textTone(tone))
+                .accessibilityHidden(true)
+            FinancialValueText(value, strings: strings, style: style, signed: true, role: role, tone: tone)
         }
 
         Group {
             if pill {
-                let badge = RoundedRectangle(cornerRadius: 7, style: .continuous)
+                let badge = RoundedRectangle(cornerRadius: 8, style: .continuous)
                 label
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 8.5)
                     .padding(.vertical, 3.5)
                     .background(palette.pillBackground(tone), in: badge)
                     .overlay {
@@ -459,6 +466,7 @@ struct ChangeText: View {
                 label
             }
         }
+        .exactAmountHelp(value)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(strings.text(.labeledValue, description, value.display(strings, style: style, signed: true)))
     }

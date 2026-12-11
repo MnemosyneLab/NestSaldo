@@ -340,8 +340,15 @@ struct LedgerScreen: View {
         let shape = RoundedRectangle(cornerRadius: DataTableStyle.cornerRadius, style: .continuous)
         return VStack(alignment: .leading, spacing: 0) {
             if !compact {
+                let headerShape = UnevenRoundedRectangle(
+                    topLeadingRadius: DataTableStyle.cornerRadius,
+                    bottomLeadingRadius: 0,
+                    bottomTrailingRadius: 0,
+                    topTrailingRadius: DataTableStyle.cornerRadius,
+                    style: .continuous
+                )
                 activityColumns.frame(width: max(0, width - activityScrollerInset))
-                    .background(DataTableStyle.headerBackground(scheme: scheme))
+                    .background(DataTableStyle.headerBackground(scheme: scheme), in: headerShape)
                     .overlay(alignment: .bottom) {
                         DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast)
                             .frame(height: palette.increasedContrast ? 1 : 0.5)
@@ -490,9 +497,11 @@ struct LedgerScreen: View {
             .themedSelection(selected)
             .overlay(alignment: .leading) {
                 if selected {
-                    Rectangle()
+                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                         .fill(palette.accent)
                         .frame(width: 3)
+                        .padding(.vertical, 4)
+                        .padding(.leading, 2)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -599,17 +608,26 @@ struct LedgerScreen: View {
             VStack(alignment: .leading, spacing: 9) {
                 activityDetailHeader(selection, presentation: presentation)
                 ForEach(Array(presentation.monetaryListValues.enumerated()), id: \.offset) { _, value in
-                    Label {
+                    let tone = value.tone ?? .neutral
+                    let symbol = value.tone == .success ? "arrow.down.left" :
+                        value.tone == .loss ? "arrow.up.right" : "arrow.left.arrow.right"
+                    HStack(alignment: .center, spacing: 10) {
+                        Image(systemName: symbol)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(value.tone.map(palette.textTone) ?? Color.secondary)
+                            .frame(width: 30, height: 30)
+                            .background(palette.pillBackground(tone), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(palette.pillBorder(tone), lineWidth: palette.increasedContrast ? 1 : 0.5)
+                                    .allowsHitTesting(false)
+                            }
+                            .accessibilityHidden(true)
                         FinancialAmountText(formatted: value.value, decimalSeparator: strings.decimalSeparator,
                                             size: 28, tone: value.tone)
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)
                             .help(value.help ?? value.value)
-                    } icon: {
-                        Image(systemName: value.tone == .success ? "arrow.down.left" :
-                              value.tone == .loss ? "arrow.up.right" : "arrow.left.arrow.right")
-                            .foregroundStyle(value.tone.map(palette.textTone) ?? Color.secondary)
-                            .accessibilityHidden(true)
                     }
                 }
             }
@@ -621,9 +639,9 @@ struct LedgerScreen: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.pillBackground(.warning), in: .rect(cornerRadius: 9))
+            .background(palette.pillBackground(.warning), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 9)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .strokeBorder(palette.pillBorder(.warning), lineWidth: palette.increasedContrast ? 1 : 0.5)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)

@@ -108,11 +108,13 @@ struct AccountCashHistoryList: View {
                         .background(index.isMultiple(of: 2) ? .clear :
                             DataTableStyle.zebraFill(scheme: scheme, increasedContrast: palette.increasedContrast))
                         .overlay(alignment: .bottom) {
-                            Rectangle()
-                                .fill(DataTableStyle.rowDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
-                                .frame(height: 0.5)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
+                            if index < rows.count - 1 {
+                                Rectangle()
+                                    .fill(DataTableStyle.rowDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
+                                    .frame(height: 0.5)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
                         }
                 }
             }

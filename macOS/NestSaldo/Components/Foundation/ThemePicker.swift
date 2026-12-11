@@ -116,7 +116,10 @@ struct AppearancePicker: View {
                 .background(Color(white: dark ? 0.12 : 0.99))
             }
         }
-        .overlay { Rectangle().strokeBorder(ink.opacity(0.25)) }
+        .overlay {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(ink.opacity(0.25))
+        }
     }
 }
 

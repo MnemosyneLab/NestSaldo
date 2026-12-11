@@ -354,12 +354,13 @@ struct ReconciliationWorkbench: View {
                     } else if let summary {
                         sessionList(summary)
                     } else if busy {
-                        ProgressView().controlSize(.small)
+                        PanelLoadingState(title: strings.text(.ledgerLoading))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 5)
             }
+            .scrollEdgeEffectStyle(.hard, for: .top)
             .onChange(of: checked?.accountId) { _, _ in
                 if reveal == nil { scroll.scrollTo(ChecklistDestination.account.scrollID, anchor: .top) }
             }
@@ -401,7 +402,7 @@ struct ReconciliationWorkbench: View {
                     .accessibilityIdentifier("account-reconciliation-start")
             }
             if summary.sessions.isEmpty {
-                Text(strings.reconciliation("empty")).foregroundStyle(.secondary)
+                PanelEmptyState(title: strings.reconciliation("empty"), symbol: "checkmark.circle")
             }
             sessionRows(summary.sessions)
         }
@@ -409,7 +410,7 @@ struct ReconciliationWorkbench: View {
     }
 
     private func sessionRows(_ sessions: [ReconciliationSession]) -> some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 0) {
             AlternatingRows(sessions, interactive: true) { value in
                 Button {
                     show(value.id)
@@ -470,7 +471,7 @@ struct ReconciliationWorkbench: View {
                                value: value.lastSuccessfulDate(for: checked).map(strings.accountDate) ?? strings.reconciliation("never"))
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("account-reconciliation-last-success")
-                Label(statusLabel(checked), systemImage: statusSymbol(checked)).font(.callout.weight(.medium))
+                accountStatus(checked).font(.callout.weight(.medium))
                 if checked.inventoryCoverageGap == true {
                     StatusBadge(label: strings.reconciliation("coverage"), symbol: "exclamationmark.circle", tone: .warning)
                 }
@@ -481,7 +482,7 @@ struct ReconciliationWorkbench: View {
                             VStack(alignment: .leading, spacing: 9) {
                                 Text(strings.reconciliation("group." + group.rawValue))
                                     .font(.headline).accessibilityAddTraits(.isHeader)
-                                VStack(spacing: 3) {
+                                VStack(spacing: 0) {
                                     AlternatingRows(items) { item in
                                         itemRow(item, ledgerDate: ledgerDate).id(item.id)
                                     }
@@ -518,45 +519,64 @@ struct ReconciliationWorkbench: View {
     }
 
     private func completion(_ value: ReconciliationSession, account: ReconciliationSession.CheckedAccount) -> some View {
-        SectionPanel {
-            VStack(alignment: .leading, spacing: 8) {
-                SemanticBanner(message: strings.reconciliation("currentAccountDone"), tone: .success,
-                               symbol: "checkmark.circle.fill")
-                    .accessibilityAddTraits(.isHeader)
-                if let next = value.nextUnfinished(after: account.accountId) {
-                    workflowButton("nextAccount", symbol: "arrow.right", target: .nextAccount) {
-                        selectAccount(next)
-                        let nextItem = value.account(next).flatMap { firstOutstandingCheck(in: orderedChecks($0)) }
-                        reveal = nextItem.map { .item($0.id) } ?? .account
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("account-reconciliation-next-account")
-                } else if value.readyToFinish {
-                    workflowButton("finish", target: .finishReady) { begin(.finish) }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("account-reconciliation-finish-ready")
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return VStack(alignment: .leading, spacing: 10) {
+            Label(strings.reconciliation("currentAccountDone"), systemImage: "checkmark.circle.fill")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(palette.textTone(.success))
+                .accessibilityAddTraits(.isHeader)
+            if let next = value.nextUnfinished(after: account.accountId) {
+                workflowButton("nextAccount", symbol: "arrow.right", target: .nextAccount) {
+                    selectAccount(next)
+                    let nextItem = value.account(next).flatMap { firstOutstandingCheck(in: orderedChecks($0)) }
+                    reveal = nextItem.map { .item($0.id) } ?? .account
                 }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("account-reconciliation-next-account")
+            } else if value.readyToFinish {
+                workflowButton("finish", target: .finishReady) { begin(.finish) }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("account-reconciliation-finish-ready")
             }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.pillBackground(.success), in: shape)
+        .overlay {
+            shape.strokeBorder(palette.pillBorder(.success), lineWidth: palette.increasedContrast ? 1 : 0.75)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
     private func counts(_ value: ReconciliationCounts) -> some View {
-        let pills: [(String, String, ProductTone)] = [
-            (strings.reconciliation("outcome.confirmed"), strings.count(value.confirmed), .success),
-            (strings.reconciliation("outcome.pending"), strings.count(value.pending), .neutral),
-            (strings.reconciliation("outcome.skipped"), strings.count(value.skipped), .neutral),
-            (strings.reconciliation("outcome.unresolved"), strings.count(value.unresolved), .loss),
-        ].filter { _, count, _ in count != "0" }
-        return HStack(spacing: 6) {
+        let pills: [(String, String, String, ProductTone)] = [
+            (strings.reconciliation("outcome.confirmed"), strings.count(value.confirmed), "checkmark.circle", .success),
+            (strings.reconciliation("outcome.pending"), strings.count(value.pending), "clock", .neutral),
+            (strings.reconciliation("outcome.skipped"), strings.count(value.skipped), "forward", .neutral),
+            (strings.reconciliation("outcome.unresolved"), strings.count(value.unresolved), "exclamationmark.circle", .loss),
+        ].filter { _, count, _, _ in count != "0" }
+        return Group {
             if pills.isEmpty {
                 Text(strings.reconciliation("counts", strings.count(value.confirmed), strings.count(value.pending),
                                             strings.count(value.skipped), strings.count(value.unresolved)))
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                ForEach(pills.indices, id: \.self) { index in
-                    let pill = pills[index]
-                    StatusBadge(label: "\(pill.0) \(pill.1)", symbol: "circle.fill", tone: pill.2)
-                        .font(.caption)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(pills.indices, id: \.self) { index in
+                            let pill = pills[index]
+                            StatusBadge(label: "\(pill.0) \(pill.1)", symbol: pill.2, tone: pill.3)
+                                .font(.caption)
+                        }
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 6)], alignment: .leading, spacing: 6) {
+                        ForEach(pills.indices, id: \.self) { index in
+                            let pill = pills[index]
+                            StatusBadge(label: "\(pill.0) \(pill.1)", symbol: pill.2, tone: pill.3)
+                                .font(.caption)
+                        }
+                    }
                 }
             }
         }
@@ -593,6 +613,7 @@ struct ReconciliationWorkbench: View {
                                 begin(.item(item.id))
                             }
                             .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
                         } else {
                             workflowButton("checkDetails", target: .details(item.id)) { begin(.item(item.id)) }
                         }
@@ -824,7 +845,7 @@ struct ReconciliationWorkbench: View {
                     if let session {
                         if session.readyToFinish {
                             Label(strings.reconciliation("readyToFinish"), systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.textTone(.success))
                         } else {
                             Text(strings.reconciliation("finishIncomplete")).foregroundStyle(.secondary)
                             finishIssues(session)
@@ -922,9 +943,17 @@ struct ReconciliationWorkbench: View {
                     Text(itemLabel(checkedItem))
                     Text(strings.reconciliation("outcome." + checkedItem.outcome))
                     if let comparison = plan.comparison {
-                        LabeledContent(strings.reconciliation(ledgerValueKey(checkedItem)), value: display(comparison.current, item: checkedItem))
-                        LabeledContent(strings.reconciliation(referenceValueKey(checkedItem)), value: display(comparison.reference, item: checkedItem))
-                        LabeledContent(strings.ledger("entry.delta"), value: display(comparison.difference, item: checkedItem))
+                        LabeledContent(strings.reconciliation(ledgerValueKey(checkedItem))) {
+                            FinancialValueText(display(comparison.current, item: checkedItem), help: comparison.current)
+                        }
+                        LabeledContent(strings.reconciliation(referenceValueKey(checkedItem))) {
+                            FinancialValueText(display(comparison.reference, item: checkedItem), help: comparison.reference)
+                        }
+                        LabeledContent(strings.ledger("entry.delta")) {
+                            FinancialValueText(display(comparison.difference, item: checkedItem),
+                                               tone: MoneyText.changeTone(for: comparison.difference),
+                                               help: comparison.difference)
+                        }
                     }
                     if !checkedItem.source.asOfDate.isEmpty {
                         Text([strings.civilDate(checkedItem.source.asOfDate), checkedItem.source.asOfTime ?? "",
@@ -1004,7 +1033,7 @@ struct ReconciliationWorkbench: View {
                         Button(strings.reconciliation("reviewAccount")) { returnTo(account.accountId) }
                             .disabled(uncertain)
                     }
-                    Label(statusLabel(account), systemImage: statusSymbol(account)).font(.caption)
+                    accountStatus(account).font(.caption)
                     ForEach((account.items ?? []).filter { $0.outcome != "confirmed" || $0.recheckRequired }) { item in
                         Button {
                             returnTo(account.accountId, itemID: item.id)

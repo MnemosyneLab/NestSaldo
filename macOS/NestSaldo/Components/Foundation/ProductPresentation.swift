@@ -92,16 +92,17 @@ struct SemanticBanner: View {
     let tone: ProductTone
     let symbol: String
     var actionTitle: String? = nil
+    var actionSymbol: String? = "arrow.clockwise"
     var actionID: String? = nil
     var action: (() -> Void)? = nil
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                heading.fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 0)
+            HStack(alignment: detail == nil ? .firstTextBaseline : .center, spacing: 12) {
+                heading
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 button
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -110,7 +111,8 @@ struct SemanticBanner: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
         .background(palette.pillBackground(tone), in: shape)
         .overlay {
             shape.strokeBorder(palette.pillBorder(tone), lineWidth: palette.increasedContrast ? 1 : 0.75)
@@ -120,7 +122,7 @@ struct SemanticBanner: View {
     }
 
     private var heading: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
             Label(message, systemImage: symbol)
                 .font(.callout.weight(.medium))
                 .foregroundStyle(palette.textTone(tone))
@@ -134,9 +136,15 @@ struct SemanticBanner: View {
 
     @ViewBuilder private var button: some View {
         if let actionTitle, let action {
-            Button(actionTitle, systemImage: "arrow.clockwise", action: action)
-                .fixedSize()
-                .accessibilityIdentifier(actionID ?? "", isEnabled: actionID != nil)
+            Group {
+                if let actionSymbol {
+                    Button(actionTitle, systemImage: actionSymbol, action: action)
+                } else {
+                    Button(actionTitle, action: action)
+                }
+            }
+            .fixedSize()
+            .accessibilityIdentifier(actionID ?? "", isEnabled: actionID != nil)
         }
     }
 }
@@ -306,7 +314,7 @@ struct GroupedSectionCard<Header: View, Content: View>: View {
                 .fill(palette.panelBorder)
                 .frame(height: palette.increasedContrast ? 1 : 0.5)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 content()
             }
             .padding(6)

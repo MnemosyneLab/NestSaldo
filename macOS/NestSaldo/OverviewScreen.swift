@@ -484,7 +484,6 @@ struct OverviewScreen: View {
                     }
                 }
                 if !overview.missingInputs.isEmpty {
-                    Divider().opacity(0.6)
                     attention(overview)
                 }
             }
@@ -492,8 +491,9 @@ struct OverviewScreen: View {
     }
 
     private func metric(_ title: AppText, _ value: Valuation, id: String, prominent: Bool = false) -> some View {
-        MetricCard(title: strings.text(title), value: value, id: id, prominent: prominent, strings: strings,
-                   tone: title == .liabilities && value.amount != nil ? .loss : nil)
+        let hasLiability = title == .liabilities && (value.amount.map { MoneyText.direction(of: $0.amount) != 0 } ?? false)
+        return MetricCard(title: strings.text(title), value: value, id: id, prominent: prominent, strings: strings,
+                          tone: hasLiability ? .loss : nil)
     }
 
     private func completeness(_ overview: Overview) -> some View {
@@ -583,9 +583,9 @@ struct OverviewScreen: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.pillBackground(.warning), in: .rect(cornerRadius: 9))
+        .background(palette.pillBackground(.warning), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 9)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .strokeBorder(palette.pillBorder(.warning), lineWidth: palette.increasedContrast ? 1 : 0.5)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -849,9 +849,9 @@ struct OverviewScreen: View {
                 let lower = min(0, values.min() ?? 0)
                 let upper = lower < 0 ? max(0, values.max() ?? 0) : values.reduce(0, +)
                 if items.isEmpty {
-                    Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary)
+                    PanelEmptyState(title: strings.text(.compositionEmpty), symbol: "chart.pie")
                 }
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     AlternatingRows(items, isInteractive: { dimension.filter($0.key) != nil }) { item in
                         let label = breakdownLabel(item, dimension: dimension)
                         let artwork = dimension.artwork(for: item)
@@ -914,7 +914,11 @@ struct OverviewScreen: View {
                 Text(hasValue ? share : unavailable)
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     .frame(minWidth: 48, alignment: .trailing)
-                if hasLink { Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary) }
+                Image(systemName: "chevron.forward")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .opacity(hasLink ? 1 : 0)
+                    .accessibilityHidden(true)
             }
             if let bar {
                 GeometryReader { geometry in
@@ -947,7 +951,7 @@ struct OverviewScreen: View {
         return SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(copy("recent")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Text(copy("recent")).font(.headline).accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button(strings.text(.ledgerActivity)) { openLedger(nil, nil, nil) }
                         .buttonStyle(.link)
@@ -961,14 +965,14 @@ struct OverviewScreen: View {
                         Text(strings.civilDate(day.date))
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                             .accessibilityAddTraits(.isHeader)
-                        VStack(spacing: 2) {
+                        VStack(spacing: 0) {
                             AlternatingRows(day.activities, interactive: true) { item in
                                 let presentation = LedgerActivityPresentation(activity: item, names: names, strings: strings)
                                 let time = timeStrings.accountTime(item.effectiveAt)
                                 Button {
                                     openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)
                                 } label: {
-                                    HStack(spacing: 10) {
+                                    HStack(alignment: .center, spacing: 10) {
                                         LedgerActivityIcon(artwork: presentation.artwork)
                                         HStack(alignment: .top, spacing: 8) {
                                             VStack(alignment: .leading, spacing: 3) {
@@ -989,7 +993,7 @@ struct OverviewScreen: View {
                                                     let value = values[index]
                                                     FinancialValueText(value.value, role: .row, tone: value.tone, help: value.help)
                                                         .lineLimit(1)
-                                                        .minimumScaleFactor(0.7)
+                                                        .minimumScaleFactor(0.75)
                                                 }
                                                 if let fee = presentation.listFee {
                                                     Text(fee).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -997,9 +1001,12 @@ struct OverviewScreen: View {
                                                 Text(time)
                                                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                             }
-                                            .frame(maxWidth: 116, alignment: .trailing)
-                                            Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
+                                            .frame(maxWidth: 148, alignment: .trailing)
                                         }
+                                        Image(systemName: "chevron.forward")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .accessibilityHidden(true)
                                     }
                                     .padding(.vertical, 4)
                                     .contentShape(Rectangle())
@@ -1042,7 +1049,7 @@ struct OverviewScreen: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(copy("operatingSummary")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        Text(copy("operatingSummary")).font(.headline).accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 8)
                         Text(dateLabel(value.upcoming.windowStartOn, value.upcoming.windowEndOn))
                             .font(.caption).foregroundStyle(.secondary)

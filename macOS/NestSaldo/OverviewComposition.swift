@@ -25,7 +25,7 @@ struct OverviewComposition: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if rows.isEmpty {
-                    Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary).padding(.vertical, 8)
+                    PanelEmptyState(title: strings.text(.compositionEmpty), symbol: "chart.pie")
                 } else {
                     CategoryDonutChart(rows: rows, side: side.plotSide, strings: strings, selection: $selection,
                                        showsProvisionalQuality: false, categoryArtwork: DirectoryIcons.assetClassArtwork)
@@ -296,7 +296,7 @@ struct OverviewAllocation: View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 Text(strings.catalog("catalog.overview.allocationTitle"))
-                    .font(.title3.weight(.semibold))
+                    .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 diagram
                 coverage
@@ -338,6 +338,8 @@ struct OverviewAllocation: View {
                             Button(strings.catalog("catalog.clear"), systemImage: "xmark") { selected = nil }
                                 .labelStyle(.iconOnly)
                                 .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
+                                .help(strings.catalog("catalog.clear"))
                         }
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 12) { accountActions(node) }

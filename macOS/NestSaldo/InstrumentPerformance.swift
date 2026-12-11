@@ -134,7 +134,7 @@ struct InstrumentPerformancePanel: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .interactiveRow(cornerRadius: 7)
                             .themedSelection(period == interval, cornerRadius: 7)
-                            .background(palette.insetSurface, in: .rect(cornerRadius: 7))
+                            .background(palette.insetSurface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .help(dates(item.baselineOn, item.latestOn))

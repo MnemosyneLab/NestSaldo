@@ -366,8 +366,8 @@ struct AccountsScreen: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 6.5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .interactiveRow(cornerRadius: 8)
-            .themedSelection(selected, cornerRadius: 8)
+            .interactiveRow(cornerRadius: 6)
+            .themedSelection(selected, cornerRadius: 6)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -584,7 +584,7 @@ struct AccountsScreen: View {
         .id("account-heading")
         if archiving { ProgressView(strings.account("saving")).controlSize(.small) }
         if let archiveIssue {
-            StatusBadge(label: archiveIssue, symbol: "exclamationmark.circle", tone: .loss)
+            InlineErrorBanner(message: archiveIssue)
                 .accessibilityIdentifier("account-action-error")
         }
         if account.archived {
@@ -830,15 +830,16 @@ struct AccountsScreen: View {
 
     @ViewBuilder private func holdingPanel(_ accountID: String) -> some View {
         if positionsRead.failed(for: accountID, revision: revision) {
-            ProductStateView(title: strings.account("positionLoadFailed"), symbol: "exclamationmark.triangle",
-                             detail: strings.account("retryDetail")) {
-                Button(strings.text(.retry)) { revision += 1 }
+            InlineErrorBanner(message: strings.account("positionLoadFailed"),
+                              detail: strings.account("retryDetail"),
+                              retryTitle: strings.text(.retry)) {
+                revision += 1
             }
         } else if let positions = positionsRead.value(for: accountID, revision: revision), !positions.isEmpty {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(strings.account("positions")).font(.headline)
-                    VStack(spacing: 2) {
+                    VStack(spacing: 0) {
                         AlternatingRows(positions, interactive: true) { row in
                             Button {
                                 openInstrument(row.instrumentId, accountID)
@@ -896,7 +897,7 @@ struct AccountsScreen: View {
                         }
                     }
                 } else {
-                    ProgressView().controlSize(.small)
+                    PanelLoadingState(title: strings.text(.ledgerLoading), minHeight: 68)
                 }
             }
         }

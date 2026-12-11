@@ -473,7 +473,8 @@ struct WealthHistoryScreen: View {
             let value = metric.coverage(in: day.displayValuation)
             let money = historyMoney(metric.amount(in: day.totals), valuation: value, currency: day.currency)
             let amount = money?.display(strings) ?? strings.text(.notAvailableMark)
-            let tone: ProductTone? = metric == .liabilities && value.amount != nil ? .loss : nil
+            let hasLiability = metric == .liabilities && (money.map { MoneyText.direction(of: $0.amount) != 0 } ?? false)
+            let tone: ProductTone? = hasLiability ? .loss : nil
             if large {
                 SectionPanel(style: .inset, fillHeight: true) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -609,7 +610,7 @@ struct WealthHistoryScreen: View {
                         reconciliationSummaryFacts(supported: supportedMoney, residual: residualMoney)
                     }
                 }
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     AlternatingRows(value.contributions) { item in
                         let itemMoney = Money(amount: item.amount, currency: currency)
                         HStack(spacing: 9) {
@@ -719,7 +720,7 @@ struct WealthHistoryScreen: View {
     }
 
     private var noComposition: some View {
-        Text(strings.history("noComposition")).font(.callout).foregroundStyle(.secondary)
+        PanelEmptyState(title: strings.history("noComposition"), symbol: "chart.pie", minHeight: 72)
     }
 
     private func categoryButton(name: String, key: String, role: String, detail: String, secondary: String,

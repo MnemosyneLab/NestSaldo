@@ -619,8 +619,8 @@ struct InvestmentsScreen: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .interactiveRow(cornerRadius: 8)
-            .themedSelection(navigation.selectedID == row.id, cornerRadius: 8)
+            .interactiveRow(cornerRadius: 6)
+            .themedSelection(navigation.selectedID == row.id, cornerRadius: 6)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -675,7 +675,7 @@ struct InvestmentsScreen: View {
                 VStack(alignment: .leading, spacing: 15) {
                     detailHeader(selection)
                     if let catalogMessage, catalogWriteFailed {
-                        StatusBadge(label: catalogMessage, symbol: "exclamationmark.circle", tone: .loss)
+                        InlineErrorBanner(message: catalogMessage)
                     }
                     GlassSegmentedPicker(title: strings.investment("detail"), selection: $navigation.detailTab,
                                          options: InvestmentNavigation.DetailTab.allCases,
@@ -722,9 +722,11 @@ struct InvestmentsScreen: View {
             ? page?.holdings.first(where: { $0.id == detail.instrument.id })
             : detail.position
         if navigation.viewTab == .holdings && holdings.failed(for: query) {
-            Button(strings.text(.retry)) { revision += 1 }
+            InlineErrorBanner(message: strings.investment("failed"), retryTitle: strings.text(.retry)) {
+                revision += 1
+            }
         } else if navigation.viewTab == .holdings && page == nil {
-            ProgressView(strings.investment("loading")).controlSize(.small)
+            PanelLoadingState(title: strings.investment("loading"), minHeight: 88)
         } else if let row = position, !row.holdings.isEmpty {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 14) {
@@ -737,7 +739,7 @@ struct InvestmentsScreen: View {
                 }
             }
         } else {
-            Text(strings.investment("noPositions")).foregroundStyle(.secondary)
+            PanelEmptyState(title: strings.investment("noPositions"), symbol: "chart.pie")
                 .accessibilityIdentifier("investment-no-positions")
         }
     }
@@ -752,6 +754,7 @@ struct InvestmentsScreen: View {
                     size: 26,
                     weight: .semibold
                 )
+                .exactAmountHelp(row.amounts.currentValue)
                 Divider().opacity(0.6)
                 DetailFactRow(label: strings.investment("quantity")) {
                     numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity)
@@ -922,8 +925,9 @@ struct InvestmentsScreen: View {
             if detail.quoteSeries.points.isEmpty {
                 PanelEmptyState(title: strings.investment("noQuoteHistory"), symbol: "clock.arrow.circlepath", minHeight: 68)
             } else {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(detail.quoteSeries.points.reversed().enumerated()), id: \.offset) { index, quote in
+                let quotes = Array(detail.quoteSeries.points.reversed())
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(quotes.enumerated()), id: \.offset) { index, quote in
                         DetailFactRow(label: quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt)) {
                             let currency = quote.currency ?? detail.instrument.quoteCurrency
                             FinancialValueText(MoneyText.unitPrice(quote.value, currency: currency, strings: strings),
@@ -931,7 +935,7 @@ struct InvestmentsScreen: View {
                         }
                         .padding(.horizontal, 6)
                         .padding(.vertical, 5)
-                        .alternatingDataRow(index)
+                        .alternatingDataRow(index, showsDivider: index < quotes.count - 1)
                     }
                 }
             }
@@ -958,7 +962,7 @@ struct InvestmentsScreen: View {
                     if activity.isEmpty {
                         PanelEmptyState(title: strings.investment("noActivity"), symbol: "list.bullet.rectangle", minHeight: 68)
                     }
-                    VStack(spacing: 2) {
+                    VStack(spacing: 0) {
                         AlternatingRows(activity, interactive: true) { item in
                             Button { openLedger(instrumentID, item.id) } label: {
                                 let presentation = LedgerActivityPresentation(activity: item, names: LedgerActivityNames(options), strings: strings)
