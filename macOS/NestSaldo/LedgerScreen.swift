@@ -337,7 +337,7 @@ struct LedgerScreen: View {
     private func activityTable(_ activities: [LedgerActivity], width: CGFloat, compact: Bool) -> some View {
         let names = LedgerActivityNames(options)
         let days = LedgerActivity.days(activities)
-        return DataTableCard {
+        return DataTableCard(clipsContent: false) {
             VStack(alignment: .leading, spacing: 0) {
                 if !compact {
                     activityColumns.frame(width: max(0, width - activityScrollerInset))
@@ -485,8 +485,8 @@ struct LedgerScreen: View {
             }
             .padding(.horizontal, Self.listRowInset)
             .padding(.vertical, 9)
-            .interactiveRow(cornerRadius: 0)
-            .themedSelection(selected, cornerRadius: 0)
+            .interactiveRow(cornerRadius: 6)
+            .themedSelection(selected)
             .overlay(alignment: .leading) {
                 if selected {
                     Rectangle()

@@ -116,25 +116,29 @@ enum DataTableStyle {
 /// Continuous rounded card container shared by wide, compact, and composition data tables.
 struct DataTableCard<Content: View>: View {
     var focused = false
+    var clipsContent = true
     @Environment(\.themePalette) private var palette
     @Environment(\.colorScheme) private var scheme
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DataTableStyle.cornerRadius, style: .continuous)
-        content()
+        let surface = content()
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(palette.panelSurface, in: shape)
-            .clipShape(shape)
-            .overlay {
-                shape.strokeBorder(
-                    focused ? palette.accent.opacity(palette.increasedContrast ? 1 : 0.65)
-                        : DataTableStyle.borderColor(scheme: scheme, increasedContrast: palette.increasedContrast),
-                    lineWidth: focused ? 1.5 : (palette.increasedContrast ? 1 : 0.75)
-                )
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
+        Group {
+            if clipsContent { surface.clipShape(shape) }
+            else { surface }
+        }
+        .overlay {
+            shape.strokeBorder(
+                focused ? palette.accent.opacity(palette.increasedContrast ? 1 : 0.65)
+                    : DataTableStyle.borderColor(scheme: scheme, increasedContrast: palette.increasedContrast),
+                lineWidth: focused ? 1.5 : (palette.increasedContrast ? 1 : 0.75)
+            )
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 }
 
