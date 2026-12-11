@@ -305,9 +305,10 @@ struct AccountsScreen: View {
     }
 
     private func accountListCard<Header: View>(_ rows: [LedgerAccountRow], @ViewBuilder header: () -> Header) -> some View {
-        DataTableCard {
+        let heading = header()
+        return DataTableCard {
             VStack(spacing: 0) {
-                header()
+                heading
                 LazyVStack(spacing: 2) {
                     ForEach(rows) { row in accountRow(row).id(row.id) }
                 }
