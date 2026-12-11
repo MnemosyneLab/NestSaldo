@@ -2515,7 +2515,8 @@ final class OverviewUITests: XCTestCase {
             try expectHoverReadout(["fees", "0"])
             try capture(app, "bars-hover", locale)
             app.disclosureTriangles["chart-data-toggle"].click()
-            XCTAssertTrue(app.staticTexts["chart-row-fees"].waitForExistence(timeout: 5))
+            let feeRow = app.descendants(matching: .any)["chart-row-fees"].firstMatch
+            XCTAssertTrue(feeRow.waitForExistence(timeout: 5))
             let copy = localized.localizedString(forKey: "catalog.charts.copyData", value: nil, table: nil)
             XCTAssertTrue(app.buttons[copy].exists)
             app.popUpButtons["catalog-bars-orientation"].click()
