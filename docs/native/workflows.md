@@ -17,6 +17,8 @@ or a closed day and the current valuation. Expand accounts to inspect cash,
 balances and holdings. The valuation inspector shows the amounts, source dates,
 price and FX evidence. Links can open the matching activity or valuation input.
 Saved snapshot status and revision are available separately from replayed history.
+The Asset Concentration treemap follows the displayed date and can group by
+asset category or by individual assets, including cash.
 
 ## Accounts, Ledger Activity and Investment Assets
 
@@ -50,7 +52,10 @@ to govern later account edits.
 ## Tasks & checks
 
 Start or reopen an account reconciliation from Tasks or an account detail.
-Review the checkpoint evidence and linked activity before confirming changes.
+Review and confirm the items for each account. Use the account picker to see
+which accounts are complete and switch to the next one. End the session
+from the reconciliation summary once you have reviewed all accounts.
+
 Investment Review shows alerts, coverage, rules and episode history, with
 acknowledgement and suppression where available. Upcoming Actions shows
 scheduled actions and data checks. A supported product receipt asks for
@@ -58,14 +63,21 @@ actual settlement amounts before confirmation.
 
 ## Asset Changes and Return Analysis
 
-**Asset Changes** reports attribution, trends and categories for a closed
-date range. Inspect named contributions, valuation gaps and residuals. Linked
-activity carries the account, instrument or date available from the source view.
+**Asset Changes** reports attribution, trends, categories and daily asset
+structure for a closed date range. Inspect contributions, valuation gaps and
+residuals. Linked activity carries the account, instrument or date available
+from the source view.
 
 **Return Analysis** offers a calendar, trend and contribution views for
-investment return. Rate coverage and return amounts are shown separately.
-Contribution views link back to available ledger activity and keep the
-analysis selection on return.
+investment return. The calendar shows the full month or year as you browse,
+while the Period Analysis tab keeps its own date range. Choose
+**Analyze this month** or **Analyze this year** to analyze the displayed period.
+Rate coverage and return amounts are shown separately. Contribution views link
+back to available ledger activity and keep the analysis selection on return.
+
+![Return Calendar showing the monthly summary and daily gains and losses](../assets/screenshots/return-analysis.webp)
+
+*The Return Calendar in NestSaldo 2.0.1, using a synthetic ledger.*
 
 Both pages can scope analysis to the household, an account or an instrument,
 with additional filters. New trend ranges use up to 30 closed ledger days

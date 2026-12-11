@@ -1,11 +1,11 @@
-# Draft notes for the first native macOS release
+# NestSaldo 2.0.1 preview
 
-Version, build and publication date are pending release approval.
+[Download the GitHub pre-release](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1), published on December 11, 2026.
 
-NestSaldo brings a local household balance sheet and ledger to a native
-macOS app. It targets Apple silicon. The project deployment target is
-macOS 27.0. The published support statement will follow
-[release verification](release.md#required-smoke).
+The preview contains NestSaldo 2.0.1 (build 2) and the standalone Skill 3.0.28.
+It targets Apple silicon and macOS 27.0 or later; the packaged app was tested
+locally on macOS 27.2.1. The DMG is ad hoc signed and unnotarized, so Gatekeeper
+may block the downloaded app.
 
 ## Highlights
 
@@ -14,8 +14,12 @@ macOS 27.0. The published support statement will follow
   and exchange rates.
 - Record cash movements, transfers, debt payments, trades and dividends.
   Review account reconciliations, investment alerts and upcoming actions.
-- Compare dated valuations and explore Asset Changes and Return Analysis.
-  Inspect local data health and review price, FX and history repair plans.
+- Compare dated valuations and view asset concentration in Wealth History.
+  Browse the full returns calendar while keeping the analysis date range.
+  Open Asset Changes to see how the asset mix evolved over time.
+- Reconcile accounts one at a time or use batch confirmations through MCP.
+  Record credit card overpayments and refunds of excess balances.
+- Review price, FX and history repair plans in Data Maintenance.
 - Keep a local backup, restore it through a verified preview, and connect a
   local MCP client if needed. The app supports English, Simplified Chinese,
   Traditional Chinese and Japanese.

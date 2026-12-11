@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1">Download 2.0.1 preview</a> ·
   <a href="#install">Install</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="#move-from-nestworthgo">Move from NestworthGo</a> ·
@@ -20,7 +21,7 @@
   <img src="docs/assets/screenshots/overview.webp" width="100%" alt="NestSaldo Overview showing the household balance sheet and net worth trend">
 </p>
 <p align="center">
-  <sub>Overview in the native macOS app, using a synthetic household ledger.</sub>
+  <sub>NestSaldo 2.0.1 on macOS, using a synthetic household ledger.</sub>
 </p>
 
 ## What you can do
@@ -43,15 +44,18 @@
   sources and optionally connect a local MCP client.
 
 <p align="center">
-  <img src="docs/assets/screenshots/asset-flow.webp" width="100%" alt="Overview asset flow diagram tracing cash and stocks through institutions to individual accounts">
+  <img src="docs/assets/screenshots/asset-flow.webp" width="100%" alt="Overview asset flow diagram tracing asset categories through institutions to individual accounts">
 </p>
 
 ## Install
 
-NestSaldo 2.0.1 targets **Apple silicon (arm64) and macOS 27.0 or later**. To
-try this version, build it from source below. The earlier native v2.0.0
-prerelease was published as Nestworth. The [installation guide](docs/install.md)
-covers installation, backup and restore, and options for data from earlier builds.
+Download the [NestSaldo 2.0.1 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1) for **Apple silicon (arm64)**.
+It targets macOS 27.0 or later and was tested locally on macOS 27.2.1.
+The DMG is unnotarized; Gatekeeper may block the downloaded app.
+
+The release also includes the standalone NestSaldo Skill 3.0.28. See the
+[installation guide](docs/install.md) for checksum verification, first launch,
+and moving an existing ledger. You can also build from source below.
 
 ## Build from source
 
@@ -81,6 +85,6 @@ the new archive.
 ## Project resources
 
 - [Documentation](docs/README.md) covers installation, development, architecture and release readiness.
-- [Changelog](CHANGELOG.md) tracks unreleased native changes.
+- [Changelog](CHANGELOG.md) lists release history and changes.
 - [Contributing](CONTRIBUTING.md) describes how to make changes and report issues.
 - [MIT license](LICENSE).

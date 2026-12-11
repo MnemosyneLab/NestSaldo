@@ -5,15 +5,28 @@ prerelease used the Nestworth name and its original filenames. Before publishing
 verify that release links use the current `MnemosyneLab/NestSaldo` repository
 as described in the [cutover guide](brand-cutover.md#repository-and-release-order).
 The repository builds a local app and runs quick CI. Packaging and acceptance
-of a distributable image are manual. The [first-release notes](release-notes.md) and
-[changelog](../CHANGELOG.md) stay unreleased until the owner approves a
-version and the release gates pass.
+of a distributable image are manual. This runbook's signing, notarization and
+full smoke checks apply to a normal public release.
+
+## Published preview: 2.0.1
+
+The owner approved a [GitHub pre-release](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1) on December 11, 2026.
+The tag points to `8a45794`. The assets are the ad hoc signed macOS arm64 DMG
+for build 2, the standalone Skill 3.0.28 ZIP and their SHA-256 manifest.
+
+The Mac mini running macOS 27.2.1 built the package and opened the app from an
+isolated DMG install. Gatekeeper rejected the ad hoc build. Full packaged-app
+GUI acceptance was still pending at publication. Backup and restore, old-brand
+archive rejection and Wails migration passed their automated checks. The
+release assets' SHA-256 digests match the local files.
+
+See the [preview notes](release-notes.md) and [changelog](../CHANGELOG.md).
 
 ## Version and platform audit
 
 | Item | Repository state | Before publication |
 | --- | --- | --- |
-| App marketing version and build | Xcode sets `MARKETING_VERSION = 2.0.1` and `CURRENT_PROJECT_VERSION = 2` in Debug and Release. Settings → About reads the built bundle. | Owner chooses the first public version, build and tag. Verify the final `CFBundleShortVersionString` and `CFBundleVersion`. |
+| App marketing version and build | Xcode sets `MARKETING_VERSION = 2.0.1` and `CURRENT_PROJECT_VERSION = 2` in Debug and Release. Settings → About reads the built bundle. | Owner confirms the version, build and tag for each release. Verify the final `CFBundleShortVersionString` and `CFBundleVersion`. |
 | Go version stamp | [Go version defaults](../backend/internal/version/version.go) are `v2.0.1` and build `2`. The native backup manifest records `2.0.1` and `2`. | Keep Go's release stamp and its test aligned with the approved version and build. Verify both values in a fresh backup. Keep schema and archive versioning independent. |
 | Ledger and archive | Native SQLite application ID `0x4e575549` (`NWUI`), current schema 2, backup format 2. Native schema 1 upgrades on open or in private restore staging. | Record the supported source formats and results from the upgrade and recovery smoke. |
 | App identity and platform | Release ID `com.mnemosynelab.nestsaldo`, QA ID `com.mnemosynelab.nestsaldo.qa`. Xcode and Go target arm64 with a macOS 27.0 deployment target. CI uses Xcode 27.2. Historical QA includes macOS 27.2.1. | Verify the installed candidate on Apple silicon. Test the advertised minimum macOS version or narrow the published support to the verified versions. |
@@ -84,8 +97,9 @@ hdiutil create -volname NestSaldo -format UDZO -srcFolder "$stage/image" "$dmg"
 hdiutil verify "$dmg"
 ```
 
-For a local rehearsal, test the [Finder installation](install.md#install-a-packaged-app)
-with this image. For distribution, sign the image before submitting it:
+For a local rehearsal, open this image in Finder on the isolated test account.
+Copy **NestSaldo.app** to Applications, eject the image, and launch the copied
+app. For distribution, sign the image before submitting it:
 
 ```sh
 codesign --timestamp --identifier com.mnemosynelab.nestsaldo.dmg --sign "$DEVELOPER_ID_APPLICATION" "$dmg"

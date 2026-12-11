@@ -14,7 +14,7 @@
 | Backup and recovery | `Nestworth` manifest, `.nestworthui-backup`, old restore and status names | `NestSaldo` manifest, `.nestsaldo-backup`, `.nestsaldo-restore-journal.json`, `.nestsaldo-backup-status.json` |
 | MCP | `Nestworth` handshake, `nestworth` configuration key and metadata prefix | `nestsaldo` handshake and configuration key, `nestsaldo.errorRecovery` |
 | Skill | `skills/nestworth`, `$nestworth` | `skills/nestsaldo`, `$nestsaldo` |
-| Release artifacts | Historical prerelease asset names | `NestSaldo-<version>-macOS-arm64.dmg`, `SHA256SUMS.txt` |
+| Release artifacts | Historical prerelease asset names | `NestSaldo-<version>-macOS-arm64.dmg`, `nestsaldo-skill-<version>.zip`, `SHA256SUMS.txt` |
 
 The runtime uses the new bundle IDs for preferences and the default support
 directories. Its per-ledger instance lock is adjacent to the selected ledger,
@@ -48,8 +48,9 @@ The repository was renamed to `MnemosyneLab/NestSaldo` after
    Codex chat to refresh discovery. For authorization details see the
    [skill connection guide](../skills/nestsaldo/references/connection.md).
 3. Verify the clone, issue form, contribution, security and release URLs
-   under the new slug. Follow the [release runbook](release.md) to package,
-   sign, notarize and approve the exact candidate before publishing.
+   under the new slug. See the [published preview](release.md#published-preview-201)
+   for the actual 2.0.1 assets. Follow the [release runbook](release.md) to
+   sign, notarize and approve a normal release.
 
 ## Mac mini acceptance
 

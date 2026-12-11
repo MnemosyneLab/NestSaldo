@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-The first native macOS release is in preparation. See the
-[draft release notes](docs/release-notes.md) and
-[release checklist](docs/release.md) for the proposed scope and open gates.
+## [2.0.1 Preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1) · 2026-12-11
+
+Build 2 for Apple silicon, with the standalone NestSaldo Skill 3.0.28.
+Distributed as an unnotarized GitHub pre-release. See the
+[preview notes](docs/release-notes.md) for downloads and migration guidance.
 
 ### Added
 
@@ -23,9 +25,18 @@ The first native macOS release is in preparation. See the
   and the service switch are separate, and restore clears client authorization.
 - Arm64 macOS packaging for local use and an isolated QA bundle and fixtures.
 - Package the NestSaldo Skill as a standalone ZIP from a selected Git revision.
+- View account composition, date-specific asset concentration in Wealth
+  History, and asset mix over time in Asset Changes.
+- Reconcile one account at a time, track progress across a session, and
+  finish the session from its summary. Batch confirmations are available to
+  authorized MCP clients.
+- Record credit card overpayments and transfers of excess balances back to cash.
 
 ### Changed during native development
 
+- Browse the returns calendar independently of the analysis date range.
+- Reuse loaded chart data during a refresh and narrow the historical data
+  read for Return Analysis and Asset Changes.
 - Refine native cards, charts, ledger details and editors, with shared status
   styling, pinned headers in long chart tables and layouts for narrow windows.
 - Refresh onboarding, settings, Directory and Data Maintenance, including

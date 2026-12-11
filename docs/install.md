@@ -1,22 +1,36 @@
 # Install and maintain NestSaldo on macOS
 
-NestSaldo targets Apple silicon (arm64) and macOS 27.0 or later. To try the
-current source, build
-`dist/NestSaldo.app` with the [local packager](development.md#package-a-local-release-app).
+Get the DMG and `SHA256SUMS.txt` from the [NestSaldo 2.0.1 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1).
+This build targets Apple silicon (arm64) and macOS 27.0 or later; it was
+tested locally on macOS 27.2.1. The release also includes
+`nestsaldo-skill-3.0.28.zip` for MCP clients.
 
-## Install a packaged app
+## Install the preview
 
-For a local build, move `dist/NestSaldo.app` to Applications in Finder and open
-it. The local packager uses ad hoc signing. For a NestSaldo DMG, verify its
-checksum first, open the image, drag **NestSaldo.app** to Applications, eject the
-image and open the installed app. If macOS rejects the public candidate,
-stop and report the exact message via the [issue form](https://github.com/MnemosyneLab/NestSaldo/issues/new/choose).
+1. Keep the published filenames and save the DMG and checksum manifest in the
+   same folder.
+2. From that folder, verify the DMG. The command should print `OK`:
 
-From the folder containing the published DMG and its checksum manifest, run
-`shasum -a 256 -c SHA256SUMS.txt`. Continue only if the DMG is reported as
-`OK`. Get both files from the same official release and keep the filenames
-as published. A matching hash checks the download's bytes. macOS assesses
-the distribution signature separately.
+   ```sh
+   grep '  NestSaldo-2.0.1-macOS-arm64[.]dmg$' SHA256SUMS.txt | shasum -a 256 -c -
+   ```
+
+   If you also downloaded the Skill ZIP, run `shasum -a 256 -c SHA256SUMS.txt`
+   to verify both files together.
+3. Open the DMG in Finder, drag **NestSaldo.app** to Applications, eject the
+   image, and open the installed app.
+
+The preview is ad hoc signed and unnotarized. Gatekeeper may block the
+downloaded app even when its checksum matches. If it does, stop and report the
+message via the [issue form](https://github.com/MnemosyneLab/NestSaldo/issues/new/choose),
+or try a [local build](development.md#package-a-local-release-app).
+
+## Install the Skill
+
+Import the ZIP through your client's skill installer, or unpack it into the
+client's skill directory. In NestSaldo, open **Settings → External MCP** to
+authorize the client and copy the local server configuration. See the
+[connection guide](../skills/nestsaldo/references/connection.md).
 
 ## First launch
 
