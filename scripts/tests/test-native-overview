@@ -287,6 +287,7 @@ if [[ "$scope" == all || "$scope" == ledger-entry ]]; then
     ui_test testAccountOwnerPickerUpdatesTheAccountFormDraft complete light normal
     ui_test testLedgerListShowsAlignedColumnsAndCompactAmounts activity-page light normal
     ui_test testLedgerListKeepsItsColumnsWhenOpeningSplitDetail activity-page light normal
+    ui_test testLedgerRowOpensDetailsByPointer activity-page light normal
     ui_test testLedgerRecordDetailsFillOverlayAndSplitPane activity-page light normal
     ui_test testAccountAndLedgerRecordMenusOpenTheCorrectEditors investment-trades light normal
 fi

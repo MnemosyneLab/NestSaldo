@@ -2075,6 +2075,19 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testLedgerRowOpensDetailsByPointer() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-transactions"].click()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-row-")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        let list = app.scrollViews["ledger-table"]
+        XCTAssertTrue(list.frame.contains(row.frame))
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        XCTAssertTrue(app.descendants(matching: .any)["ledger-record-details"].firstMatch.waitForExistence(timeout: 8))
+    }
+
+    @MainActor
     func testLedgerRecordDetailsFillOverlayAndSplitPane() throws {
         let app = try runningApp()
         defer { app.terminate() }
