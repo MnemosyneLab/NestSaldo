@@ -1,7 +1,6 @@
 # CI checks
 
-CI runs on pull requests targeting `main` and pushes to `main`. New PR
-revisions cancel older runs for that PR.
+CI runs on ready-for-review pull requests targeting `main` and pushes to `main`. Draft PR jobs are skipped; marking a PR ready starts CI, and converting it back to draft requests cancellation of its previous run. GitHub may display skipped runs. New PR revisions cancel older runs for that PR.
 
 | Changed paths | Linux Go | macOS native |
 | --- | --- | --- |
@@ -9,7 +8,7 @@ revisions cancel older runs for that PR.
 | `macOS/`, `bridge/tests/`, `scripts/build/`, `scripts/qa/`, or `scripts/tests/` only | Skip | Run |
 | `docs/`, listed top-level docs, or repository templates/metadata only | Skip | Skip |
 
-The path check always runs and selects both jobs if it cannot establish a
+The path check runs for ready PRs and main pushes and selects both jobs if it cannot establish a
 base. If the checks become required, require **Changed paths** along with
 **Linux Go** and **macOS native** so a path-selection failure blocks merging.
 GitHub reports deliberately skipped jobs as successful for required checks.
@@ -30,8 +29,14 @@ Go Overview and trend DTOs. This also checks buffer ownership, invalid input,
 concurrent close and that the ledgers remain unchanged. The job also runs
 `scripts/tests/test-native-overview-parity` against isolated ledgers to verify
 the Swift client's daily points, coverage, empty state and repair readback.
+The smoke tests explicitly reuse the arm64 Go archive from the same fresh QA
+Xcode build; standalone scripts build their own unless an absolute
+`NESTSALDO_BRIDGE_ARCHIVE` is supplied. Fixtures remain isolated.
 The warm-cache build check changes only the public header in a temporary source
-copy and confirms that the rebuilt Go archive reports the new ABI version.
+copy and confirms that the rebuilt Go archive reports the new ABI version. It
+runs for all main pushes and for PR changes outside Swift source and documented
+metadata; unknown or unavailable comparisons run it. The lightweight packaging
+cache assertions still run whenever the macOS job runs.
 Use the development guide for manual GUI acceptance runs on an isolated QA host.
 
 Both jobs use the setup-go cache for modules and compiled objects, scoped by
