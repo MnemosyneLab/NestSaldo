@@ -190,6 +190,10 @@ struct TasksChecksScreen: View {
                 }
             }
             .defaultFocus($reviewSearchFocused, true)
+            .task {
+                await Task.yield()
+                if reviewFiltersOpen { reviewSearchFocused = true }
+            }
         }
     }
 

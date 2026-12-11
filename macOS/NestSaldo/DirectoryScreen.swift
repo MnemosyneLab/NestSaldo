@@ -223,6 +223,7 @@ struct DirectoryScreen: View {
                     }
                     .padding(.vertical, 2)
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 .accessibilityIdentifier("directory-list")
             }
         }

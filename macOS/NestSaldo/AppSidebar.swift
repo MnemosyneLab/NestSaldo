@@ -68,6 +68,9 @@ struct AppSidebar: View {
             await checksNavigation.monitorUpcomingDay(in: ledgerCalendar)
         }
         .onLedgerInvalidation(paths, scope: .checks) { checksNavigation.refreshAll() }
+        .onLedgerInvalidation(paths, scope: .maintenance) {
+            if selection != .maintenance { router.maintenanceOperations.health.markStale() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .taskChecksChanged)) { _ in
             checksNavigation.refreshAll()
             if let paths, selection == .overview { overviewNavigation.loadOperating(paths) }
@@ -674,7 +677,9 @@ struct AppSidebar: View {
                                         .accessibilityHidden(true)
                                 }
                                 if page == .maintenance {
-                                    SidebarMaintenanceIndicator(operations: router.maintenanceOperations)
+                                    SidebarMaintenanceIndicator(operations: router.maintenanceOperations,
+                                                                overview: overviewNavigation,
+                                                                showsOverview: selection == .overview)
                                         .offset(x: 5, y: -3)
                                 }
                             }
@@ -749,10 +754,20 @@ struct AppSidebar: View {
 
 private struct SidebarMaintenanceIndicator: View {
     @ObservedObject var operations: MaintenanceOperations
+    @ObservedObject var overview: OverviewNavigation
+    let showsOverview: Bool
     @Environment(\.themePalette) private var palette
 
+    private var hasIssues: Bool {
+        if let report = operations.health.report, !operations.health.stale { return !report.healthy }
+        if showsOverview, case .loaded(let summary) = overview.state {
+            return !summary.missingInputs.isEmpty
+        }
+        return false
+    }
+
     var body: some View {
-        if operations.health.report?.healthy == false {
+        if hasIssues {
             Circle()
                 .fill(palette.textTone(.warning))
                 .frame(width: 6, height: 6)
