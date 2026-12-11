@@ -404,7 +404,12 @@ struct LedgerDataTable<Row: Identifiable>: View {
             if !isWide, let compactColumns, columns.contains(where: \.wideOnly) {
                 if scrollsVertically {
                     VStack(alignment: .leading, spacing: 0) {
-                        ScrollView { compactTable(compactColumns) }.frame(height: 394)
+                        ScrollViewReader { proxy in
+                            ScrollView { compactTable(compactColumns) }.frame(height: 394)
+                                .onChange(of: selectedRow.wrappedValue, initial: true) { _, id in
+                                    if let id { proxy.scrollTo(id) }
+                                }
+                        }
                         rowCount
                     }
                 } else {
@@ -469,6 +474,9 @@ struct LedgerDataTable<Row: Identifiable>: View {
                 }
                 .frame(height: 394)
                 .accessibilityIdentifier(accessibilityID + "-scroll")
+                .onChange(of: selectedRow.wrappedValue, initial: true) { _, id in
+                    if let id { proxy.scrollTo(ScrollID(table: tableNamespace, row: id)) }
+                }
             }
         } else {
             tableBody(rows: rows, widths: widths, proxy: outerProxy)
@@ -496,7 +504,9 @@ struct LedgerDataTable<Row: Identifiable>: View {
             return false
         }
         selectedRow.wrappedValue = next
-        proxy?.scrollTo(ScrollID(table: tableNamespace, row: next))
+        if !scrollsVertically {
+            proxy?.scrollTo(ScrollID(table: tableNamespace, row: next))
+        }
         return true
     }
 

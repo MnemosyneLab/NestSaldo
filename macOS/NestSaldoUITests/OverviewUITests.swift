@@ -2929,7 +2929,7 @@ final class OverviewUITests: XCTestCase {
                 return XCTFail("Data table disclosure is outside the visible page")
             }
             toggle.click()
-            let edge = app.staticTexts["chart-row-cash/harbor/4820"]
+            let edge = app.descendants(matching: .any)["chart-row-cash/harbor/4820"].firstMatch
             if !edge.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -650) }
             guard edge.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
                 return XCTFail("Harbor Bank account 4820 is outside the visible table")
