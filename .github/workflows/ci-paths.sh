@@ -13,9 +13,15 @@ fi
 
 go=false
 macos=false
+header_cache=false
 changed="$RUNNER_TEMP/nestsaldo-ci-paths"
 if [[ -n "$base" ]] && git diff --name-only --no-renames -z "$base" HEAD -- > "$changed"; then
     while IFS= read -r -d '' path; do
+        # Only clearly unrelated paths bypass the expensive header regression.
+        case "$path" in
+            macOS/NestSaldo/*.swift|docs/*|README.md|AGENTS.md|CHANGELOG.md|CONTRIBUTING.md|SECURITY.md|.github/CI.md|.github/PULL_REQUEST_TEMPLATE.md|.github/ISSUE_TEMPLATE/*|LICENSE|.editorconfig|.gitignore) ;;
+            *) header_cache=true ;;
+        esac
         case "$path" in
             macOS/*|bridge/tests/*|scripts/build/*|scripts/qa/*|scripts/tests/*) macos=true ;;
             docs/*|README.md|AGENTS.md|CHANGELOG.md|CONTRIBUTING.md|SECURITY.md|.github/CI.md|.github/PULL_REQUEST_TEMPLATE.md) ;;
@@ -27,7 +33,11 @@ else
     # If the comparison is unavailable, run every check.
     go=true
     macos=true
+    header_cache=true
 fi
 
-printf 'go=%s\nmacos=%s\n' "$go" "$macos" >> "$GITHUB_OUTPUT"
+# Keep full coverage on integration pushes.
+if [[ "$EVENT" != pull_request ]]; then header_cache=true; fi
+
+printf 'go=%s\nmacos=%s\nheader_cache=%s\n' "$go" "$macos" "$header_cache" >> "$GITHUB_OUTPUT"
 printf 'Linux Go: %s\nmacOS native: %s\n' "$go" "$macos"

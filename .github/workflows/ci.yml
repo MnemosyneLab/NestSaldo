@@ -3,6 +3,7 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
 
@@ -20,16 +21,20 @@ env:
 jobs:
   changes:
     name: Changed paths
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       go: ${{ steps.paths.outputs.go }}
       macos: ${{ steps.paths.outputs.macos }}
+      header_cache: ${{ steps.paths.outputs.header_cache }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Test path selection
+        run: python3 .github/tests/test-ci-paths.py
       - name: Select affected jobs
         id: paths
         env:
@@ -70,6 +75,7 @@ jobs:
     timeout-minutes: 20
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      MACOSX_DEPLOYMENT_TARGET: '27.0'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -114,10 +120,18 @@ jobs:
         run: |
           # The Xcode build phase prepends system paths. Give it the pinned Go binary.
           export GO_EXECUTABLE="$(command -v go)"
+          export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+          export MACOSX_DEPLOYMENT_TARGET=27.0
+          derived="$(mktemp -d "$RUNNER_TEMP/nestsaldo-derived.XXXXXX")"
+          echo "NESTSALDO_DERIVED=$derived" >> "$GITHUB_ENV"
           time xcodebuild -quiet -project macOS/NestSaldo.xcodeproj -scheme 'NestSaldo QA' \
             -configuration Debug -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath "$RUNNER_TEMP/nestsaldo-derived" build
-          plist="$RUNNER_TEMP/nestsaldo-derived/Build/Products/Debug/NestSaldo QA.app/Contents/Info.plist"
+            -derivedDataPath "$derived" build
+          plist="$derived/Build/Products/Debug/NestSaldo QA.app/Contents/Info.plist"
+          archive="$derived/Build/Intermediates.noindex/NestSaldo.build/Debug/NestSaldo.build/DerivedSources/NestSaldo/libnestsaldo.a"
+          test -s "$archive"
+          test "$(xcrun lipo -archs "$archive")" = arm64
+          echo "NESTSALDO_BRIDGE_ARCHIVE=$archive" >> "$GITHUB_ENV"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = com.mnemosynelab.nestsaldo.qa
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")" = 'NestSaldo QA'
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" = 'NestSaldo QA'
@@ -126,8 +140,9 @@ jobs:
           export GO_EXECUTABLE="$(command -v go)"
           export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
           qa_run="$(mktemp -d "$RUNNER_TEMP/nestsaldo-bridge.XXXXXX")"
+          (cd backend && go build -mod=readonly -o "$RUNNER_TEMP/nestsaldo-seed" ./cmd/native-overview-qa-seed)
           for scenario in complete partial empty; do
-            (cd backend && go run -mod=readonly ./cmd/native-overview-qa-seed \
+            ("$RUNNER_TEMP/nestsaldo-seed" \
               -dir "$qa_run/$scenario" -scenario "$scenario") > "$qa_run/$scenario.json"
           done
           time scripts/tests/test-native-bridge "$qa_run" "$RUNNER_TEMP/nestsaldo-bridge-build"
@@ -139,11 +154,15 @@ jobs:
       - name: Check public headers invalidate the Go archive
         run: |
           export GO_EXECUTABLE="$(command -v go)"
-          time python3 scripts/tests/test-macos-build-cache.py
+          if [[ "${{ needs.changes.outputs.header_cache }}" == false ]]; then
+            time python3 scripts/tests/test-macos-build-cache.py PackagingCacheTests.test_release_and_qa_preserve_independent_cache_overrides
+          else
+            time python3 scripts/tests/test-macos-build-cache.py
+          fi
       - name: Run native unit tests
         run: |
           export GO_EXECUTABLE="$(command -v go)"
           time xcodebuild -project macOS/NestSaldo.xcodeproj -scheme 'NestSaldo QA' \
             -configuration Debug -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath "$RUNNER_TEMP/nestsaldo-derived" \
+            -derivedDataPath "$NESTSALDO_DERIVED" \
             -parallel-testing-enabled NO -only-testing:NestSaldoTests test

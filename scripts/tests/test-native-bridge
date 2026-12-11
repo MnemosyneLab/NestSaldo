@@ -7,9 +7,15 @@ build="${2:-$root/.build/native-bridge-test}"
 binary="${NESTSALDO_BRIDGE_TEST_BINARY:-$build/bridge-test}"
 if [[ -z "${NESTSALDO_BRIDGE_TEST_BINARY:-}" ]]; then
     export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-27.0}"
-    "$root/scripts/build/build-native-bridge" "$build"
+    archive="${NESTSALDO_BRIDGE_ARCHIVE:-$build/libnestsaldo.a}"
+    if [[ -n "${NESTSALDO_BRIDGE_ARCHIVE:-}" ]]; then
+        [[ "$archive" = /* && -s "$archive" ]] || { echo "Missing explicit bridge archive: $archive" >&2; exit 1; }
+        mkdir -p "$build"
+    else
+        "$root/scripts/build/build-native-bridge" "$build"
+    fi
     xcrun --sdk macosx clang -arch arm64 -Wall -Wextra -Werror \
-        -I "$root/bridge/include" "$root/bridge/tests/bridge.c" "$build/libnestsaldo.a" \
+        -I "$root/bridge/include" "$root/bridge/tests/bridge.c" "$archive" \
         -framework CoreFoundation -framework Security -o "$binary"
 fi
 

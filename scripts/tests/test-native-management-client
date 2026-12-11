@@ -117,20 +117,26 @@ run_checks() {
     export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
     export GOCACHE="${GOCACHE:-$root/.build/go-cache}" GOMODCACHE="${GOMODCACHE:-$root/.build/go-mod}"
     export GOWORK=off
+    (cd "$root/backend" && "${GO_EXECUTABLE:-go}" build -mod=readonly -o "$build/seed" ./cmd/native-overview-qa-seed)
     for scenario in "${scenarios[@]}"; do
-        (cd "$root/backend" && "${GO_EXECUTABLE:-go}" run -mod=readonly ./cmd/native-overview-qa-seed \
+        ("$build/seed" \
             -dir "$run/$scenario" -scenario "$scenario") > "$run/$scenario.json"
     done
     if [[ "$kind" == themes ]]; then
         mv "$run/complete/preferences.json" "$run/complete/seeded-preferences.json"
     fi
-    "$root/scripts/build/build-native-bridge" "$build"
+    archive="${NESTSALDO_BRIDGE_ARCHIVE:-$build/libnestsaldo.a}"
+    if [[ -n "${NESTSALDO_BRIDGE_ARCHIVE:-}" ]]; then
+        [[ "$archive" = /* && -s "$archive" ]] || { echo "Missing explicit bridge archive: $archive" >&2; exit 1; }
+    else
+        "$root/scripts/build/build-native-bridge" "$build"
+    fi
     xcrun swiftc -swift-version 6 -parse-as-library -sdk "$SDKROOT" -module-cache-path "$build/modules" \
         -import-objc-header "$root/bridge/include/NestSaldoBridge.h" \
         "$app/Localization.swift" "$app/OverviewModels.swift" "$app/LedgerActivity.swift" "$app/Components/Foundation/ThemePalette.swift" "$app/Components/Foundation/ProductPresentation.swift" \
         "$app/InteractionState.swift" "$app/Components/Inputs/InputModels.swift" "$app/Components/Charts/FinancialChartData.swift" "$app/Components/Charts/ChartCivilDay.swift" \
         "$app/Components/DataDisplay/FinancialText.swift" "$app/BridgeClient.swift" "${clients[@]}" \
-        "$root/macOS/Checks/$source.swift" "$build/libnestsaldo.a" \
+        "$root/macOS/Checks/$source.swift" "$archive" \
         -framework Security -framework CoreFoundation -o "$build/checks"
 
     digest_scope=""
