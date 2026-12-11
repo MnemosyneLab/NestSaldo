@@ -311,6 +311,10 @@ func (s *AnalysisService) computeUncachedUniverse(ctx context.Context, query dom
 	return computeAnalysisForValuationUniverseContext(ctx, input, query, investmentOnly)
 }
 
+type analysisSnapshotSourceRepository interface {
+	ReadAnalysisSnapshotSources(context.Context, domain.HouseholdID, []domain.DailyValuationSnapshot) (domain.PortfolioSnapshot, error)
+}
+
 func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQuery) (AnalysisInputs, error) {
 	if err := ctx.Err(); err != nil {
 		return AnalysisInputs{}, err
@@ -471,8 +475,14 @@ func (s *AnalysisService) loadInputs(ctx context.Context, query domain.AnalysisQ
 			return AnalysisInputs{}, err
 		}
 	}
-	if reader, ok := s.repository.(snapshotQuoteEvidenceRepository); ok {
-		evidence, readErr := reader.ReadSnapshotQuoteEvidence(ctx, portfolio.Household.ID, snapshots)
+	var readSources func(context.Context, domain.HouseholdID, []domain.DailyValuationSnapshot) (domain.PortfolioSnapshot, error)
+	if reader, ok := s.repository.(analysisSnapshotSourceRepository); ok {
+		readSources = reader.ReadAnalysisSnapshotSources
+	} else if reader, ok := s.repository.(snapshotQuoteEvidenceRepository); ok {
+		readSources = reader.ReadSnapshotQuoteEvidence
+	}
+	if readSources != nil {
+		evidence, readErr := readSources(ctx, portfolio.Household.ID, snapshots)
 		if readErr != nil {
 			return AnalysisInputs{}, readErr
 		}
