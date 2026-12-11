@@ -13,6 +13,7 @@ struct DailyTrendChart: View {
     var groupedDates = false
     var connections: [DailyChartConnection]? = nil
     var observationValue: ((Money) -> String)? = nil
+    var observationTitle: ((DailyChartPoint) -> String)? = nil
     var amountStyle: MoneyText.Style = .full
     @State private var hover: ChartHover?
     @Environment(\.themePalette) private var palette
@@ -23,7 +24,8 @@ struct DailyTrendChart: View {
     init(points: [DailyChartPoint], dates: ClosedRange<Date>, valueTitle: String, accessibilityTitle: String,
          strings: AppLocalization, selection: Binding<String?>, accessibilityID: String = "net-worth-chart",
          percentageAxis: Bool = false, groupedDates: Bool = false, connections: [DailyChartConnection]? = nil,
-         observationValue: ((Money) -> String)? = nil, amountStyle: MoneyText.Style = .full) {
+         observationValue: ((Money) -> String)? = nil, observationTitle: ((DailyChartPoint) -> String)? = nil,
+         amountStyle: MoneyText.Style = .full) {
         self.points = points
         self.dates = dates
         self.valueTitle = valueTitle
@@ -35,12 +37,24 @@ struct DailyTrendChart: View {
         self.groupedDates = groupedDates
         self.connections = connections
         self.observationValue = observationValue
+        self.observationTitle = observationTitle
         self.amountStyle = amountStyle
         byDay = Dictionary(grouping: points, by: \.date)
         hitIndex = ChartDateIndex(points.map { ($0.date, $0.id) })
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            plot.frame(height: 205)
+            if connections?.contains(where: \.provisional) == true || points.contains(where: { $0.row.state == .provisional }) {
+                provisionalLegend
+            }
+        }
+        .onChange(of: dates) { hover = nil }
+        .onChange(of: valueTitle) { hover = nil }
+    }
+
+    private var plot: some View {
         GeometryReader { geometry in
             let compact = geometry.size.width < 380
             let monthDay = Date.FormatStyle(locale: strings.locale, calendar: ChartCivilDay.calendar,
@@ -50,17 +64,34 @@ struct DailyTrendChart: View {
                 ChartCivilDay.calendar.component(.year, from: dates.upperBound)
             let format = distinctYears ? monthDay.year(.twoDigits) : monthDay
             let ticks = ChartCivilDay.axisDates(in: dates, maximumCount: compact ? 3 : 5)
-            let amountAxis = percentageAxis ? nil : AmountAxis(values: points.compactMap { $0.row.coordinate })
-            let areaBaseline = amountAxis?.ticks.first ?? points.compactMap(\.row.coordinate).min() ?? 0
-            let showRoutineDots = points.filter { $0.row.coordinate != nil }.count <= 2
+            let coordinates = points.compactMap(\.row.coordinate)
+            let amountAxis = percentageAxis ? nil : AmountAxis(values: coordinates)
+            let hasNegative = coordinates.contains { $0 < 0 }
+            let hasPositive = coordinates.contains { $0 > 0 }
+            let hasZeroBaseline = hasNegative && (hasPositive || coordinates.contains { $0 == 0 })
+            let areaBaseline = hasZeroBaseline ? 0 : amountAxis?.ticks.first ?? coordinates.min() ?? 0
+            let showRoutineDots = coordinates.count <= 2
+            let fillOpacity = palette.scheme == .dark ? 0.22 : 0.14
             let areaGradient = LinearGradient(
+                colors: [palette.series.opacity(fillOpacity), palette.series.opacity(0.0)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            let negativeAreaGradient = LinearGradient(
+                colors: [palette.series.opacity(0.0), palette.series.opacity(fillOpacity)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            let mixedAreaGradient = LinearGradient(
                 colors: [
-                    palette.series.opacity(palette.scheme == .dark ? 0.22 : 0.14),
-                    palette.series.opacity(0.0),
+                    palette.series.opacity(fillOpacity * 0.85),
+                    palette.series.opacity(0.03),
+                    palette.series.opacity(fillOpacity * 0.85),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
+            let pointAreaGradient = hasNegative ? (hasPositive ? mixedAreaGradient : negativeAreaGradient) : areaGradient
             let hoveringDate = hover.flatMap { ChartCivilDay.date($0.detail.id) }
             let highlightedDate = hoveringDate ?? points.first(where: { $0.id == selection })?.date
 
@@ -68,7 +99,15 @@ struct DailyTrendChart: View {
                 if let connections {
                     ForEach(connections) { edge in
                         if !edge.provisional {
-                            connectedArea(edge, baseline: areaBaseline, gradient: areaGradient)
+                            let edgeGradient: LinearGradient = {
+                                guard hasZeroBaseline, let start = edge.start.row.coordinate, let end = edge.end.row.coordinate else {
+                                    return pointAreaGradient
+                                }
+                                if start >= 0 && end >= 0 { return areaGradient }
+                                if start <= 0 && end <= 0 { return negativeAreaGradient }
+                                return mixedAreaGradient
+                            }()
+                            connectedArea(edge, baseline: areaBaseline, gradient: edgeGradient)
                         }
                         connectedLine(edge, color: edge.provisional ? palette.chartTone(.warning) : palette.series)
                     }
@@ -79,10 +118,16 @@ struct DailyTrendChart: View {
                                      yStart: .value(valueTitle, areaBaseline),
                                      yEnd: .value(valueTitle, value),
                                      series: .value(strings.text(.chartSegment), "area-\(point.segment)"))
-                                .foregroundStyle(areaGradient)
+                                .foregroundStyle(pointAreaGradient)
                                 .accessibilityHidden(true)
                         }
                     }
+                }
+                if hasZeroBaseline {
+                    RuleMark(y: .value(valueTitle, 0))
+                        .foregroundStyle(palette.chartGrid)
+                        .lineStyle(StrokeStyle(lineWidth: 1))
+                        .accessibilityHidden(true)
                 }
                 ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                     if let value = point.row.coordinate {
@@ -142,24 +187,37 @@ struct DailyTrendChart: View {
                 }
             }
             .environment(\.timeZone, ChartCivilDay.timeZone)
-            .chartXScale(domain: dates)
+            .chartXScale(domain: paddedDates)
             .amountAxisScale(amountAxis)
             .chartPlotInteractions(hover: $hover, detail: { proxy, location in
                 guard let date = proxy.value(atX: location.x, as: Date.self) else { return nil }
                 let civil = LedgerCalendar(timeZone: ChartCivilDay.timeZone)
-                let closest = groupedDates ? hitIndex.nearest(to: date)?.date : nil
-                let day = closest ?? ChartCivilDay.roundedDay(date)
+                let inside = min(dates.upperBound, max(dates.lowerBound, date))
+                let closest = groupedDates ? hitIndex.nearest(to: inside)?.date : nil
+                let day = closest ?? ChartCivilDay.roundedDay(inside)
                 guard dates.contains(day) else { return nil }
                 let id = civil.label(day)
                 let matched = byDay[day] ?? []
-                let lines = matched.map { point in
+                let title = matched.first.flatMap { observationTitle?($0) } ?? strings.civilDate(id)
+                if let point = matched.first, matched.count == 1 {
+                    let present = point.row.amount != nil || point.row.percentage != nil
+                    let text = readoutValue(point)
+                    let isSignedReadout = percentageAxis || text.hasPrefix("+") || text.hasPrefix("−")
+                    let tone = isSignedReadout ? MoneyText.changeTone(for: point.row.percentage ?? point.row.amount?.amount) : nil
+                    return ChartHoverDetail(id: id, title: title,
+                                            primary: present ? .init(text, tone: tone) : nil,
+                                            status: point.row.state == .verified ? nil
+                                                : .init(point.row.qualityText(strings),
+                                                        tone: point.row.state == .missing ? .neutral : .warning))
+                }
+                let rows = matched.map { point in
                     let value = readoutValue(point)
                     let readout = point.row.state == .verified ? value
                         : strings.text(.joinedDetails, value, point.row.qualityText(strings))
-                    return matched.count == 1 ? readout : strings.text(.labeledValue, point.row.label, readout)
+                    return ChartHoverDetail.Row(point.row.label, readout)
                 }
-                return ChartHoverDetail(id: id, title: strings.civilDate(id),
-                                        lines: lines.isEmpty ? [strings.text(.unavailable)] : lines)
+                return ChartHoverDetail(id: id, title: title, rows: rows,
+                                        status: rows.isEmpty ? .init(strings.text(.unavailable), tone: .neutral) : nil)
             }) { proxy, location in
                 guard let date = proxy.value(atX: location.x, as: Date.self) else { return }
                 selection = hitIndex.nearest(to: date)?.value
@@ -204,12 +262,40 @@ struct DailyTrendChart: View {
                     }
                 }
             }
+            .chartYAxisLabel(position: .topLeading, alignment: .leading, spacing: 4) {
+                if let axisUnit {
+                    Text(verbatim: axisUnit)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 5)
+                }
+            }
             .accessibilityLabel(accessibilityTitle)
             .accessibilityIdentifier(accessibilityID)
         }
-        .frame(height: 205)
-        .onChange(of: dates) { hover = nil }
-        .onChange(of: valueTitle) { hover = nil }
+    }
+
+    private var paddedDates: ClosedRange<Date> {
+        let duration = dates.upperBound.timeIntervalSince(dates.lowerBound)
+        let padding = max(10_800, duration * 0.025)
+        return dates.lowerBound.addingTimeInterval(-padding)...dates.upperBound.addingTimeInterval(padding)
+    }
+
+    private var axisUnit: String? {
+        percentageAxis ? nil : points.lazy.compactMap { $0.row.amount?.currency }.first
+    }
+
+    private var provisionalLegend: some View {
+        HStack(spacing: 5) {
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: 2))
+                path.addLine(to: CGPoint(x: 16, y: 2))
+            }
+            .stroke(palette.chartTone(.warning), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 3]))
+            .frame(width: 16, height: 4)
+            .accessibilityHidden(true)
+            Text(strings.text(.provisional)).font(.caption2).foregroundStyle(.secondary)
+        }
     }
 
     @ChartContentBuilder
@@ -253,7 +339,8 @@ struct DailyTrendChart: View {
     @ChartContentBuilder
     private func accessible(_ mark: some ChartContent, _ point: DailyChartPoint) -> some ChartContent {
         let exact = amountStyle == .compact ? point.row.amount?.exactDescription : nil
-        mark.accessibilityLabel(strings.text(.joinedDetails, strings.civilDate(point.id), point.row.qualityText(strings)))
+        let title = observationTitle?(point) ?? strings.civilDate(point.id)
+        mark.accessibilityLabel(strings.text(.joinedDetails, title, point.row.qualityText(strings)))
             .accessibilityValue(exact ?? readoutValue(point))
     }
 }

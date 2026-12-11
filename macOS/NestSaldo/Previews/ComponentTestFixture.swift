@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One isolated UI test scenario selected by the QA launcher.
 enum ComponentTestFixture: String {
-    case account, ledger, dateTime, trend, bars, donut, waterfall, calendar, sankey, maintenanceWork
+    case account, ledger, dateTime, trend, longChartTable, bars, donut, waterfall, calendar, sankey, maintenanceWork
 
     @MainActor
     @ViewBuilder
@@ -13,6 +13,17 @@ enum ComponentTestFixture: String {
         case .ledger: LedgerCatalogDemo(strings: strings).padding(16)
         case .dateTime: DateTimePickerExamples(strings: strings)
         case .trend: TrendChartExample(strings: strings)
+        case .longChartTable:
+            ScrollView {
+                FinancialChartDataTable(
+                    rows: (1...60).map { index in
+                        .init(id: String(index), label: "Observation \(index)",
+                              amount: Money(amount: String(index), currency: "CNY"))
+                    },
+                    strings: strings
+                )
+                .padding(20)
+            }
         case .bars: ScrollView { BarChartExample(strings: strings).padding(20) }
         case .donut: ScrollView { DonutChartExample(strings: strings).padding(20) }
         case .waterfall: ScrollView { WaterfallChartExample(strings: strings).padding(20) }

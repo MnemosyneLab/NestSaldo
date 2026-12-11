@@ -41,7 +41,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		return Evidence{}, fmt.Errorf("an absolute path to a new QA directory is required")
 	}
 	switch scenario {
-	case "complete", "partial", "composition", "asset-chart-layout", "empty", "accounts-empty", "activity-page", "activity-scroll", "activity-funding", "ledger-liability", "reconciliation", "investment-trades",
+	case "complete", "partial", "composition", "asset-chart-layout", "empty", "accounts-empty", "activity-page", "activity-scroll", "activity-funding", "ledger-liability", "reconciliation", "investment-trades", "return-trend-scroll",
 		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll", "wealth-boundary", "asset-changes", "asset-changes-balanced", "asset-changes-compact":
 	default:
 		return Evidence{}, fmt.Errorf("unknown native QA scenario %q", scenario)
@@ -94,7 +94,7 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 		}); err != nil {
 			return Evidence{}, err
 		}
-	case "complete", "partial", "composition", "asset-chart-layout", "activity-page", "activity-scroll", "activity-funding", "investment-trades",
+	case "complete", "partial", "composition", "asset-chart-layout", "activity-page", "activity-scroll", "activity-funding", "investment-trades", "return-trend-scroll",
 		"maintenance-manual", "maintenance-blocked", "maintenance-snapshot", "maintenance-scroll":
 		if err := populate(ctx, app, scenario, now); err != nil {
 			return Evidence{}, err
@@ -142,10 +142,14 @@ func Seed(ctx context.Context, directory, scenario string, now time.Time) (Evide
 
 func populate(ctx context.Context, app *application.Service, scenario string, now time.Time) error {
 	day := now.UTC().Truncate(24 * time.Hour)
-	opening := day.AddDate(0, 0, -12).Add(12 * time.Hour)
-	if scenario == "activity-scroll" {
-		opening = day.AddDate(0, 0, -18).Add(12 * time.Hour)
+	openingDays := 12
+	switch scenario {
+	case "activity-scroll":
+		openingDays = 18
+	case "return-trend-scroll":
+		openingDays = 46
 	}
+	opening := day.AddDate(0, 0, -openingDays).Add(12 * time.Hour)
 	testfixture.SetClock(app, func() time.Time { return opening })
 	if err := app.CompleteOnboarding(ctx, application.OnboardingInput{HouseholdName: HouseholdName, BaseCurrency: "CNY", MemberNames: []string{"Synthetic owner"}}); err != nil {
 		return err
@@ -277,7 +281,13 @@ func populate(ctx context.Context, app *application.Service, scenario string, no
 		return err
 	}
 	// Provide observed closes across the visible range, with a final 20 + 40 stock value.
-	for offset, price := range []string{"12", "13", "12", "15", "15", "14", "17", "16", "18", "17", "19", "20"} {
+	prices := []string{"12", "13", "12", "15", "15", "14", "17", "16", "18", "17", "19", "20"}
+	if scenario == "return-trend-scroll" {
+		for len(prices) < openingDays {
+			prices = append(prices, "20")
+		}
+	}
+	for offset, price := range prices {
 		date := opening.AddDate(0, 0, offset).Format(time.DateOnly)
 		if _, err := app.AppendManualInstrumentQuote(ctx, first, price, date, false); err != nil {
 			return err

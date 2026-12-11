@@ -86,6 +86,112 @@ enum ProductTone {
     case success, warning, loss, neutral
 }
 
+struct SemanticBanner: View {
+    let message: String
+    var detail: String? = nil
+    let tone: ProductTone
+    let symbol: String
+    var actionTitle: String? = nil
+    var actionSymbol: String? = "arrow.clockwise"
+    var actionID: String? = nil
+    var action: (() -> Void)? = nil
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: detail == nil ? .firstTextBaseline : .center, spacing: 12) {
+                heading
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                button
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                heading
+                button
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(palette.pillBackground(tone), in: shape)
+        .overlay {
+            shape.strokeBorder(palette.pillBorder(tone), lineWidth: palette.increasedContrast ? 1 : 0.75)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(message, systemImage: symbol)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(palette.textTone(tone))
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail {
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var button: some View {
+        if let actionTitle, let action {
+            Group {
+                if let actionSymbol {
+                    Button(actionTitle, systemImage: actionSymbol, action: action)
+                } else {
+                    Button(actionTitle, action: action)
+                }
+            }
+            .fixedSize()
+            .accessibilityIdentifier(actionID ?? "", isEnabled: actionID != nil)
+        }
+    }
+}
+
+struct InlineErrorBanner: View {
+    let message: String
+    var detail: String? = nil
+    var retryTitle: String? = nil
+    var retryID: String? = nil
+    var retry: (() -> Void)? = nil
+
+    var body: some View {
+        SemanticBanner(message: message, detail: detail, tone: .loss, symbol: "exclamationmark.circle",
+                       actionTitle: retryTitle, actionID: retryID, action: retry)
+    }
+}
+
+struct PanelEmptyState: View {
+    let title: String
+    let symbol: String
+    var detail: String? = nil
+    var minHeight: CGFloat = 96
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Image(systemName: symbol).font(.title3).accessibilityHidden(true)
+            Text(title).font(.callout.weight(.medium))
+            if let detail { Text(detail).font(.caption) }
+        }
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: minHeight)
+    }
+}
+
+struct PanelLoadingState: View {
+    let title: String
+    var minHeight: CGFloat = 120
+
+    var body: some View {
+        ProgressView(title)
+            .controlSize(.small)
+            .frame(maxWidth: .infinity, minHeight: minHeight)
+    }
+}
+
 struct PageHeader<Actions: View>: View {
     let title: String
     var subtitle: String? = nil
@@ -208,7 +314,7 @@ struct GroupedSectionCard<Header: View, Content: View>: View {
                 .fill(palette.panelBorder)
                 .frame(height: palette.increasedContrast ? 1 : 0.5)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 content()
             }
             .padding(6)

@@ -245,6 +245,7 @@
 "catalog.charts.market" = "市場・為替の変動";
 "catalog.charts.dividends" = "配当";
 "catalog.charts.adjustments" = "調整";
+"catalog.charts.largestSlice" = "最大の項目";
 "catalog.charts.donutTitle" = "残高の内訳";
 "catalog.charts.assetsSubtitle" = "CNY の正の残高";
 "catalog.charts.liabilitiesSubtitle" = "扇形の大きさは残高の絶対値で、詳細には負債の符号を表示します。";
@@ -599,6 +600,9 @@
 "catalog.preferences.time.24h" = "24時間制";
 "catalog.preferences.timeFormat" = "時刻の表示形式";
 "catalog.preferences.timezone" = "帳簿のタイムゾーン";
+"catalog.preferences.group.languageCalendar" = "言語とカレンダー";
+"catalog.preferences.group.numberFormat" = "数値の形式";
+"catalog.preferences.group.marketSources" = "市場データの取得元";
 "catalog.preferences.ttl.12h" = "12 時間";
 "catalog.preferences.ttl.1h" = "1 時間";
 "catalog.preferences.ttl.24h" = "24 時間";
@@ -783,6 +787,7 @@
 "catalog.account.reconcile.sessionDetails" = "今回の照合の詳細";
 "catalog.account.reconcile.productPrincipal" = "帳簿上の元本";
 "catalog.account.reconcile.close" = "閉じる";
+"catalog.account.product.empty" = "金融商品はまだありません。";
 "catalog.account.product.title" = "定期預金とロック商品";
 "catalog.account.product.add" = "商品を追加";
 "catalog.account.product.kind" = "商品種類";
@@ -958,6 +963,7 @@
 "catalog.account.edit.owners" = "所有者";
 "catalog.account.edit.customShares" = "所有割合を指定";
 "catalog.account.edit.shareFor" = "%1$@ の所有割合";
+"catalog.account.edit.shareTotal" = "所有割合の合計";
 "catalog.account.edit.options" = "詳細オプション";
 "catalog.account.edit.include" = "純資産に含める";
 "catalog.account.edit.note" = "メモ";
@@ -1828,6 +1834,7 @@
 "catalog.returnAnalysis.relatedLedger" = "関連する帳簿の記録を表示";
 "catalog.returnAnalysis.relatedLedgerWarning" = "帳簿の記録には日付と、指定できる口座・銘柄の絞り込みが引き継がれます。その他の絞り込みはこの収益分析に適用されます。";
 
+"catalog.overview.reviewAndReconciliation" = "照合とレビュー";
 "catalog.overview.refresh" = "概要を更新";
 "catalog.overview.todayEstimate" = "本日の概算";
 "catalog.overview.valuationReadAt" = "評価の読取時刻 %@";
@@ -1901,6 +1908,12 @@
 
 "onboarding.group.members" = "メンバー";
 "onboarding.group.ledger" = "帳簿設定";
+"onboardingFeaturePrivate" = "台帳はこの Mac に保存";
+"onboardingFeatureMultiCurrency" = "複数の通貨で口座を管理";
+"onboardingFeatureExact" = "取引金額を正確に記録";
+"onboardingSetup" = "台帳の設定";
+"onboardingHouseholdExample" = "例：家計簿";
+"onboardingMemberExample" = "例：佐藤";
 "onboarding.group.household" = "世帯";
 
 "catalog.charts.noValues" = "表示できる値がありません";
@@ -2097,6 +2110,10 @@
 "catalog.tasks.review.resumeOn" = "再開日";
 "catalog.tasks.review.rolling" = "期間内の一致回数";
 "catalog.tasks.review.rules" = "ルール";
+"catalog.tasks.review.rule.group.basics" = "基本情報";
+"catalog.tasks.review.rule.group.scope" = "対象範囲";
+"catalog.tasks.review.rule.group.condition" = "発動条件";
+"catalog.tasks.review.triggeredCount" = "発動したルール · %@";
 "catalog.tasks.review.saveRule" = "ルールを保存";
 "catalog.tasks.review.search" = "投資を検索する";
 "catalog.tasks.review.selectDay" = "判定日";

@@ -105,13 +105,11 @@ enum DataTableStyle {
     }
 
     static func rowDivider(scheme: ColorScheme, increasedContrast: Bool) -> Color {
-        if increasedContrast { return Color.primary.opacity(0.24) }
-        return Color.primary.opacity(scheme == .dark ? 0.06 : 0.045)
+        ThemePalette.rowDivider(scheme: scheme, increasedContrast: increasedContrast)
     }
 
     static func zebraFill(scheme: ColorScheme, increasedContrast: Bool) -> Color {
-        if increasedContrast { return Color.primary.opacity(scheme == .dark ? 0.06 : 0.04) }
-        return Color.primary.opacity(scheme == .dark ? 0.032 : 0.022)
+        ThemePalette.zebraFill(scheme: scheme, increasedContrast: increasedContrast)
     }
 }
 
@@ -374,11 +372,13 @@ struct LedgerDataTable<Row: Identifiable>: View {
     @State private var hoveredRowID: Row.ID?
     @State private var tableFocused = false
     @State private var keyboardFocus = LedgerDataTableKeyboard.Focus()
+    @State private var compactDetailID: Row.ID?
     @Namespace private var tableNamespace
 
     @Environment(\.themePalette) private var palette
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
 
     @Environment(\.ledgerDataTableScrollProxy) private var scrollProxy
 
@@ -394,6 +394,8 @@ struct LedgerDataTable<Row: Identifiable>: View {
     }
 
     private var selectedRow: Binding<Row.ID?> { selection ?? $selectedID }
+    private var scrollsVertically: Bool { rows.count > 30 }
+    private var rowActionWidth: CGFloat { openRow == nil ? 0 : 22 }
 
     var body: some View {
         let minimumWidth = columns.reduce(CGFloat.zero) { $0 + ($1.wideOnly ? 100 : 74) }
@@ -401,8 +403,29 @@ struct LedgerDataTable<Row: Identifiable>: View {
         let isWide = measuredWidth == 0 || measuredWidth >= wideThreshold
         Group {
             if !isWide, let compactColumns, columns.contains(where: \.wideOnly) {
-                LedgerCompactRows(rows: rows, columns: columns, compact: compactColumns, selectedRow: selectedRow,
-                                  accessibilityID: accessibilityID, rowIdentifier: rowIdentifier)
+                if scrollsVertically {
+                    let rowsToRender = displayedRows
+                    DataTableCard(focused: tableFocused) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ScrollViewReader { proxy in
+                                VerticalScrollView {
+                                    compactTable(compactColumns, rows: rowsToRender, wrappedInCard: false,
+                                                 takeKeyboardFocus: keyboardFocus.take)
+                                }
+                                .frame(height: 394)
+                                .accessibilityIdentifier(accessibilityID + "-scroll")
+                                .background(alignment: .topLeading) {
+                                    tableKeyboard(rows: rowsToRender, openFallback: { compactDetailID = $0.id }) { id in
+                                        proxy.scrollTo(id)
+                                    }
+                                }
+                            }
+                            rowCount
+                        }
+                    }
+                } else {
+                    compactTable(compactColumns, rows: displayedRows)
+                }
             } else {
                 table()
             }
@@ -423,96 +446,151 @@ struct LedgerDataTable<Row: Identifiable>: View {
         return LedgerDataSort.sorted(rows, by: columns[sortColumn], ascending: sortAscending)
     }
 
+    private func compactTable(_ compact: LedgerCompactColumns<Row>, rows: [Row], wrappedInCard: Bool = true,
+                              takeKeyboardFocus: (() -> Void)? = nil) -> some View {
+        LedgerCompactRows(rows: rows, columns: columns, compact: compact, selectedRow: selectedRow,
+                          accessibilityID: accessibilityID, rowIdentifier: rowIdentifier, openRow: openRow,
+                          keyboardOpenRow: keyboardOpenRow, detailID: $compactDetailID,
+                          takeKeyboardFocus: takeKeyboardFocus, wrappedInCard: wrappedInCard)
+    }
+
     private func table() -> some View {
         let effectiveWidth = measuredWidth > 0 ? measuredWidth : 680
+        // The header is outside the scroll view. Budget the same document
+        // width for both header and rows, in either system scroller style.
+        let scrollerWidth = scrollsVertically ? max(
+            NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy),
+            NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay)
+        ) : 0
         let totalHorizontalChrome = DataTableStyle.horizontalPadding * 2
-            + DataTableStyle.columnSpacing * CGFloat(max(0, columns.count - 1))
-        let contentWidth = max(120, effectiveWidth - totalHorizontalChrome)
+            + DataTableStyle.columnSpacing * CGFloat(max(0, columns.count - 1)) + rowActionWidth
+        let contentWidth = max(0, effectiveWidth - totalHorizontalChrome - scrollerWidth)
         let layout = LedgerDataTableLayout.distribute(specs: columnSpecs(), availableWidth: contentWidth)
-        let tableContentWidth = layout.widths.reduce(CGFloat.zero, +) + totalHorizontalChrome
+        let tableContentWidth = layout.widths.reduce(CGFloat.zero, +) + totalHorizontalChrome + scrollerWidth
         let rowsToRender = displayedRows
-        // Horizontal overflow keeps its own scroll position.
-        let reveal = !layout.needsHorizontalScroll
-
         return DataTableCard(focused: tableFocused) {
-            if layout.needsHorizontalScroll {
-                ScrollView(.horizontal, showsIndicators: true) {
-                    tableBody(rows: rowsToRender, widths: layout.widths, reveal: reveal)
-                        .frame(width: max(effectiveWidth, tableContentWidth), alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                if layout.needsHorizontalScroll {
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        tableContent(rows: rowsToRender, widths: layout.widths, outerProxy: nil)
+                            .frame(width: max(effectiveWidth, tableContentWidth), alignment: .leading)
+                    }
+                } else {
+                    tableContent(rows: rowsToRender, widths: layout.widths, outerProxy: scrollProxy)
                 }
-            } else {
-                tableBody(rows: rowsToRender, widths: layout.widths, reveal: reveal)
+                if scrollsVertically { rowCount }
             }
         }
         .onDisappear { tableFocused = false }
     }
 
-    private func handleNavigation(_ action: LedgerDataKeyboardNavigation.Action, rows: [Row], reveal: Bool) -> Bool {
+    @ViewBuilder
+    private func tableContent(rows: [Row], widths: [CGFloat], outerProxy: ScrollViewProxy?) -> some View {
+        if scrollsVertically {
+            ScrollViewReader { proxy in
+                VStack(alignment: .leading, spacing: 0) {
+                    tableHeader(rows: rows, widths: widths, proxy: proxy)
+                    // Keep the header outside the scroll viewport so keyboard reveal
+                    // uses the exact same visible area as the row content.
+                    ScrollView {
+                        tableRows(rows: rows, widths: widths)
+                    }
+                    .accessibilityIdentifier(accessibilityID + "-scroll")
+                }
+                .frame(height: 394)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                tableHeader(rows: rows, widths: widths, proxy: outerProxy)
+                tableRows(rows: rows, widths: widths)
+            }
+        }
+    }
+
+    private var rowCount: some View {
+        let language = AppLanguage.resolve(.system, systemLocale: locale.identifier)
+        let label = AppLocalization(language).catalog("catalog.ledger.rows", rows.count.formatted(.number.locale(locale)))
+        return Text(label)
+            .font(.caption).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.horizontal, DataTableStyle.horizontalPadding)
+            .padding(.vertical, 7)
+            .overlay(alignment: .top) {
+                DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast)
+                    .frame(height: palette.increasedContrast ? 1 : 0.5)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    private func handleNavigation(_ action: LedgerDataKeyboardNavigation.Action, rows: [Row],
+                                  reveal: (Row.ID) -> Void) -> Bool {
         guard let next = LedgerDataKeyboardNavigation.nextSelection(in: rows.map(\.id),
                                                                     current: selectedRow.wrappedValue, action: action) else {
             return false
         }
         selectedRow.wrappedValue = next
-        if reveal {
-            scrollProxy?.scrollTo(ScrollID(table: tableNamespace, row: next))
-        }
+        reveal(next)
         return true
     }
 
-    private func openSelectedRow(in rows: [Row]) -> Bool {
-        guard let action = keyboardOpenRow ?? openRow,
+    private func openSelectedRow(in rows: [Row], fallback: ((Row) -> Void)?) -> Bool {
+        guard let action = keyboardOpenRow ?? openRow ?? fallback,
               let current = selectedRow.wrappedValue,
               let row = rows.first(where: { $0.id == current }) else { return false }
         action(row)
         return true
     }
 
-    private func tableBody(rows rowsToRender: [Row], widths: [CGFloat], reveal: Bool) -> some View {
-        let indexedRows = rowsToRender.enumerated().map { index, row in
-            IndexedRow(id: ScrollID(table: tableNamespace, row: row.id), index: index, row: row)
-        }
-        return VStack(alignment: .leading, spacing: 0) {
+    private func tableKeyboard(rows: [Row], openFallback: ((Row) -> Void)? = nil,
+                               reveal: @escaping (Row.ID) -> Void) -> some View {
+        LedgerDataTableKeyboard(focus: keyboardFocus, hasRows: !rows.isEmpty,
+                                focusChanged: { tableFocused = $0 },
+                                navigate: { handleNavigation($0, rows: rows, reveal: reveal) },
+                                openSelection: { openSelectedRow(in: rows, fallback: openFallback) })
+            .frame(width: 1, height: 1)
+    }
+
+    private func tableHeader(rows: [Row], widths: [CGFloat], proxy: ScrollViewProxy?) -> some View {
+        VStack(spacing: 0) {
             headerRow(widths: widths)
-            Rectangle()
-                .fill(DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
+            DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast)
                 .frame(height: palette.increasedContrast ? 1 : 0.5)
                 .accessibilityHidden(true)
                 .background(alignment: .leading) {
-                    LedgerDataTableKeyboard(focus: keyboardFocus, hasRows: !rowsToRender.isEmpty,
-                                            focusChanged: { tableFocused = $0 },
-                                            navigate: { handleNavigation($0, rows: rowsToRender, reveal: reveal) },
-                                            openSelection: { openSelectedRow(in: rowsToRender) })
-                        .frame(width: 1, height: 1)
-                }
-            if rowsToRender.count > 80 {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(indexedRows) { item in
-                        dataRow(item.row, index: item.index, total: indexedRows.count, widths: widths)
+                    tableKeyboard(rows: rows) { id in
+                        proxy?.scrollTo(ScrollID(table: tableNamespace, row: id))
                     }
                 }
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(indexedRows) { item in
-                        dataRow(item.row, index: item.index, total: indexedRows.count, widths: widths)
-                    }
-                }
+        }
+        .background(palette.panelSurface)
+    }
+
+    private func tableRows(rows rowsToRender: [Row], widths: [CGFloat]) -> some View {
+        let indexedRows = rowsToRender.enumerated().map { index, row in
+            IndexedRow(id: ScrollID(table: tableNamespace, row: row.id), index: index, row: row)
+        }
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(indexedRows) { item in
+                dataRow(item.row, index: item.index, total: indexedRows.count, widths: widths)
             }
         }
     }
 
     private func headerRow(widths: [CGFloat]) -> some View {
-        HStack(spacing: DataTableStyle.columnSpacing) {
-            ForEach(Array(columns.enumerated()), id: \.offset) { index, column in
-                let width = widths.indices.contains(index) ? widths[index] : 100
-                HeaderColumnButton(
-                    title: column.title,
-                    numeric: column.numeric,
-                    sortDirection: sortColumn == index ? (sortAscending ? .ascending : .descending) : nil
-                ) {
-                    toggleSort(columnIndex: index, numeric: column.numeric || column.financial)
+        HStack(spacing: 0) {
+            HStack(spacing: DataTableStyle.columnSpacing) {
+                ForEach(Array(columns.enumerated()), id: \.offset) { index, column in
+                    HeaderColumnButton(
+                        title: column.title,
+                        numeric: column.numeric,
+                        sortDirection: sortColumn == index ? (sortAscending ? .ascending : .descending) : nil
+                    ) {
+                        toggleSort(columnIndex: index, numeric: column.numeric || column.financial)
+                    }
+                    .frame(width: widths[index], alignment: column.numeric ? .trailing : .leading)
                 }
-                .frame(width: width, alignment: column.numeric ? .trailing : .leading)
             }
+            if openRow != nil { Color.clear.frame(width: rowActionWidth, height: 1) }
         }
         .padding(.horizontal, DataTableStyle.horizontalPadding)
         .padding(.vertical, 8)
@@ -536,16 +614,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
         let isSelected = selectedRow.wrappedValue == row.id
         let isHovered = hoveredRowID == row.id
         return VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: DataTableStyle.columnSpacing) {
-                ForEach(Array(columns.enumerated()), id: \.offset) { columnIndex, column in
-                    let width = widths.indices.contains(columnIndex) ? widths[columnIndex] : 100
-                    cell(row, column: column, leading: columnIndex == 0, hovered: isHovered, isSelected: isSelected)
-                        .frame(width: width, alignment: column.numeric ? .trailing : .leading)
-                }
-            }
-            .padding(.horizontal, DataTableStyle.horizontalPadding)
-            .padding(.vertical, 7.5)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            rowContent(row, widths: widths, isSelected: isSelected, isHovered: isHovered)
             .background {
                 rowBackground(index: index, isSelected: isSelected, isHovered: isHovered)
             }
@@ -569,10 +638,6 @@ struct LedgerDataTable<Row: Identifiable>: View {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture {
-                selectedRow.wrappedValue = row.id
-                keyboardFocus.take()
-            }
             .onHover { hovering in
                 if hovering {
                     hoveredRowID = row.id
@@ -593,6 +658,52 @@ struct LedgerDataTable<Row: Identifiable>: View {
     }
 
     @ViewBuilder
+    private func rowContent(_ row: Row, widths: [CGFloat], isSelected: Bool, isHovered: Bool) -> some View {
+        if let openRow {
+            Button {
+                select(row)
+                openRow(row)
+            } label: {
+                rowCells(row, widths: widths, isSelected: isSelected, isHovered: isHovered)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(columns.map { $0.cell(row).value }.joined(separator: " · "))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityIdentifier(rowIdentifier?(row) ?? "", isEnabled: rowIdentifier != nil)
+        } else {
+            rowCells(row, widths: widths, isSelected: isSelected, isHovered: isHovered)
+                .onTapGesture { select(row) }
+        }
+    }
+
+    private func select(_ row: Row) {
+        selectedRow.wrappedValue = row.id
+        keyboardFocus.take()
+    }
+
+    private func rowCells(_ row: Row, widths: [CGFloat], isSelected: Bool, isHovered: Bool) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: DataTableStyle.columnSpacing) {
+                ForEach(Array(columns.enumerated()), id: \.offset) { index, column in
+                    cell(row, column: column, leading: index == 0, isSelected: isSelected)
+                        .frame(width: widths[index], alignment: column.numeric ? .trailing : .leading)
+                }
+            }
+            if openRow != nil {
+                Image(systemName: "chevron.forward")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(isHovered ? palette.accent : .secondary)
+                    .frame(width: rowActionWidth, alignment: .trailing)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, DataTableStyle.horizontalPadding)
+        .padding(.vertical, 7.5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
     private func rowBackground(index: Int, isSelected: Bool, isHovered: Bool) -> some View {
         if isSelected {
             palette.selectionFill
@@ -606,7 +717,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
     }
 
     @ViewBuilder
-    private func cell(_ row: Row, column: LedgerDataColumn<Row>, leading: Bool, hovered: Bool, isSelected: Bool) -> some View {
+    private func cell(_ row: Row, column: LedgerDataColumn<Row>, leading: Bool, isSelected: Bool) -> some View {
         let value = column.cell(row)
         let identifier = leading ? rowIdentifier?(row) : column.identifierPrefix.map { $0 + String(describing: row.id) }
         let text = Group {
@@ -623,34 +734,14 @@ struct LedgerDataTable<Row: Identifiable>: View {
         .truncationMode(.tail)
         .frame(maxWidth: .infinity, alignment: column.numeric ? .trailing : .leading)
 
-        if leading, let openRow {
-            Button {
-                selectedRow.wrappedValue = row.id
-                keyboardFocus.take()
-                openRow(row)
-            } label: {
-                HStack(spacing: 5) {
-                    text
-                    Image(systemName: "chevron.forward")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(hovered ? palette.accent : Color.secondary.opacity(0.65))
-                        .accessibilityHidden(true)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(columns.map { $0.cell(row).value }.joined(separator: " · "))
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-            .accessibilityIdentifier(identifier ?? "")
-        } else if leading {
+        if leading && openRow == nil {
             text
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityAction {
-                    selectedRow.wrappedValue = row.id
-                    keyboardFocus.take()
+                    select(row)
                 }
                 .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
-        } else if let identifier {
+        } else if !leading, let identifier {
             text.accessibilityIdentifier(identifier)
         } else {
             text
@@ -671,8 +762,7 @@ struct LedgerDataTable<Row: Identifiable>: View {
                 let measured = measureText(column.cell(row).value, font: font)
                 if measured > maxCellWidth { maxCellWidth = measured }
             }
-            let openArrowInset: CGFloat = (index == 0 && openRow != nil) ? 18 : 0
-            let cellWidth = ceil(maxCellWidth) + openArrowInset + 6
+            let cellWidth = ceil(maxCellWidth) + 6
             let minBase: CGFloat = column.wideOnly ? 92 : 64
             let minWidth: CGFloat = if column.numeric || column.financial {
                 max(minBase, min(max(headerWidth, cellWidth), 156))
@@ -730,16 +820,16 @@ private struct HeaderColumnButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                if numeric, let sortDirection {
-                    sortChevron(sortDirection)
+                if numeric {
+                    sortChevron
                 }
                 Text(title)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(sortDirection != nil ? palette.accent : (hovering ? .primary : .secondary))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if !numeric, let sortDirection {
-                    sortChevron(sortDirection)
+                if !numeric {
+                    sortChevron
                 }
             }
             .frame(maxWidth: .infinity, alignment: numeric ? .trailing : .leading)
@@ -751,10 +841,16 @@ private struct HeaderColumnButton: View {
         .accessibilityLabel(title)
     }
 
-    private func sortChevron(_ direction: SortDirection) -> some View {
-        Image(systemName: direction == .ascending ? "chevron.up" : "chevron.down")
+    private var sortChevron: some View {
+        let symbol = switch sortDirection {
+        case .ascending: "chevron.up"
+        case .descending: "chevron.down"
+        case nil: "chevron.up.chevron.down"
+        }
+        return Image(systemName: symbol)
             .font(.system(size: 8.5, weight: .bold))
-            .foregroundStyle(palette.accent)
+            .foregroundStyle(sortDirection == nil ? Color.secondary : palette.accent)
+            .opacity(sortDirection != nil || hovering ? 1 : 0)
             .accessibilityHidden(true)
     }
 }

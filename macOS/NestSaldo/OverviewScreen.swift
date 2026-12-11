@@ -295,28 +295,32 @@ enum OverviewBreakdownDimension: String, CaseIterable {
 private struct OverviewDashboardScroll<Content: View>: View {
     @Binding private var offset: CGFloat
     @State private var position: ScrollPosition
-    let content: Content
+    let content: (CGFloat) -> Content
 
-    init(offset: Binding<CGFloat>, @ViewBuilder content: () -> Content) {
+    init(offset: Binding<CGFloat>, @ViewBuilder content: @escaping (CGFloat) -> Content) {
         _offset = offset
         _position = State(initialValue: ScrollPosition(y: offset.wrappedValue))
-        self.content = content()
+        self.content = content
     }
 
     var body: some View {
-        ScrollView { content }
+        GeometryReader { viewport in
+            ScrollView {
+                content(viewport.size.width)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             .scrollPosition($position)
             .onPixelScroll($position) { observation in
                 if case .user(let value) = observation { offset = value }
             }
             .scrollEdgeEffectStyle(.hard, for: .top)
             .accessibilityIdentifier("overview-scroll")
+        }
     }
 }
 
 struct OverviewScreen: View {
     @Environment(\.themePalette) private var palette
-    @State private var dashboardWidth: CGFloat = MainPageLayout.maximumWidth
     let paths: LedgerPaths?
     let strings: AppLocalization
     @ObservedObject var navigation: OverviewNavigation
@@ -385,7 +389,7 @@ struct OverviewScreen: View {
         let status = navigation.trendStatus(for: paths)
         let result = navigation.visibleTrend(for: paths)
         let hasLowerRight = navigation.operating != nil || navigation.operatingFailed || !(overview.recentActivities ?? []).isEmpty
-        return OverviewDashboardScroll(offset: $navigation.scrollOffset) {
+        return OverviewDashboardScroll(offset: $navigation.scrollOffset) { dashboardWidth in
             // Keep the seven dashboard sections measured as a disclosure changes height.
             VStack(alignment: .leading, spacing: 16) {
                 summary(overview, trend: result?.trend)
@@ -410,7 +414,6 @@ struct OverviewScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(MainPageLayout.inset)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { dashboardWidth = $0 }
         }
         .task { if let paths { navigation.loadOperating(paths) } }
     }
@@ -476,13 +479,11 @@ struct OverviewScreen: View {
                         .font(.caption).foregroundStyle(.secondary)
                         .accessibilityIdentifier("overview-updating-valuation")
                 } else if navigation.refreshFailed {
-                    HStack {
-                        Text(copy("priorResult")).font(.caption).foregroundStyle(.secondary)
-                        Button(strings.text(.retry)) { navigation.load(paths) }
+                    InlineErrorBanner(message: copy("priorResult"), retryTitle: strings.text(.retry)) {
+                        navigation.load(paths)
                     }
                 }
                 if !overview.missingInputs.isEmpty {
-                    Divider().opacity(0.6)
                     attention(overview)
                 }
             }
@@ -490,8 +491,9 @@ struct OverviewScreen: View {
     }
 
     private func metric(_ title: AppText, _ value: Valuation, id: String, prominent: Bool = false) -> some View {
-        MetricCard(title: strings.text(title), value: value, id: id, prominent: prominent, strings: strings,
-                   tone: title == .liabilities && value.amount != nil ? .loss : nil)
+        let hasLiability = title == .liabilities && (value.amount.map { MoneyText.direction(of: $0.amount) != 0 } ?? false)
+        return MetricCard(title: strings.text(title), value: value, id: id, prominent: prominent, strings: strings,
+                          tone: hasLiability ? .loss : nil)
     }
 
     private func completeness(_ overview: Overview) -> some View {
@@ -508,15 +510,19 @@ struct OverviewScreen: View {
         return VStack(alignment: .leading, spacing: 4) {
             Text(copy(trend?.change == nil && value != nil ? "estimatedChange" : "periodChange"))
                 .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            FinancialAmountText(
-                formatted: value?.display(strings) ?? strings.text(.notAvailableMark),
-                decimalSeparator: strings.decimalSeparator,
-                size: 22,
-                weight: .semibold,
-                tone: MoneyText.changeTone(value)
-            )
+            Group {
+                if let value {
+                    ChangeText(value: value, strings: strings, pill: true, role: .title3)
+                        .accessibilityRepresentation {
+                            Text(value.display(strings, signed: true))
+                                .accessibilityIdentifier("overview-period-change")
+                        }
+                } else {
+                    FinancialValueText(strings.text(.notAvailableMark), role: .title3, tone: .neutral)
+                        .accessibilityIdentifier("overview-period-change")
+                }
+            }
             .alignmentGuide(.financialAmountCenter) { $0[VerticalAlignment.center] }
-            .accessibilityIdentifier("overview-period-change")
             if let trend, let from = trend.startDate, let to = trend.endDate {
                 Text(dateLabel(from, to)).font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("overview-period-dates")
@@ -563,14 +569,26 @@ struct OverviewScreen: View {
                         Image(systemName: "chevron.forward").font(.caption2)
                     }
                     .font(.callout)
-                    .contentShape(Rectangle())
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .interactiveRow(cornerRadius: 6)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("overview-attention-\(index)")
             }
             Button(copy("allGaps")) { openMaintenance(nil, nil) }
+                .buttonStyle(.link)
                 .font(.caption)
                 .accessibilityIdentifier("overview-all-gaps")
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.pillBackground(.warning), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(palette.pillBorder(.warning), lineWidth: palette.increasedContrast ? 1 : 0.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
@@ -609,16 +627,14 @@ struct OverviewScreen: View {
                           ),
                           canCopyData: { result.map { navigation.isCurrentTrend($0, for: paths) } ?? false }) { selection in
             if case .failed = status {
-                HStack {
-                    Text(copy("trendError")).font(.callout)
-                    Button(strings.text(.retry)) { navigation.loadTrend(paths) }
-                        .accessibilityIdentifier("overview-trend-retry")
+                InlineErrorBanner(message: copy("trendError"), retryTitle: strings.text(.retry),
+                                  retryID: "overview-trend-retry") {
+                    navigation.loadTrend(paths)
                 }
                 .accessibilityIdentifier("overview-trend-error")
             } else if case .loading = status {
                 if result == nil {
-                    ProgressView(strings.text(.ledgerLoading))
-                        .frame(maxWidth: .infinity, minHeight: 120)
+                    PanelLoadingState(title: strings.text(.ledgerLoading))
                         .accessibilityIdentifier("overview-trend-loading")
                 } else {
                     Label(copy("updating"), systemImage: "arrow.trianglehead.clockwise")
@@ -637,8 +653,7 @@ struct OverviewScreen: View {
                                         strings: strings, selection: selection,
                                         connections: result.connections)
                     } else {
-                        Label(strings.text(.trendEmpty), systemImage: "chart.xyaxis.line")
-                            .foregroundStyle(.secondary).padding(.vertical, 22)
+                        PanelEmptyState(title: strings.text(.trendEmpty), symbol: "chart.xyaxis.line")
                             .accessibilityIdentifier("trend-unavailable")
                     }
                     let hasGaps = points.contains { $0.row.coordinate == nil } || zip(points, points.dropFirst()).contains {
@@ -834,9 +849,9 @@ struct OverviewScreen: View {
                 let lower = min(0, values.min() ?? 0)
                 let upper = lower < 0 ? max(0, values.max() ?? 0) : values.reduce(0, +)
                 if items.isEmpty {
-                    Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary)
+                    PanelEmptyState(title: strings.text(.compositionEmpty), symbol: "chart.pie")
                 }
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     AlternatingRows(items, isInteractive: { dimension.filter($0.key) != nil }) { item in
                         let label = breakdownLabel(item, dimension: dimension)
                         let artwork = dimension.artwork(for: item)
@@ -883,7 +898,7 @@ struct OverviewScreen: View {
                               bar: (zero: Double, end: Double)?, hasLink: Bool) -> some View {
         let hasValue = item.hasKnownValue != false
         let unavailable = strings.text(.notAvailableMark)
-        let amount = hasValue ? MoneyText.format(item.amount, currency: currency, strings: strings) : unavailable
+        let amount = hasValue ? Money(amount: item.amount, currency: currency) : nil
         let share = MoneyText.basisPoints(item.shareBps, strings: strings)
         let qualifier: AppText? = !hasValue ? .unavailable : nil
         return VStack(alignment: .leading, spacing: 5) {
@@ -892,14 +907,18 @@ struct OverviewScreen: View {
                 Text(label).lineLimit(1).help(label)
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
-                    FinancialValueText(amount, role: .row)
+                    FinancialValueText(amount, strings: strings)
                         .fixedSize()
                     if let qualifier { Text(strings.text(qualifier)).font(.caption).foregroundStyle(.secondary) }
                 }
                 Text(hasValue ? share : unavailable)
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     .frame(minWidth: 48, alignment: .trailing)
-                if hasLink { Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary) }
+                Image(systemName: "chevron.forward")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .opacity(hasLink ? 1 : 0)
+                    .accessibilityHidden(true)
             }
             if let bar {
                 GeometryReader { geometry in
@@ -932,45 +951,69 @@ struct OverviewScreen: View {
         return SectionPanel {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(copy("recent")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Text(copy("recent")).font(.headline).accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button(strings.text(.ledgerActivity)) { openLedger(nil, nil, nil) }
-                        .controlSize(.small)
+                        .buttonStyle(.link)
                         .accessibilityIdentifier("overview-open-ledger")
                 }
                 if activities.isEmpty {
-                    Text(copy("noRecent")).foregroundStyle(.secondary)
+                    PanelEmptyState(title: copy("noRecent"), symbol: "list.bullet.rectangle")
                 }
                 ForEach(LedgerActivity.days(activities), id: \.date) { day in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(strings.civilDate(day.date))
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                             .accessibilityAddTraits(.isHeader)
-                        VStack(spacing: 2) {
+                        VStack(spacing: 0) {
                             AlternatingRows(day.activities, interactive: true) { item in
                                 let presentation = LedgerActivityPresentation(activity: item, names: names, strings: strings)
+                                let time = timeStrings.accountTime(item.effectiveAt)
                                 Button {
                                     openLedger(item.id, item.effectiveLocalDate, overview.valuationTimezone)
                                 } label: {
-                                    HStack(spacing: 10) {
+                                    HStack(alignment: .center, spacing: 10) {
                                         LedgerActivityIcon(artwork: presentation.artwork)
-                                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                        HStack(alignment: .top, spacing: 8) {
                                             VStack(alignment: .leading, spacing: 3) {
-                                                Text(presentation.sentence).fixedSize(horizontal: false, vertical: true)
+                                                Text(presentation.title).font(.callout.weight(.semibold))
+                                                if !presentation.listInformation.isEmpty {
+                                                    Text(presentation.listInformation)
+                                                        .font(.caption).foregroundStyle(.secondary)
+                                                        .fixedSize(horizontal: false, vertical: true)
+                                                }
                                                 if let reason = presentation.reason {
                                                     Text(reason).font(.caption).foregroundStyle(.secondary)
                                                 }
                                             }
                                             .frame(maxWidth: .infinity, alignment: .leading)
-                                            Text(timeStrings.accountTime(item.effectiveAt))
-                                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
-                                            Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
+                                            VStack(alignment: .trailing, spacing: 3) {
+                                                let values = presentation.listValues
+                                                ForEach(values.indices, id: \.self) { index in
+                                                    let value = values[index]
+                                                    FinancialValueText(value.value, role: .row, tone: value.tone, help: value.help)
+                                                        .lineLimit(1)
+                                                        .minimumScaleFactor(0.75)
+                                                }
+                                                if let fee = presentation.listFee {
+                                                    Text(fee).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                                }
+                                                Text(time)
+                                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                            }
+                                            .frame(maxWidth: 148, alignment: .trailing)
                                         }
+                                        Image(systemName: "chevron.forward")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .accessibilityHidden(true)
                                     }
                                     .padding(.vertical, 4)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel([presentation.sentence, presentation.reason ?? "", time]
+                                    .filter { !$0.isEmpty }.joined(separator: ", "))
                                 .accessibilityIdentifier("overview-recent-activity-" + item.id)
                             }
                         }
@@ -1006,17 +1049,21 @@ struct OverviewScreen: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(copy("operatingSummary")).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        Text(copy("operatingSummary")).font(.headline).accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 8)
                         Text(dateLabel(value.upcoming.windowStartOn, value.upcoming.windowEndOn))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     let upcoming = value.upcoming
                     let links = [
-                        (copy("attentionCount", strings.count(upcoming.attention)), UpcomingFilter.attention),
-                        (copy("checks", strings.count(upcoming.dataChecks)), .checks),
-                        (copy("scheduledCount", strings.count(upcoming.scheduled)), .scheduled),
+                        (copy("attentionCount", strings.count(upcoming.attention)), UpcomingFilter.attention,
+                         "exclamationmark.circle", upcoming.attention > 0 ? ProductTone.warning : .neutral),
+                        (copy("checks", strings.count(upcoming.dataChecks)), .checks, "checklist", .neutral),
+                        (copy("scheduledCount", strings.count(upcoming.scheduled)), .scheduled, "calendar", .neutral),
                     ]
+                    Text(strings.checks("upcoming"))
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .accessibilityAddTraits(.isHeader)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 8)], spacing: 8) {
                         upcomingLinks(links)
                     }
@@ -1026,6 +1073,10 @@ struct OverviewScreen: View {
                         StatusBadge(label: strings.text(.partial), symbol: "exclamationmark.circle", tone: .warning)
                             .font(.caption)
                     }
+                    Divider().opacity(0.6)
+                    Text(copy("reviewAndReconciliation"))
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .accessibilityAddTraits(.isHeader)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 8)], spacing: 8) {
                         reviewLinks
                     }
@@ -1034,20 +1085,22 @@ struct OverviewScreen: View {
                 .accessibilityIdentifier("overview-operating-summary")
             }
         } else if navigation.operatingFailed, let paths {
-            HStack {
-                Text(copy("operatingUnavailable")).font(.callout).foregroundStyle(.secondary)
-                Button(strings.text(.retry)) { navigation.loadOperating(paths) }
+            InlineErrorBanner(message: copy("operatingUnavailable"), retryTitle: strings.text(.retry)) {
+                navigation.loadOperating(paths)
             }
         }
     }
 
-    private func operatingChip(_ title: String) -> some View {
+    private func operatingChip(_ title: String, symbol: String, tone: ProductTone = .neutral) -> some View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .foregroundStyle(palette.textTone(tone))
+                .accessibilityHidden(true)
             Text(title)
                 .font(.callout.weight(.medium))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
+                .foregroundStyle(tone == .warning ? palette.textTone(tone) : Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Image(systemName: "chevron.forward")
                 .font(.caption2.weight(.semibold))
@@ -1057,22 +1110,23 @@ struct OverviewScreen: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.insetSurface, in: shape)
+        .interactiveRow(cornerRadius: 9)
+        .background(tone == .warning ? palette.pillBackground(tone) : palette.insetSurface, in: shape)
         .overlay {
-            shape.strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
+            shape.strokeBorder(tone == .warning ? palette.pillBorder(tone) : palette.panelBorder,
+                               lineWidth: palette.increasedContrast ? 1 : 0.5)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
-        .interactiveRow(cornerRadius: 9)
         .contentShape(shape)
     }
 
-    private func upcomingLinks(_ links: [(String, UpcomingFilter)]) -> some View {
-        ForEach(links, id: \.1) { title, filter in
+    private func upcomingLinks(_ links: [(String, UpcomingFilter, String, ProductTone)]) -> some View {
+        ForEach(links, id: \.1) { title, filter, symbol, tone in
             Button {
                 openChecks(.init(section: .upcoming, upcomingFilter: filter))
             } label: {
-                operatingChip(title)
+                operatingChip(title, symbol: symbol, tone: tone)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("overview-checks-upcoming-" + filter.rawValue)
@@ -1086,7 +1140,7 @@ struct OverviewScreen: View {
             Button {
                 openChecks(.init(section: section))
             } label: {
-                operatingChip(label)
+                operatingChip(label, symbol: section == .reconciliation ? "checkmark.circle" : "list.clipboard")
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("overview-checks-" + section.rawValue)

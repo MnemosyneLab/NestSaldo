@@ -245,6 +245,7 @@
 "catalog.charts.market" = "Market movements and foreign exchange";
 "catalog.charts.dividends" = "Dividends";
 "catalog.charts.adjustments" = "Adjustments";
+"catalog.charts.largestSlice" = "Largest slice";
 "catalog.charts.donutTitle" = "Balance Composition";
 "catalog.charts.assetsSubtitle" = "Positive balances in CNY";
 "catalog.charts.liabilitiesSubtitle" = "Sector sizes show absolute balances. Details retain the liability sign.";
@@ -599,6 +600,9 @@
 "catalog.preferences.time.24h" = "24-hour";
 "catalog.preferences.timeFormat" = "Time format";
 "catalog.preferences.timezone" = "Ledger time zone";
+"catalog.preferences.group.languageCalendar" = "Language & calendar";
+"catalog.preferences.group.numberFormat" = "Number format";
+"catalog.preferences.group.marketSources" = "Market data sources";
 "catalog.preferences.ttl.12h" = "12 hours";
 "catalog.preferences.ttl.1h" = "1 hour";
 "catalog.preferences.ttl.24h" = "24 hours";
@@ -783,6 +787,7 @@
 "catalog.account.reconcile.sessionDetails" = "Session details";
 "catalog.account.reconcile.productPrincipal" = "Recorded principal";
 "catalog.account.reconcile.close" = "Close";
+"catalog.account.product.empty" = "No financial products yet.";
 "catalog.account.product.title" = "Deposits and Locked Products";
 "catalog.account.product.add" = "Add Product";
 "catalog.account.product.kind" = "Product type";
@@ -958,6 +963,7 @@
 "catalog.account.edit.owners" = "Owners";
 "catalog.account.edit.customShares" = "Set ownership percentages";
 "catalog.account.edit.shareFor" = "Ownership percentage for %1$@";
+"catalog.account.edit.shareTotal" = "Total ownership";
 "catalog.account.edit.options" = "More Options";
 "catalog.account.edit.include" = "Include in net worth";
 "catalog.account.edit.note" = "Note";
@@ -1831,6 +1837,7 @@
 "catalog.returnAnalysis.calendarUsePeriod" = "Use this period";
 "catalog.returnAnalysis.includeCash" = "Include investment cash";
 
+"catalog.overview.reviewAndReconciliation" = "Review and reconciliation";
 "catalog.overview.refresh" = "Refresh Overview";
 "catalog.overview.todayEstimate" = "Today’s estimate";
 "catalog.overview.valuationReadAt" = "Valuation read at %@";
@@ -1904,6 +1911,12 @@
 
 "onboarding.group.members" = "Members";
 "onboarding.group.ledger" = "Ledger settings";
+"onboardingFeaturePrivate" = "Your ledger stays on this Mac";
+"onboardingFeatureMultiCurrency" = "Track accounts in multiple currencies";
+"onboardingFeatureExact" = "Keep exact transaction records";
+"onboardingSetup" = "Ledger setup";
+"onboardingHouseholdExample" = "e.g. Household";
+"onboardingMemberExample" = "e.g. Alex";
 "onboarding.group.household" = "Household";
 
 "catalog.charts.noValues" = "No values to plot";
@@ -2100,6 +2113,10 @@
 "catalog.tasks.review.resumeOn" = "Resume on";
 "catalog.tasks.review.rolling" = "Hits in a period";
 "catalog.tasks.review.rules" = "Rules";
+"catalog.tasks.review.rule.group.basics" = "Basic information";
+"catalog.tasks.review.rule.group.scope" = "Scope";
+"catalog.tasks.review.rule.group.condition" = "Trigger conditions";
+"catalog.tasks.review.triggeredCount" = "Triggered rules · %@";
 "catalog.tasks.review.saveRule" = "Save rule";
 "catalog.tasks.review.search" = "Search investments";
 "catalog.tasks.review.selectDay" = "Evaluation date";

@@ -471,6 +471,25 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testUpcomingEmptyStateAlignsWithFilteredEmptyState() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.buttons["sidebar-reviews"].click()
+        let upcoming = app.buttons["tasks-sections-upcoming"]
+        XCTAssertTrue(upcoming.waitForExistence(timeout: 8))
+        upcoming.click()
+
+        let all = app.staticTexts["There are no upcoming actions in this period."]
+        XCTAssertTrue(all.waitForExistence(timeout: 8))
+        let allCenter = all.frame.midX
+        app.buttons["tasks-upcoming-filter-attention"].click()
+
+        let filtered = app.staticTexts["No items match this filter."]
+        XCTAssertTrue(filtered.waitForExistence(timeout: 5))
+        XCTAssertEqual(allCenter, filtered.frame.midX, accuracy: 2)
+    }
+
+    @MainActor
     func testReviewFiltersUseToolbarAndApplyDraft() throws {
         let app = try runningApp()
         defer { app.terminate() }
@@ -647,7 +666,11 @@ final class OverviewUITests: XCTestCase {
         let accounts = app.buttons["sidebar-accounts"]
         let trend = app.descendants(matching: .any).matching(identifier: "net-worth-chart").firstMatch
         let chartFrame = trend.frame
+        let dashboard = app.scrollViews["overview-scroll"].frame
         XCTAssertGreaterThan(chartFrame.width, 0)
+        XCTAssertLessThanOrEqual(chartFrame.width, dashboard.width - 16)
+        XCTAssertTrue(app.buttons["overview-range"].exists)
+        XCTAssertTrue(app.buttons["overview-data-health"].exists)
 
         func assertRail(file: StaticString = #filePath, line: UInt = #line) {
             XCTAssertEqual(toggle.label, "Expand Sidebar", file: file, line: line)
@@ -1498,6 +1521,158 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testLongReturnTrendTableSeparatesPointerSelectionFromKeyboardRevealWide() throws {
+        try checkLongReturnTrendTable(width: 1050)
+    }
+
+    @MainActor
+    func testLongReturnTrendTableSeparatesPointerSelectionFromKeyboardRevealNarrow() throws {
+        try checkLongReturnTrendTable(width: 480)
+    }
+
+    @MainActor
+    private func checkLongReturnTrendTable(width: CGFloat) throws {
+        let evidence = try reference("return-trend-scroll")
+        let closed = try XCTUnwrap(evidence.overview.historyLastClosedDate)
+        let iso = Date.ISO8601FormatStyle().year().month().day().dateSeparator(.dash)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        XCTAssertEqual(app.windows.firstMatch.frame.width, width, accuracy: 5)
+        let returns = app.buttons["sidebar-returns"]
+        XCTAssertTrue(returns.waitForExistence(timeout: 5))
+        center(returns, in: app).click()
+
+        let prefix = "return-analysis-range"
+        let range = app.buttons[prefix]
+        XCTAssertTrue(range.waitForExistence(timeout: 10))
+        range.click()
+        let start = app.textFields[prefix + "-start-input"]
+        let end = app.textFields[prefix + "-end-input"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        let fullHistory = app.buttons[prefix + "-preset-all"]
+        if fullHistory.isHittable {
+            fullHistory.click()
+        } else {
+            let shortcuts = app.descendants(matching: .any)[prefix + "-shortcuts"].firstMatch
+            XCTAssertTrue(shortcuts.isHittable)
+            shortcuts.click()
+            let allHistory = app.menuItems["All history"].firstMatch
+            XCTAssertTrue(allHistory.waitForExistence(timeout: 5))
+            allHistory.click()
+        }
+        let firstDate = try iso.parse(XCTUnwrap(start.value as? String))
+        XCTAssertEqual(end.value as? String, closed)
+        let lastDate = try iso.parse(closed)
+        let lastIndex = try XCTUnwrap(calendar.dateComponents([.day], from: firstDate, to: lastDate).day)
+        XCTAssertGreaterThan(lastIndex + 1, 30)
+        let apply = app.buttons[prefix + "-apply"]
+        XCTAssertTrue(apply.isEnabled)
+        // The toolbar popover can extend past the window edge on the QA
+        // display, where XCTest cannot resolve an element-based hit point.
+        center(apply, in: app).click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+
+        let page = app.scrollViews["return-analysis-page"]
+        let window = app.windows.firstMatch
+        let gutter = page.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.65))
+            .withOffset(CGVector(dx: 5, dy: 0))
+        let disclosure = app.disclosureTriangles["return-trend-table"]
+        for _ in 0..<10 where !disclosure.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -145) }
+        XCTAssertTrue(disclosure.isHittable)
+        disclosure.click()
+
+        let table = app.descendants(matching: .any)["return-trend-data"].firstMatch
+        let scroller = app.scrollViews["return-trend-data-scroll"]
+        let header = table.buttons["Date"]
+        let count = table.staticTexts["\(lastIndex + 1) rows"]
+        XCTAssertTrue(scroller.waitForExistence(timeout: 8))
+        XCTAssertTrue(count.exists)
+        let viewport = page.frame.intersection(window.frame)
+        XCTAssertGreaterThan(scroller.frame.minX, viewport.minX + 5, "Outer scroll gesture intersects the table")
+        for _ in 0..<14 {
+            let bottomOverflow = scroller.frame.maxY - viewport.maxY + 4
+            let topOverflow = viewport.minY + 4 - header.frame.minY
+            if bottomOverflow > 0 {
+                gutter.scroll(byDeltaX: 0, deltaY: -min(max(bottomOverflow, 28), 140))
+            } else if topOverflow > 0 {
+                gutter.scroll(byDeltaX: 0, deltaY: min(max(topOverflow, 28), 140))
+            } else {
+                break
+            }
+        }
+        let geometry = "Window \(window.frame), page viewport \(viewport), header \(header.frame), inner scroll \(scroller.frame)"
+        NSLog("Return trend viewport at %.0f pt. %@", width, geometry)
+        XCTAssertTrue(header.isHittable, geometry)
+        XCTAssertGreaterThanOrEqual(header.frame.minY, viewport.minY, geometry)
+        XCTAssertLessThanOrEqual(scroller.frame.maxY, viewport.maxY, geometry)
+
+        func row(at index: Int) throws -> XCUIElement {
+            let day = try XCTUnwrap(calendar.date(byAdding: .day, value: index, to: firstDate))
+            return table.descendants(matching: .any)["return-trend-day-" + day.formatted(iso)].firstMatch
+        }
+        func assertFullyVisible(_ row: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            let location = "Row \(row.identifier) \(row.frame), header \(header.frame), inner scroll \(scroller.frame)"
+            XCTAssertTrue(row.isHittable, location, file: file, line: line)
+            XCTAssertGreaterThanOrEqual(row.frame.minY, max(header.frame.maxY, scroller.frame.minY) - 1,
+                                        "The fixed header covers the row. \(location)", file: file, line: line)
+            XCTAssertLessThanOrEqual(row.frame.maxY, scroller.frame.maxY + 1,
+                                     "The viewport clips the row. \(location)", file: file, line: line)
+        }
+
+        let headerY = header.frame.minY
+        let scrollerY = scroller.frame.minY
+        for row in [try row(at: 4), try row(at: 6)] {
+            assertFullyVisible(row)
+            let innerY = row.frame.minY - scrollerY
+            center(row, in: app).click()
+            XCTAssertTrue(row.wait(for: \.isSelected, toEqual: true, timeout: 5))
+            XCTAssertEqual(scroller.frame.minY, scrollerY, accuracy: 1, "Pointer selection moved the page")
+            XCTAssertEqual(row.frame.minY - scroller.frame.minY, innerY, accuracy: 1,
+                           "Pointer selection moved the table's inner scroll")
+        }
+        NSLog("Return trend, %.0f pt, %d rows: pointer selection kept the outer and inner positions.", width, lastIndex + 1)
+
+        let last = try row(at: lastIndex)
+        XCTAssertFalse(last.isHittable)
+        app.typeKey(.end, modifierFlags: [])
+        XCTAssertTrue(last.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        assertFullyVisible(last)
+        let earlier = try row(at: lastIndex - 1)
+        app.typeKey(.upArrow, modifierFlags: [])
+        XCTAssertTrue(earlier.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        assertFullyVisible(earlier)
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(last.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        assertFullyVisible(last)
+        XCTAssertEqual(header.frame.minY, headerY, accuracy: 1)
+
+        let first = try row(at: 0)
+        app.typeKey(.home, modifierFlags: [])
+        XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        assertFullyVisible(first)
+        XCTAssertEqual(header.frame.minY, headerY, accuracy: 1)
+        let belowInitialViewport = try row(at: 16)
+        XCTAssertFalse(belowInitialViewport.isHittable)
+        for _ in 0..<16 { app.typeKey(.downArrow, modifierFlags: []) }
+        XCTAssertTrue(belowInitialViewport.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        assertFullyVisible(belowInitialViewport)
+        XCTAssertEqual(header.frame.minY, headerY, accuracy: 1)
+        NSLog("Return trend, %.0f pt: Arrow keys and Home/End revealed rows below the fixed header.", width)
+        try capture(app, "return-trend-keyboard-reveal", String(Int(width)))
+
+        let expectedDay = belowInitialViewport.label
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.buttons["return-day-close"].waitForExistence(timeout: 5))
+        let inspector = app.descendants(matching: .any)["return-day-inspector"].firstMatch
+        XCTAssertTrue(inspector.staticTexts[expectedDay].exists, "Expected Return to open \(expectedDay)")
+        NSLog("Return trend, %.0f pt: Return opened the selected day %@.", width, expectedDay)
+    }
+
+    @MainActor
     func testReturnAnalysisCanReplaceDisjointRange() throws {
         let evidence = try reference("complete")
         let closed = try XCTUnwrap(evidence.overview.historyLastClosedDate)
@@ -2071,15 +2246,107 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testLedgerPointerOpensCorrectRecordInRegularWindow() throws {
+        try checkLedgerPointerSelection(width: 1050, listID: "ledger-table")
+    }
+
+    @MainActor
+    func testLedgerPointerOpensCorrectRecordInCompactWindow() throws {
+        try checkLedgerPointerSelection(width: 480, listID: "ledger-compact-list")
+    }
+
+    @MainActor
+    private func checkLedgerPointerSelection(width: CGFloat, listID: String) throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        app.activate()
+        XCTAssertEqual(app.windows.firstMatch.frame.width, width, accuracy: 4)
+        let ledger = app.buttons["sidebar-transactions"]
+        let list = app.scrollViews[listID]
+        let headings = list.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-day-"))
+        let details = app.descendants(matching: .any)["ledger-detail-overlay"].firstMatch
+        let record = details.descendants(matching: .any)["ledger-record-details"].firstMatch
+        let close = app.buttons["ledger-detail-back"]
+        let noteSuffix = " with a transaction note that wraps when the activity list shares the window with a detail pane."
+        let firstNote = "Synthetic scroll deposit 015" + noteSuffix
+        let nextDayNote = "Synthetic scroll deposit 030" + noteSuffix
+
+        func row(_ note: String) -> XCUIElement {
+            list.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                              "ledger-row-", note)).firstMatch
+        }
+
+        func checkAndClose(_ target: XCUIElement, note: String, nearHeading: Bool) {
+            XCTAssertTrue(target.waitForExistence(timeout: 8), note)
+            let frame = target.frame
+            XCTAssertTrue(list.frame.contains(frame), "\(note) at \(frame) must be inside \(list.frame)")
+            if nearHeading {
+                let precedingHeading = headings.allElementsBoundByIndex.contains { heading in
+                    let gap = frame.minY - heading.frame.maxY
+                    return gap >= -1 && gap < 20
+                }
+                XCTAssertTrue(precedingHeading, "\(note) must sit directly beneath its date heading")
+            }
+
+            // Send a physical click to the row rather than using XCTest's button hit point.
+            let window = app.windows.firstMatch
+            let origin = window.frame.origin
+            window.coordinate(withNormalizedOffset: .zero).withOffset(
+                CGVector(dx: frame.midX - origin.x, dy: (nearHeading ? frame.minY + 8 : frame.midY) - origin.y)
+            ).click()
+            XCTAssertTrue(record.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", note, note))
+                .firstMatch.waitForExistence(timeout: 8), "The detail must show \(note)")
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            close.click()
+            XCTAssertTrue(details.waitForNonExistence(timeout: 8))
+        }
+
+        ledger.click()
+        XCTAssertTrue(list.waitForExistence(timeout: 8))
+        let firstRow = row(firstNote)
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 8))
+        XCTAssertEqual(list.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-row-"))
+            .firstMatch.identifier, firstRow.identifier)
+        checkAndClose(firstRow, note: firstNote, nearHeading: true)
+
+        let nextDayRow = row(nextDayNote)
+        for _ in 0..<10 {
+            if nextDayRow.exists {
+                let viewport = list.frame
+                let target = nextDayRow.frame
+                if !target.isEmpty, viewport.contains(target), target.midY <= viewport.midY { break }
+            }
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.66))
+                .scroll(byDeltaX: 0, deltaY: -140)
+        }
+        checkAndClose(nextDayRow, note: nextDayNote, nearHeading: true)
+
+        let accounts = app.buttons["sidebar-accounts"]
+        accounts.click()
+        XCTAssertTrue(accounts.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        ledger.click()
+        XCTAssertTrue(list.waitForExistence(timeout: 8))
+        let restoredRow = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            nextDayRow.exists && list.frame.contains(nextDayRow.frame)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [restoredRow], timeout: 8), .completed)
+        checkAndClose(nextDayRow, note: nextDayNote, nearHeading: false)
+    }
+
+    @MainActor
     func testLedgerRecordDetailsFillOverlayAndSplitPane() throws {
         let app = try runningApp()
         defer { app.terminate() }
         app.activate()
         let window = app.windows.firstMatch
         app.buttons["sidebar-transactions"].click()
-        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ledger-row-")).firstMatch
-        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
-        row.click()
+        let list = app.scrollViews["ledger-table"]
+        let note = "Synthetic paging deposit 61"
+        let row = list.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                   "ledger-row-", note)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        XCTAssertTrue(list.frame.contains(row.frame))
+        center(row, in: app).click()
 
         let record = app.descendants(matching: .any)["ledger-record-details"].firstMatch
         let overlay = app.descendants(matching: .any)["ledger-detail-overlay"].firstMatch
@@ -2100,6 +2367,8 @@ final class OverviewUITests: XCTestCase {
         }
 
         XCTAssertTrue(overlay.waitForExistence(timeout: 8))
+        XCTAssertTrue(record.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", note, note))
+            .firstMatch.waitForExistence(timeout: 8))
         XCTAssertGreaterThan(overlay.frame.width, 660, "Exercise the original capped layout.")
         checkRecordFillsDetail(overlay, inset: 20)
         XCTAssertTrue(result.staticTexts["Account balance"].exists)
@@ -2480,6 +2749,36 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testLongChartTableKeepsItsHeaderVisible() throws {
+        try chartExample { app, localized, _ in
+            let table = app.descendants(matching: .any)["chart-data-table"].firstMatch
+            XCTAssertTrue(table.waitForExistence(timeout: 8))
+            let scroller = table.scrollViews["chart-data-table-scroll"]
+            XCTAssertTrue(scroller.exists)
+            let title = localized.localizedString(forKey: "catalog.charts.item", value: nil, table: nil)
+            let header = table.buttons[title]
+            XCTAssertTrue(header.isHittable)
+            let valueTitle = localized.localizedString(forKey: "catalog.charts.value", value: nil, table: nil)
+            let valueHeader = table.buttons[valueTitle]
+            let firstValue = scroller.descendants(matching: .any)["chart-value-1"].firstMatch
+            XCTAssertTrue(firstValue.isHittable)
+            XCTAssertEqual(valueHeader.frame.maxX, firstValue.frame.maxX, accuracy: 2)
+            XCTAssertGreaterThanOrEqual(scroller.frame.maxX - firstValue.frame.maxX, 26,
+                                        "The final value needs room for the scroller and cell padding.")
+            let headerTop = header.frame.minY
+            XCTAssertTrue(scroller.descendants(matching: .any)["chart-row-1"].firstMatch.isHittable)
+            let last = scroller.descendants(matching: .any)["chart-row-60"].firstMatch
+            XCTAssertFalse(last.isHittable)
+            let body = scroller.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            for _ in 0..<16 where !last.isHittable { body.scroll(byDeltaX: 0, deltaY: -175) }
+            XCTAssertTrue(last.isHittable)
+            XCTAssertTrue(header.isHittable)
+            XCTAssertEqual(header.frame.minY, headerTop, accuracy: 2)
+            XCTAssertTrue(table.staticTexts["60 rows"].exists)
+        }
+    }
+
+    @MainActor
     func testBarsHover() throws {
         try chartExample { app, localized, locale in
             let bars = app.descendants(matching: .any).matching(identifier: "catalog-category-bar-chart").firstMatch
@@ -2488,7 +2787,8 @@ final class OverviewUITests: XCTestCase {
             try expectHoverReadout(["fees", "0"])
             try capture(app, "bars-hover", locale)
             app.disclosureTriangles["chart-data-toggle"].click()
-            XCTAssertTrue(app.staticTexts["chart-row-fees"].waitForExistence(timeout: 5))
+            let feeRow = app.descendants(matching: .any)["chart-row-fees"].firstMatch
+            XCTAssertTrue(feeRow.waitForExistence(timeout: 5))
             let copy = localized.localizedString(forKey: "catalog.charts.copyData", value: nil, table: nil)
             XCTAssertTrue(app.buttons[copy].exists)
             app.popUpButtons["catalog-bars-orientation"].click()
@@ -2508,12 +2808,12 @@ final class OverviewUITests: XCTestCase {
         defer { app.terminate() }
         let overview = app.descendants(matching: .any)["net-worth-chart"].firstMatch
         XCTAssertTrue(overview.waitForExistence(timeout: 8))
-        let link = app.buttons["overview-open-wealth-history"]
+        let history = app.buttons["sidebar-assetHistory"]
         overview.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.42)).hover()
         try expectHoverReadout(["2026-"])
         overview.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.54)).hover()
-        XCTAssertTrue(link.exists)
-        link.click()
+        XCTAssertTrue(history.exists)
+        history.click()
 
         let selected = app.buttons["history-selected-day"]
         XCTAssertTrue(selected.waitForExistence(timeout: 8))
@@ -2854,14 +3154,20 @@ final class OverviewUITests: XCTestCase {
             XCTAssertTrue(zero.waitForExistence(timeout: 5))
             XCTAssertTrue(zero.label.contains("CN¥\u{00A0}0.00"))
             XCTAssertTrue(missing.label.contains(localized.localizedString(forKey: "unavailable", value: nil, table: nil)))
-            XCTAssertTrue(observed.label.contains("CN¥\u{00A0}12.35"))
-            XCTAssertTrue(observed.label.contains("1.234567891%"))
+            XCTAssertTrue(observed.label.contains("CN¥\u{00A0}12.35"), observed.label)
+            XCTAssertTrue(observed.label.contains("1.234567891%"), observed.label)
             center(observed, in: app).hover()
             try expectHoverReadout(["2026-11-01"])
             try capture(app, "calendar-hover", locale)
             if locale == "en" || locale == "zh-Hant" {
                 let year = localized.localizedString(forKey: "catalog.calendar.year", value: nil, table: nil)
-                app.radioButtons[year].click()
+                let picker = app.popUpButtons["calendar-period"]
+                if picker.exists {
+                    picker.click()
+                    app.menuItems[year].click()
+                } else {
+                    app.buttons["calendar-period-true"].click()
+                }
                 let month = app.buttons["calendar-cell-2026-11"]
                 XCTAssertTrue(month.label.contains("2.540045157427354013718582819755859137%"))
                 center(month, in: app).click()
@@ -2901,7 +3207,7 @@ final class OverviewUITests: XCTestCase {
                 return XCTFail("Data table disclosure is outside the visible page")
             }
             toggle.click()
-            let edge = app.staticTexts["chart-row-cash/harbor/4820"]
+            let edge = app.descendants(matching: .any)["chart-row-cash/harbor/4820"].firstMatch
             if !edge.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -650) }
             guard edge.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
                 return XCTFail("Harbor Bank account 4820 is outside the visible table")

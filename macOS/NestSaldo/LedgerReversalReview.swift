@@ -16,7 +16,8 @@ struct LedgerReversalReview: View {
         EditorSheet(title: strings.ledger("undo.title"), issueField: error != nil ? "error" : nil,
                     busy: busy, dismissLocked: true, preferredWidth: 480, scrollHeight: 360) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(strings.ledger("undo.detail")).foregroundStyle(.secondary)
+                Label(strings.ledger("undo.detail"), systemImage: "arrow.uturn.backward.circle")
+                    .foregroundStyle(.secondary)
                 if let plan {
                     SectionPanel(style: .inset) {
                         VStack(alignment: .leading, spacing: 8) {
@@ -33,6 +34,8 @@ struct LedgerReversalReview: View {
                             }
                         }
                     }
+                } else if busy {
+                    PanelLoadingState(title: strings.text(.ledgerLoading))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

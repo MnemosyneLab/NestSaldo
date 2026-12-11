@@ -10,6 +10,7 @@ struct WealthConcentrationView: View {
     @State private var drill: String?
     @State private var hover: ChartHover?
     @Environment(\.themePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -62,17 +63,72 @@ struct WealthConcentrationView: View {
                     Text(copy("empty")).foregroundStyle(.secondary).padding(.vertical, 8)
                 }
                 if let selected, let entry = entries[selected] {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(entry.label).font(.callout.weight(.semibold))
-                        Text(detail(entry).lines.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
-                        if branch == nil, let group {
-                            Button(copy("drill")) { changeBranch(group.id) }
-                                .accessibilityIdentifier("history-concentration-drill")
-                        }
-                    }
+                    selectedDetail(entry, drillID: branch == nil ? group?.id : nil)
                 }
             }
+        }
+    }
+
+    private func selectedDetail(_ entry: FinancialChartRow, drillID: String?) -> some View {
+        SectionPanel(style: .inset) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 10) {
+                    selectedReadout(entry).fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 12)
+                    drillButton(drillID)
+                    clearSelectionButton
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
+                        selectedReadout(entry)
+                        Spacer(minLength: 4)
+                        clearSelectionButton
+                    }
+                    drillButton(drillID)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var clearSelectionButton: some View {
+        Button(strings.catalog("catalog.clear"), systemImage: "xmark") { selected = nil }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .help(strings.catalog("catalog.clear"))
+    }
+
+    private func selectedReadout(_ row: FinancialChartRow) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(row.label).font(.callout.weight(.semibold))
+            HStack(spacing: 8) {
+                FinancialValueText(row.amount, strings: strings, role: .rowMedium)
+                if let share = row.shareText(strings) {
+                    Text(share).monospacedDigit()
+                }
+                if row.state != .verified {
+                    Text(row.qualityText(strings))
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private func drillButton(_ id: String?) -> some View {
+        if let id {
+            Button {
+                changeBranch(id)
+            } label: {
+                HStack(spacing: 4) {
+                    Text(copy("drill"))
+                    Image(systemName: "chevron.forward")
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityIdentifier("history-concentration-drill")
         }
     }
 
@@ -91,6 +147,7 @@ struct WealthConcentrationView: View {
                 ForEach(layout.tiles) { tile in
                     if let row = entries[tile.id] {
                         rectangle(tile, row: row, classKey: classes[tile.id] ?? "")
+                            .transition(.opacity)
                     }
                 }
                 Color.clear.contentShape(Rectangle())
@@ -111,6 +168,7 @@ struct WealthConcentrationView: View {
                         }
                     })
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: rows.map(\.id))
             .chartHoverCard(hover)
         }
         .frame(height: 250)
@@ -120,18 +178,28 @@ struct WealthConcentrationView: View {
 
     private func rectangle(_ tile: AssetTreemapLayout.Tile, row: FinancialChartRow, classKey: String) -> some View {
         let bounds = tile.bounds
-        let highlighted = (hover?.detail.id ?? selected) == row.id
-        let tint = palette.donutSeries(AllocationClassStyle.index(classKey))
-        let normal = palette.scheme == .dark ? 0.30 : 0.36
-        let emphasis = palette.scheme == .dark ? 0.38 : 0.54
-        let fill = palette.increasedContrast ? 0.24 : highlighted ? emphasis : normal
+        let isHovered = hover?.detail.id == row.id
+        let isSelected = selected == row.id
+        let tint = palette.categorySeries(AllocationClassStyle.index(classKey))
+        let normal = palette.scheme == .dark ? 0.28 : 0.34
+        let hoverFill = palette.scheme == .dark ? 0.42 : 0.48
+        let selectedFill = palette.scheme == .dark ? 0.50 : 0.56
+        let fill: Double = if palette.increasedContrast {
+            isSelected ? 0.42 : isHovered ? 0.32 : 0.19
+        } else {
+            isSelected ? selectedFill : isHovered ? hoverFill : normal
+        }
+        let strokeColor: Color = isSelected ? palette.selectionOutline
+            : isHovered ? tint.opacity(palette.scheme == .dark ? 0.95 : 0.90) : tint.opacity(0.65)
+        let strokeWidth: CGFloat = isSelected ? (palette.increasedContrast ? 2.5 : 2.0)
+            : isHovered ? 1.5 : 0.75
         let insetWidth = max(1, bounds.width - 3)
         let insetHeight = max(1, bounds.height - 3)
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         return ZStack(alignment: .topLeading) {
             shape.fill(palette.panelSurface)
             shape.fill(tint.opacity(fill))
-            shape.strokeBorder(highlighted ? palette.selectionOutline : tint.opacity(0.65), lineWidth: highlighted ? 1.8 : 0.75)
+            shape.strokeBorder(strokeColor, lineWidth: strokeWidth)
             if let metrics = AssetTreemapLabelMetrics(tile: CGSize(width: insetWidth, height: insetHeight)) {
                 AssetTreemapTileLabel(name: row.label,
                                       share: row.shareRatio.map { MoneyText.ratio($0, strings: strings) },
@@ -144,6 +212,8 @@ struct WealthConcentrationView: View {
         .frame(width: insetWidth, height: insetHeight)
         .clipShape(shape)
         .position(x: bounds.midX, y: bounds.midY)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovered)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isSelected)
     }
 
     @ViewBuilder private func coverage(_ data: WealthHistoryConcentration) -> some View {
@@ -195,10 +265,12 @@ struct WealthConcentrationView: View {
     }
 
     private func detail(_ row: FinancialChartRow) -> ChartHoverDetail {
-        let share = row.shareRatio.map { MoneyText.ratio($0, strings: strings) }
-        let quality = row.state == .verified ? nil : row.qualityText(strings)
-        return .init(id: row.id, title: row.label,
-                     lines: [row.hoverValue(strings), share, quality].compactMap { $0 })
+        let rows = row.shareText(strings).map {
+            [ChartHoverDetail.Row(strings.catalog("catalog.overview.composition.share"), $0)]
+        } ?? []
+        return .init(id: row.id, title: row.label, primary: row.amount.map { .init($0.display(strings)) }, rows: rows,
+                     status: row.state == .verified ? nil
+                         : .init(row.qualityText(strings), tone: row.state == .missing ? .neutral : .warning))
     }
 
     private func copy(_ key: String) -> String { strings.history("concentration." + key) }

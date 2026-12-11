@@ -27,12 +27,11 @@ struct InvestmentPortfolioView: View {
     var body: some View {
         Group {
             if let page {
-                ScrollView {
+                VerticalScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         if pageFailed {
-                            HStack {
-                                Text(strings.investment("portfolio.failed")).foregroundStyle(.secondary)
-                                Button(strings.text(.retry)) { refresh += 1 }
+                            InlineErrorBanner(message: strings.investment("portfolio.failed"), retryTitle: strings.text(.retry)) {
+                                refresh += 1
                             }
                         }
                         summary(page).id("summary")
@@ -43,6 +42,7 @@ struct InvestmentPortfolioView: View {
                     .scrollTargetLayout()
                     .padding(.bottom, MainPageLayout.inset)
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 .scrollPosition(id: $navigation.portfolioScrollID)
                 .accessibilityIdentifier("investment-portfolio")
             } else if pageFailed {
@@ -105,7 +105,7 @@ struct InvestmentPortfolioView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.investment("portfolio.allocation")).font(.headline).accessibilityAddTraits(.isHeader)
                 if rows.isEmpty {
-                    Text(strings.investment("portfolio.noAllocation")).foregroundStyle(.secondary)
+                    PanelEmptyState(title: strings.investment("portfolio.noAllocation"), symbol: "chart.pie")
                 } else {
                     if valuation.quality.unpricedCount > 0 {
                         Text(strings.investment("portfolio.shareBasis")).font(.caption).foregroundStyle(.secondary)
@@ -137,12 +137,12 @@ struct InvestmentPortfolioView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.investment("portfolio.accounts")).font(.headline).accessibilityAddTraits(.isHeader)
                 if accounts.isEmpty {
-                    Text(strings.investment("portfolio.noAccounts")).foregroundStyle(.secondary)
+                    PanelEmptyState(title: strings.investment("portfolio.noAccounts"), symbol: "building.columns")
                 } else {
-                    VStack(spacing: 2) {
+                    VStack(spacing: 0) {
                         AlternatingRows(accounts, interactive: true) { row in
                             Button { openAccount(row.id) } label: {
-                                HStack(alignment: .top, spacing: 9) {
+                                HStack(alignment: .center, spacing: 9) {
                                     EntityIcon(artwork: DirectoryIcons.accountArtwork(row.displayIconKey, type: row.account.accountType,
                                         institutionID: row.account.institutionId, institutionIconType: row.institutionIconType,
                                         usesTypeIcon: row.usesTypeIcon == true))
@@ -153,8 +153,7 @@ struct InvestmentPortfolioView: View {
                                         }
                                     }.multilineTextAlignment(.leading)
                                     Spacer(minLength: 5)
-                                    Text(row.baseValue?.display(strings) ?? strings.text(.unavailable))
-                                        .font(.financialAmount(.callout))
+                                    FinancialValueText(row.baseValue, strings: strings, unavailable: strings.text(.unavailable))
                                         .fixedSize(horizontal: true, vertical: false)
                                     Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                                 }
@@ -174,12 +173,13 @@ struct InvestmentPortfolioView: View {
             VStack(alignment: .leading, spacing: 10) {
                 ChartHeader(title: strings.investment("portfolio.trend")) { rangeControl(calendar) }
                 if trendFailed {
-                    Text(strings.investment("portfolio.failed")).foregroundStyle(.secondary)
-                    Button(strings.text(.retry)) { retryTrend += 1 }
+                    InlineErrorBanner(message: strings.investment("portfolio.failed"), retryTitle: strings.text(.retry)) {
+                        retryTrend += 1
+                    }
                 } else if let trend, trend.range == query {
                     trendResults(trend)
                 } else {
-                    ProgressView(strings.investment("loading"))
+                    PanelLoadingState(title: strings.investment("loading"))
                 }
             }
         }
@@ -231,8 +231,7 @@ struct InvestmentPortfolioView: View {
         let row = point.chartRow
         return DetailFactRow(label: strings.civilDate(point.id)) {
             VStack(alignment: .trailing, spacing: 3) {
-                Text(row.amount?.display(strings) ?? strings.text(.notAvailableMark))
-                    .font(.financialAmount(.callout))
+                FinancialValueText(row.amount, strings: strings)
                 if row.state != .verified {
                     Text(strings.text(row.state.label)).font(.caption).foregroundStyle(.secondary)
                 }

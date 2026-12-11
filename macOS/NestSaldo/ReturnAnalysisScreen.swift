@@ -404,6 +404,7 @@ struct ReturnAnalysisScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(MainPageLayout.inset)
         }
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .scrollPosition(id: $navigation.scrollID, anchor: .top)
         .accessibilityIdentifier("return-analysis-page")
     }
@@ -492,33 +493,10 @@ struct ReturnAnalysisScreen: View {
     }
 
     private func topModeBar(_ context: ReturnAnalysisContext) -> some View {
-        let subtitle = modeSubtitle(context)
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
-                modePicker.fixedSize()
-                Text(subtitle)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .accessibilityIdentifier("return-analysis-scope")
-                Spacer(minLength: 8)
-                HStack(spacing: 6) { contextualActions(context) }
-                    .controlSize(.small)
-                    .fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 8) {
-                    modePicker.fixedSize()
-                    Spacer(minLength: 4)
-                    HStack(spacing: 6) { contextualActions(context) }
-                        .controlSize(.small)
-                }
-                Text(subtitle)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("return-analysis-scope")
-            }
+        InsightModeBar(scope: modeSubtitle(context), scopeID: "return-analysis-scope") {
+            modePicker
+        } actions: {
+            contextualActions(context)
         }
         .id("return-heading")
     }
@@ -630,13 +608,18 @@ struct ReturnAnalysisScreen: View {
         .help(strings.performance("calendarNext"))
         .accessibilityIdentifier("return-calendar-next")
 
-        if !compact {
-            Button(strings.performance("calendarToday")) {
-                navigation.showCalendarMonth(context.defaultMonth)
+        Button {
+            navigation.showCalendarMonth(context.defaultMonth)
+        } label: {
+            if compact {
+                PageActionLabel(title: strings.performance("calendarToday"), symbol: "calendar", iconOnly: true)
+            } else {
+                Text(strings.performance("calendarToday"))
             }
-            .disabled(cursor == context.defaultMonth)
-            .accessibilityIdentifier("return-calendar-today")
         }
+        .disabled(cursor == context.defaultMonth)
+        .help(strings.performance("calendarToday"))
+        .accessibilityIdentifier("return-calendar-today")
 
         GlassSegmentedPicker(title: strings.performance("calendarPeriod"), selection: $navigation.yearView,
                              options: [false, true], accessibilityID: "return-calendar-period") {
@@ -985,11 +968,6 @@ struct ReturnAnalysisRetry: View {
     let retry: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Label(title, systemImage: "exclamationmark.circle").font(.callout.weight(.semibold))
-            Spacer(minLength: 6)
-            Button(strings.text(.retry), action: retry)
-        }
-        .padding(9)
+        InlineErrorBanner(message: title, retryTitle: strings.text(.retry), retry: retry)
     }
 }

@@ -75,6 +75,20 @@ struct ThemePalette {
 
     var swatch: Color { referenceColor.map(Self.color) ?? series }
 
+    var swatchCheckmark: Color {
+        let shade = referenceColor ?? seriesColor
+        let red = Self.linearChannel((shade >> 16) & 0xff)
+        let green = Self.linearChannel((shade >> 8) & 0xff)
+        let blue = Self.linearChannel(shade & 0xff)
+        let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+        return luminance > 0.45 ? .black : .white
+    }
+
+    private static func linearChannel(_ value: UInt32) -> Double {
+        let channel = Double(value) / 255
+        return channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+    }
+
     // Solid center samples from the reference, in sRGB and in picker order.
     private var referenceColor: UInt32? {
         switch theme {
@@ -90,27 +104,28 @@ struct ThemePalette {
         }
     }
 
-    var series: Color {
-        if theme == .system, !increasedContrast { return Self.color(dark ? 0x7095FF : 0x426EEC) }
-        guard !increasedContrast, !dark else { return accent }
-        let shade: UInt32
+    var series: Color { Self.color(seriesColor) }
+
+    private var seriesColor: UInt32 {
+        if theme == .system, !increasedContrast { return dark ? 0x7095FF : 0x426EEC }
+        let accentShade = emphasis.resolve(dark: dark, increased: increasedContrast)
+        guard !increasedContrast, !dark else { return accentShade }
         switch theme {
-        case .system: return accent
-        case .indigo: shade = 0x787FF0
-        case .lavender: shade = 0xB575D8
-        case .warmCopper: shade = 0xE77C49
-        case .glacierBlue: shade = 0x39A4D5
-        case .mint: shade = 0x5CBF83
-        case .sky: shade = 0x338DEF
-        case .peach: shade = 0xDF773C
-        case .blue, .purple, .red: return referenceColor.map(Self.color) ?? accent
-        case .pink: shade = 0xD63782
-        case .orange: shade = 0xC45B00
-        case .yellow: shade = 0xAD7900
-        case .green: shade = 0x448F2E
-        case .gray: shade = 0x838282
+        case .system: return accentShade
+        case .indigo: return 0x787FF0
+        case .lavender: return 0xB575D8
+        case .warmCopper: return 0xE77C49
+        case .glacierBlue: return 0x39A4D5
+        case .mint: return 0x5CBF83
+        case .sky: return 0x338DEF
+        case .peach: return 0xDF773C
+        case .blue, .purple, .red: return referenceColor ?? accentShade
+        case .pink: return 0xD63782
+        case .orange: return 0xC45B00
+        case .yellow: return 0xAD7900
+        case .green: return 0x448F2E
+        case .gray: return 0x838282
         }
-        return Self.color(shade)
     }
     var chartText: Color { Color(nsColor: .labelColor) }
     var chartGrid: Color { increasedContrast ? chartText.opacity(0.48) : Color(nsColor: .separatorColor) }
@@ -147,6 +162,16 @@ struct ThemePalette {
         Color.primary.opacity(dark ? 0.065 : 0.042)
     }
 
+    static func zebraFill(scheme: ColorScheme, increasedContrast: Bool) -> Color {
+        if increasedContrast { return Color.primary.opacity(scheme == .dark ? 0.06 : 0.04) }
+        return Color.primary.opacity(scheme == .dark ? 0.032 : 0.022)
+    }
+
+    static func rowDivider(scheme: ColorScheme, increasedContrast: Bool) -> Color {
+        if increasedContrast { return Color.primary.opacity(0.24) }
+        return Color.primary.opacity(scheme == .dark ? 0.06 : 0.045)
+    }
+
     var chartGridSubtle: Color {
         increasedContrast ? chartGrid : chartGrid.opacity(dark ? 0.55 : 0.45)
     }
@@ -180,12 +205,9 @@ struct ThemePalette {
     }
 
     func chartTone(_ tone: ProductTone) -> Color {
-        if increasedContrast { return textTone(tone) }
         switch tone {
-        case .success: return Self.color(dark ? 0x6DD5BE : 0x259887)
-        case .warning: return Self.color(dark ? 0xFFC479 : 0xC47825)
-        case .loss: return Self.color(dark ? 0xF98CA5 : 0xD85A7D)
         case .neutral: return chartNeutral
+        default: return textTone(tone)
         }
     }
 
@@ -384,14 +406,37 @@ struct AlternatingRows<Data: RandomAccessCollection, Row: View>: View where Data
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .themedSelection(isSelected(element), cornerRadius: 6)
                 .interactiveRow(cornerRadius: 6, enabled: isInteractive(element))
-                .alternatingDataRow(index)
+                .alternatingDataRow(index, showsDivider: index < data.count - 1)
         }
     }
 }
 
 extension View {
-    func alternatingDataRow(_ index: Int) -> some View {
-        let colors = NSColor.alternatingContentBackgroundColors
-        return background(Color(nsColor: colors[index % colors.count]), in: .rect(cornerRadius: 6))
+    func alternatingDataRow(_ index: Int, showsDivider: Bool = false) -> some View {
+        modifier(AlternatingDataRow(index: index, showsDivider: showsDivider))
+    }
+}
+
+private struct AlternatingDataRow: ViewModifier {
+    let index: Int
+    let showsDivider: Bool
+    @Environment(\.themePalette) private var palette
+    @Environment(\.displayScale) private var scale
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if index.isMultiple(of: 2) == false {
+                    ThemePalette.zebraFill(scheme: palette.scheme, increasedContrast: palette.increasedContrast)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if showsDivider {
+                    ThemePalette.rowDivider(scheme: palette.scheme, increasedContrast: palette.increasedContrast)
+                        .frame(height: 1 / scale)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
     }
 }

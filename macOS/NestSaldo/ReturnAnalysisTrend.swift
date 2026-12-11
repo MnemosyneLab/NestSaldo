@@ -79,10 +79,16 @@ struct ReturnAnalysisTrend: View {
                 .accessibilityIdentifier("return-trend-empty")
         }
 
-        if let point = days.first(where: { $0.date == selectedDay }) {
-            Button(strings.text(.labeledValue, strings.performance("inspectDay"), strings.civilDate(point.date))) {
-                openDay(point.date)
+        let selectedPoint = days.first(where: { $0.date == selectedDay })
+        if let buttonPoint = selectedPoint ?? (table ? days.first : nil) {
+            // Reserve the action's height while the table is expanded so the
+            // first row selection cannot shift the table down the page.
+            Button(strings.text(.labeledValue, strings.performance("inspectDay"), strings.civilDate(buttonPoint.date))) {
+                if let selectedPoint { openDay(selectedPoint.date) }
             }
+            .disabled(selectedPoint == nil)
+            .opacity(selectedPoint == nil ? 0 : 1)
+            .accessibilityHidden(selectedPoint == nil)
             .accessibilityIdentifier("return-trend-inspect")
         }
         if !days.isEmpty {

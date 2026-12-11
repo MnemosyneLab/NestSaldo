@@ -4,11 +4,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 process="$root/scripts/qa/native-overview-qa-process.swift"
 if [[ -z "${NESTSALDO_QA_RUN_OWNER:-}" ]]; then exec "$process" lock "$0" "$@"; fi
-qa_run="${1:?usage: test-native-overview SEED_RUN_DIR [DERIVED_DATA_DIR [all|sidebar-drag|charts|hover|waterfall|calendar|sankey|directory|settings|appearance|composition|date-time|ledger-entry|sheet-layout|review-filters|overview-presets|maintenance-scroll|analysis-amounts|reconciliation [LOCALE]]]}"
+qa_run="${1:?usage: test-native-overview SEED_RUN_DIR [DERIVED_DATA_DIR [all|sidebar-drag|charts|hover|waterfall|calendar|sankey|directory|directory-restore|settings|appearance|composition|date-time|ledger-entry|ledger-pointer|sheet-layout|review-filters|overview-presets|return-trend-scroll|maintenance-scroll|analysis-amounts|reconciliation [LOCALE]]]}"
 qa_run="$(cd "$qa_run" && pwd -P)"
 scope="${3:-all}"
 chart_locale="${4:-all}"
-case "$scope" in all|sidebar-drag|charts|hover|waterfall|calendar|sankey|directory|settings|appearance|composition|date-time|ledger-entry|sheet-layout|review-filters|overview-presets|maintenance-scroll|analysis-amounts|reconciliation) ;; *) echo "Unknown test scope: $scope" >&2; exit 2 ;; esac
+case "$scope" in all|sidebar-drag|charts|hover|waterfall|calendar|sankey|directory|directory-restore|settings|appearance|composition|date-time|ledger-entry|ledger-pointer|sheet-layout|review-filters|overview-presets|return-trend-scroll|maintenance-scroll|analysis-amounts|reconciliation) ;; *) echo "Unknown test scope: $scope" >&2; exit 2 ;; esac
 case "$chart_locale" in all|en|zh-Hans|zh-Hant|ja) ;; *) echo "Unknown chart locale: $chart_locale" >&2; exit 2 ;; esac
 
 derived="${2:-$root/.build/native-overview}"
@@ -38,7 +38,7 @@ trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
-if [[ "$scope" != sidebar-drag && "$scope" != directory && "$scope" != settings && "$scope" != appearance && "$scope" != composition && "$scope" != date-time && "$scope" != sheet-layout && "$scope" != review-filters && "$scope" != overview-presets && "$scope" != maintenance-scroll && "$scope" != analysis-amounts && "$scope" != reconciliation ]]; then
+if [[ "$scope" != sidebar-drag && "$scope" != directory && "$scope" != directory-restore && "$scope" != settings && "$scope" != appearance && "$scope" != composition && "$scope" != date-time && "$scope" != ledger-pointer && "$scope" != sheet-layout && "$scope" != review-filters && "$scope" != overview-presets && "$scope" != return-trend-scroll && "$scope" != maintenance-scroll && "$scope" != analysis-amounts && "$scope" != reconciliation ]]; then
     unit_tests=(-only-testing:NestSaldoTests)
     if [[ "$scope" == ledger-entry ]]; then
         ledger_suite=NestSaldoTests/LedgerPageStateTests
@@ -93,6 +93,7 @@ ui_test() {
         testLedgerCatalogRetainsFiltersAndSelectionAtBothSampleSizes) fixture=ledger ;;
         testDateTimePopoversPresentContentOnFirstOpen|testClockDialConfirmsMinutesAndKeepsSecondsOptional|testCombinedClockDialPreservesCivilDayAndValidatesBeforeCommit|testDateRangeCalendarsBrowseAndEditIndependently|testDateRangeCalendarsRememberPagesInNarrowWindow|testDatePopoverKeyboardFocusCannotReachBackgroundClock|testSimplifiedChineseTimeEditorsUseTwelveHourDial) fixture=dateTime ;;
         testTrendHover) fixture=trend ;;
+        testLongChartTableKeepsItsHeaderVisible) fixture=longChartTable ;;
         testBarsHover) fixture=bars ;;
         testDonutHoverClearsAtCenter) fixture=donut ;;
         testWaterfallChartSelection) fixture=waterfall ;;
@@ -153,11 +154,20 @@ if [[ "$scope" == reconciliation ]]; then
     exit 0
 fi
 
+if [[ "$scope" == return-trend-scroll || ( "$scope" == all && -d "$qa_run/return-trend-scroll" ) ]]; then
+    ui_test testLongReturnTrendTableSeparatesPointerSelectionFromKeyboardRevealWide return-trend-scroll light normal
+    ui_test testLongReturnTrendTableSeparatesPointerSelectionFromKeyboardRevealNarrow return-trend-scroll light narrow
+    if [[ "$scope" == return-trend-scroll ]]; then exit 0; fi
+fi
+
 if [[ "$scope" == all || "$scope" == overview-presets ]]; then
     ui_test testOverviewTrendShortcutsKeepDailyPoints complete light normal
     ui_test testAccountAndConcentrationTablesShowRowsOnFirstExpansion complete light normal
     ui_test testReturnTrendTableReceivesMouseAndTabKeyboardFocus complete light normal
-    if [[ "$scope" == overview-presets ]]; then exit 0; fi
+    if [[ "$scope" == overview-presets ]]; then
+        ui_test testNarrowDark complete dark narrow 02-overview-narrow-dark
+        exit 0
+    fi
 fi
 
 if [[ "$scope" == all || "$scope" == review-filters ]]; then
@@ -203,6 +213,12 @@ if [[ "$scope" == appearance ]]; then
     exit 0
 fi
 
+if [[ "$scope" == directory-restore ]]; then
+    ui_test testDirectoryRestoresMemberInCurrentDetail complete light normal "" en "" DirectoryUITests
+    ui_test testDirectoryReopensRestoredMember complete dark narrow "" ja "" DirectoryUITests
+    exit 0
+fi
+
 if [[ "$scope" == directory ]]; then
     ui_test testDirectoryEditsAndArchive complete light normal "" en "" DirectoryUITests
     ui_test testDirectoryReopensSavedEntries complete dark narrow "" ja "" DirectoryUITests
@@ -224,6 +240,9 @@ if [[ "$scope" == all ]]; then
     ui_test testNarrowDark complete dark narrow 02-overview-narrow-dark
     ui_test testPartialDisplaysKnownAmountsAndTrendGap partial light normal 03-overview-partial-light
     ui_test testEmptyLedger empty light normal
+    if [[ -d "$qa_run/accounts-empty" ]]; then
+        ui_test testUpcomingEmptyStateAlignsWithFilteredEmptyState accounts-empty light normal
+    fi
     ui_test testUnreadableLedgerThenRetryReadsRealFixture retry light normal
     ui_test testSidebarCollapseKeepsNavigationAndLedger complete light normal
     ui_test testUnconfiguredLaunchUsesOverviewRoute unconfigured system normal
@@ -253,6 +272,10 @@ if [[ "$scope" == all || "$scope" == charts || "$scope" == hover ]] &&
     ui_test testDonutHoverClearsAtCenter complete light normal hover-donut en en
     ui_test testBusinessHoverKeepsHistoryDay complete light normal hover-business-history en en
 fi
+if [[ "$scope" == all || "$scope" == charts ]] &&
+   [[ "$chart_locale" == all || "$chart_locale" == en ]]; then
+    ui_test testLongChartTableKeepsItsHeaderVisible complete light normal "" en en
+fi
 chart_tests en en light normal
 chart_tests zh-CN zh-Hans dark narrow
 chart_tests zh-TW zh-Hant light narrow
@@ -272,6 +295,12 @@ if [[ "$scope" == all || "$scope" == date-time ]]; then
     ui_test testDateRangeCalendarsRememberPagesInNarrowWindow complete dark narrow
     ui_test testDatePopoverKeyboardFocusCannotReachBackgroundClock complete light normal
     ui_test testSimplifiedChineseTimeEditorsUseTwelveHourDial complete dark narrow "" zh-CN zh-Hans
+fi
+
+if [[ "$scope" == ledger-pointer ]]; then
+    ui_test testLedgerPointerOpensCorrectRecordInRegularWindow activity-scroll-regular light normal
+    ui_test testLedgerPointerOpensCorrectRecordInCompactWindow activity-scroll-compact light narrow
+    exit 0
 fi
 
 if [[ "$scope" == all || "$scope" == ledger-entry ]]; then

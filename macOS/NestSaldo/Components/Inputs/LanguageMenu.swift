@@ -23,6 +23,10 @@ struct LanguageMenu: View {
                 }
                 if showsSelection { Text(strings.text(language.menuKey)).lineLimit(1) }
             }
+            .padding(.horizontal, showsSelection ? 8 : 4)
+            .frame(minHeight: 28)
+            .interactiveRow(cornerRadius: 14)
+            .contentShape(.capsule)
         }
         .menuIndicator(showsSelection ? .visible : .hidden)
         .menuStyle(.borderlessButton)

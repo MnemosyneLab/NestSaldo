@@ -27,6 +27,7 @@ struct NativeSettingsScreen: View {
     let paths: LedgerPaths?
     let strings: AppLocalization
     @EnvironmentObject private var preferences: WindowPreferences
+    @Environment(\.themePalette) private var palette
     @Binding var section: PreferenceSection
     @State private var snapshot: PreferencesSnapshot?
     @Binding var changes: [String: String]
@@ -52,6 +53,10 @@ struct NativeSettingsScreen: View {
                 VStack(alignment: .leading, spacing: 12) {
                     sectionPicker
                         .disabled(busy || childBusy)
+                        .frame(maxWidth: 740, alignment: .leading)
+                        .padding(.horizontal, MainPageLayout.inset)
+                        .padding(.top, MainPageLayout.inset)
+                        .frame(maxWidth: .infinity, alignment: .center)
                     if loading {
                         ProgressView(strings.text(.ledgerLoading)).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if failed || snapshot == nil {
@@ -71,9 +76,13 @@ struct NativeSettingsScreen: View {
                                 case .about: about
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 1)
+                            .frame(maxWidth: 740, alignment: .leading)
+                            .padding(.horizontal, MainPageLayout.inset)
+                            .padding(.vertical, 2)
+                            .padding(.bottom, MainPageLayout.inset)
+                            .frame(maxWidth: .infinity, alignment: .center)
                         }
+                        .scrollEdgeEffectStyle(.hard, for: .top)
                         .accessibilityIdentifier("settings-scroll")
                         if notice != nil || [.general, .market, .diagnostics].contains(section) || !changes.isEmpty {
                             Divider().opacity(0.6)
@@ -87,11 +96,14 @@ struct NativeSettingsScreen: View {
                                     actions(paths)
                                 }
                             }
+                            .frame(maxWidth: 740, alignment: .leading)
+                            .padding(.horizontal, MainPageLayout.inset)
+                            .padding(.bottom, MainPageLayout.inset)
+                            .frame(maxWidth: .infinity, alignment: .center)
                         }
                     }
                 }
-                .padding(MainPageLayout.inset)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .environment(\.settingsInteractionBusy, $childBusy)
                 .task(id: paths) { await load(paths) }
                 .alert(strings.preference("resetTitle"), isPresented: $resetting) {
@@ -160,22 +172,26 @@ struct NativeSettingsScreen: View {
                 .disabled(preferences.savingShortcut)
             }
             SectionPanel {
-                ResponsiveFormRows {
-                    VStack(alignment: .leading, spacing: 10) {
-                        picker("language", \.language, AppLanguage.allCases.map(\.rawValue)) {
-                            AppLanguage(rawValue: $0).map { strings.text($0.menuKey) } ?? $0
+                VStack(alignment: .leading, spacing: 10) {
+                    subsection("group.languageCalendar")
+                    ResponsiveFormRows {
+                        VStack(alignment: .leading, spacing: 10) {
+                            picker("language", \.language, AppLanguage.allCases.map(\.rawValue)) {
+                                AppLanguage(rawValue: $0).map { strings.text($0.menuKey) } ?? $0
+                            }
+                            LabeledContent(strings.preference("timezone")) {
+                                Text(snapshot?.historyTimezone ?? strings.text(.notAvailableMark))
+                                    .accessibilityIdentifier("settings-timezone")
+                            }
+                            picker("dateFormat", \.dateFormat, ["iso", "day-first", "month-first", "localized"]) { strings.preference("date." + $0) }
+                            picker("timeFormat", \.timeFormat, ["24h", "12h"]) { strings.preference("time." + $0) }
                         }
-                        LabeledContent(strings.preference("timezone")) {
-                            Text(snapshot?.historyTimezone ?? strings.text(.notAvailableMark))
-                                .accessibilityIdentifier("settings-timezone")
-                        }
-                        picker("dateFormat", \.dateFormat, ["iso", "day-first", "month-first", "localized"]) { strings.preference("date." + $0) }
-                        picker("timeFormat", \.timeFormat, ["24h", "12h"]) { strings.preference("time." + $0) }
                     }
                 }
             }
             SectionPanel {
                 VStack(alignment: .leading, spacing: 8) {
+                    subsection("group.numberFormat")
                     ResponsiveFormRows {
                         VStack(alignment: .leading, spacing: 10) {
                             picker("decimalSeparator", \.decimalSeparator, [".", ","]) { strings.preference(Self.separatorKey($0)) }
@@ -184,24 +200,30 @@ struct NativeSettingsScreen: View {
                             LabeledContent(strings.preference("preview")) {
                                 let format = strings.withFormat(decimal: decimal, grouping: grouping, date: value("dateFormat", \.dateFormat),
                                                                time: value("timeFormat", \.timeFormat))
-                                VStack(alignment: .trailing) {
-                                    Text(MoneyText.format("12345.67", currency: snapshot?.baseCurrency ?? "CNY", strings: format))
-                                        .font(.financialAmount(.body))
-                                    Text(format.timestamp(Date())).font(.caption).foregroundStyle(.secondary)
-                                        .monospacedDigit()
-                                }.accessibilityIdentifier("settings-format-preview")
+                                SectionPanel(style: .inset) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(MoneyText.format("12345.67", currency: snapshot?.baseCurrency ?? "CNY", strings: format))
+                                            .font(.financialAmount(.body))
+                                        Text(format.timestamp(Date())).font(.caption).foregroundStyle(.secondary)
+                                            .monospacedDigit()
+                                    }
+                                }
+                                .accessibilityIdentifier("settings-format-preview")
                             }
                         }
                     }
                     if separatorConflict {
-                        Label(strings.preference("separatorConflict"), systemImage: "exclamationmark.circle").foregroundStyle(.red)
-                            .fixedSize(horizontal: false, vertical: true)
+                        InlineErrorBanner(message: strings.preference("separatorConflict"))
                             .accessibilityIdentifier("settings-separator-error")
                     }
                 }
             }
         }
         .disabled(busy)
+    }
+
+    private func subsection(_ key: String) -> some View {
+        Text(strings.preference(key)).font(.headline).accessibilityAddTraits(.isHeader)
     }
 
     private static func separatorKey(_ mark: String) -> String {
@@ -211,16 +233,19 @@ struct NativeSettingsScreen: View {
     private func market(_ paths: LedgerPaths) -> some View {
         VStack(spacing: 14) {
             SectionPanel {
-                ResponsiveFormRows {
-                    VStack(alignment: .leading, spacing: 10) {
-                        picker("fxProvider", \.fxProvider, snapshot?.fxProviders ?? []) { $0 == "frankfurter" ? "Frankfurter" : $0 }
-                        picker("quoteCacheTTL", \.quoteCacheTTL, ["1h", "3h", "12h", "24h"]) { strings.preference("ttl." + $0) }
+                VStack(alignment: .leading, spacing: 10) {
+                    subsection("group.marketSources")
+                    ResponsiveFormRows {
+                        VStack(alignment: .leading, spacing: 10) {
+                            picker("fxProvider", \.fxProvider, snapshot?.fxProviders ?? []) { $0 == "frankfurter" ? "Frankfurter" : $0 }
+                            picker("quoteCacheTTL", \.quoteCacheTTL, ["1h", "3h", "12h", "24h"]) { strings.preference("ttl." + $0) }
+                        }
                     }
                 }
             }
             SectionPanel {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(strings.preference("key")).font(.headline)
+                    Text(strings.preference("key")).font(.headline).accessibilityAddTraits(.isHeader)
                     StatusBadge(label: strings.preference(configured ? "keyPresent" : "keyMissing"),
                                 symbol: configured ? "checkmark.circle" : "minus.circle", tone: configured ? .success : .neutral)
                         .accessibilityIdentifier("settings-key-status")
@@ -237,7 +262,12 @@ struct NativeSettingsScreen: View {
                                 if visible { TextField(strings.preference("key"), text: $secret) }
                                 else { SecureField(strings.preference("key"), text: $secret) }
                             }.textFieldStyle(.roundedBorder).accessibilityIdentifier("settings-key-input")
-                            Button(strings.preference(visible ? "hide" : "show")) { visible.toggle() }
+                            let title = strings.preference(visible ? "hide" : "show")
+                            Button { visible.toggle() } label: {
+                                Label(title, systemImage: visible ? "eye.slash" : "eye").labelStyle(.iconOnly)
+                            }
+                            .help(title)
+                            .accessibilityIdentifier("settings-key-visibility")
                         }
                         HStack {
                             Button(strings.preference("saveKey")) { saveKey(paths, value: secret) }
@@ -253,16 +283,23 @@ struct NativeSettingsScreen: View {
 
     private var diagnostics: some View {
         SectionPanel {
-            ResponsiveFormRows {
-                VStack(alignment: .leading, spacing: 10) {
-                    picker("logLevel", \.logLevel, ["off", "error", "warn", "info", "debug"]) { strings.preference("log." + $0) }
-                    if let path = snapshot?.preferences.logFilePath, !path.isEmpty {
-                        LabeledContent(strings.preference("logPath")) { Text(path).font(.caption).textSelection(.enabled) }
-                        Button(strings.preference(copied ? "copied" : "copyPath")) {
-                            let board = NSPasteboard.general
-                            board.clearContents()
-                            copied = board.setString(path, forType: .string)
-                        }.accessibilityIdentifier("settings-copy-log-path")
+            VStack(alignment: .leading, spacing: 10) {
+                subsection("section.diagnostics")
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 10) {
+                        picker("logLevel", \.logLevel, ["off", "error", "warn", "info", "debug"]) { strings.preference("log." + $0) }
+                        if let path = snapshot?.preferences.logFilePath, !path.isEmpty {
+                            LabeledContent(strings.preference("logPath")) { Text(path).font(.caption).textSelection(.enabled) }
+                            LabeledContent {
+                                Button(strings.preference(copied ? "copied" : "copyPath")) {
+                                    let board = NSPasteboard.general
+                                    board.clearContents()
+                                    copied = board.setString(path, forType: .string)
+                                }.accessibilityIdentifier("settings-copy-log-path")
+                            } label: {
+                                EmptyView()
+                            }
+                        }
                     }
                 }
             }
@@ -273,7 +310,7 @@ struct NativeSettingsScreen: View {
         let bundle = Bundle.main
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? strings.text(.notAvailableMark)
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? strings.text(.notAvailableMark)
-        return SectionPanel {
+        return SectionPanel(style: .prominent) {
             HStack(alignment: .top, spacing: 14) {
                 Image(.brandAppIcon)
                     .resizable()
@@ -281,11 +318,19 @@ struct NativeSettingsScreen: View {
                     .frame(width: 56, height: 56)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(strings.text(.appName)).font(.headline).accessibilityIdentifier("settings-about-name")
-                    Text(strings.preference("aboutDescription"))
-                    Text(strings.preference("version", version, build)).accessibilityIdentifier("settings-about-version")
-                    Text(strings.preference("license"))
-                    if let id = bundle.bundleIdentifier { Text(id).font(.caption).textSelection(.enabled) }
+                    Text(strings.text(.appName))
+                        .font(.system(.title, design: .rounded, weight: .semibold))
+                        .foregroundStyle(palette.brandWordmark)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("settings-about-name")
+                    Text(strings.preference("aboutDescription")).font(.body)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(strings.preference("version", version, build)).accessibilityIdentifier("settings-about-version")
+                        Text(strings.preference("license"))
+                        if let id = bundle.bundleIdentifier { Text(id).textSelection(.enabled) }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
         }

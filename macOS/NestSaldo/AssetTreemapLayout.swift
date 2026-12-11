@@ -3,8 +3,8 @@ import Foundation
 import CoreGraphics
 #endif
 
-// Binary partitioning along the longest side keeps proportional area without
-// imposing a minimum area on small positions. Input order breaks ties.
+// Squarify groups neighboring values until another tile would worsen the
+// row's aspect ratio. Input order breaks ties between equal weights.
 struct AssetTreemapLayout {
     struct Tile: Identifiable {
         let id: String
@@ -15,40 +15,63 @@ struct AssetTreemapLayout {
 
     init(values: [(id: String, weight: Double)], size: CGSize) {
         let positive = values.filter { $0.weight.isFinite && $0.weight > 0 }
-        guard size.width > 0, size.height > 0, let largest = positive.map(\.weight).max() else {
+        let area = size.width * size.height
+        guard size.width > 0, size.height > 0, area.isFinite, area > 0,
+              let largest = positive.map(\.weight).max() else {
             tiles = []
             return
         }
-        let items = positive.map { (id: $0.id, weight: $0.weight / largest) }
-        var prefix = [0.0]
-        for item in items { prefix.append(prefix.last! + item.weight) }
-        var placed: [Tile] = []
-        func split(_ range: Range<Int>, in bounds: CGRect) {
-            guard bounds.width > 0, bounds.height > 0 else { return }
-            if range.count == 1 {
-                placed.append(Tile(id: items[range.lowerBound].id, bounds: bounds))
-                return
+        let weights = positive.enumerated().sorted { lhs, rhs in
+            lhs.element.weight == rhs.element.weight ? lhs.offset < rhs.offset
+                : lhs.element.weight > rhs.element.weight
+        }.map { (id: $0.element.id, weight: $0.element.weight / largest) }
+        let total = weights.reduce(0) { $0 + $1.weight }
+        let items = weights.map { (id: $0.id, area: CGFloat($0.weight / total) * area) }.filter { $0.area > 0 }
+
+        var bounds = CGRect(origin: .zero, size: size)
+        var placed = [Tile]()
+        placed.reserveCapacity(items.count)
+        var start = 0
+        while start < items.count && bounds.width > 0 && bounds.height > 0 {
+            let vertical = bounds.width >= bounds.height
+            let side = min(bounds.width, bounds.height)
+            let largestArea = items[start].area
+            var rowArea = largestArea
+            var end = start + 1
+            while end < items.count {
+                let candidateArea = rowArea + items[end].area
+                let currentAspect = worstAspect(side: side, sum: rowArea, largest: largestArea,
+                                                smallest: items[end - 1].area)
+                let candidateAspect = worstAspect(side: side, sum: candidateArea, largest: largestArea,
+                                                  smallest: items[end].area)
+                guard candidateAspect <= currentAspect else { break }
+                rowArea = candidateArea
+                end += 1
             }
-            let start = prefix[range.lowerBound]
-            let total = prefix[range.upperBound] - start
-            guard total > 0 else { return }
-            let middle = start + total / 2
-            var low = range.lowerBound + 1, high = range.upperBound - 1
-            while low < high {
-                let index = low + (high - low) / 2
-                if prefix[index] < middle { low = index + 1 } else { high = index }
+
+            let extent = vertical ? bounds.width : bounds.height
+            let thickness = end == items.count ? extent : min(extent, rowArea / side)
+            let (row, remaining) = bounds.divided(atDistance: thickness, from: vertical ? .minXEdge : .minYEdge)
+            var offset: CGFloat = 0
+            for index in start..<end {
+                let length = index == end - 1 ? side - offset : min(side - offset, side * (items[index].area / rowArea))
+                let tile = vertical
+                    ? CGRect(x: row.minX, y: row.minY + offset, width: thickness, height: length)
+                    : CGRect(x: row.minX + offset, y: row.minY, width: length, height: thickness)
+                if tile.width > 0 && tile.height > 0 {
+                    placed.append(Tile(id: items[index].id, bounds: tile))
+                }
+                offset += length
             }
-            if low > range.lowerBound + 1 && abs(prefix[low - 1] - middle) <= abs(prefix[low] - middle) {
-                low -= 1
-            }
-            let ratio = (prefix[low] - start) / total
-            let (first, second) = bounds.divided(atDistance: CGFloat(ratio) * max(bounds.width, bounds.height),
-                                                 from: bounds.width >= bounds.height ? .minXEdge : .minYEdge)
-            split(range.lowerBound..<low, in: first)
-            split(low..<range.upperBound, in: second)
+            bounds = remaining
+            start = end
         }
-        split(items.indices, in: CGRect(origin: .zero, size: size))
         tiles = placed
+
+        func worstAspect(side: CGFloat, sum: CGFloat, largest: CGFloat, smallest: CGFloat) -> CGFloat {
+            let thickness = sum / side
+            return max((largest / thickness) / thickness, thickness / (smallest / thickness))
+        }
     }
 
     func hit(at point: CGPoint) -> String? {

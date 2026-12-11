@@ -29,6 +29,7 @@ final class OnboardingUITests: XCTestCase {
     }
 
     @MainActor private func capture(_ app: XCUIApplication, _ name: String) throws {
+        if ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_QA_SKIP_SCREENSHOTS"] == "1" { return }
         let output = URL(filePath: try environment("NATIVE_OVERVIEW_QA_RUN"))
             .appending(path: "screenshots").appending(path: name + ".png")
         try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output, options: .atomic)
@@ -115,7 +116,10 @@ final class OnboardingUITests: XCTestCase {
         member.click()
         app.typeKey(.tab, modifierFlags: [.shift])
         app.typeKey("a", modifierFlags: [.command])
-        app.typeText("  Synthetic Onboarding QA  ")
+        app.typeText("  Synthetic Onboarding QA ")
+        // Insert the second space without triggering macOS's double-space substitution.
+        app.typeKey(.leftArrow, modifierFlags: [])
+        app.typeKey(.space, modifierFlags: [])
         XCTAssertEqual(household.value as? String, "  Synthetic Onboarding QA  ")
         app.typeKey(.tab, modifierFlags: [])
         app.typeKey("a", modifierFlags: [.command])

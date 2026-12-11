@@ -31,11 +31,14 @@ struct AppearancePicker: View {
                             }
                         }
                         .padding(7)
-                        .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 9))
+                        .interactiveRow(cornerRadius: 9)
+                        .background(palette.panelSurface, in: .rect(cornerRadius: 9))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 9)
-                                .strokeBorder(selected ? palette.selectionOutline : palette.chartGrid,
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(selected ? palette.selectionOutline : palette.panelBorder,
                                               lineWidth: selected ? 2 : 1)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
                         }
                         .contentShape(.rect(cornerRadius: 9))
                     }
@@ -113,7 +116,10 @@ struct AppearancePicker: View {
                 .background(Color(white: dark ? 0.12 : 0.99))
             }
         }
-        .overlay { Rectangle().strokeBorder(ink.opacity(0.25)) }
+        .overlay {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(ink.opacity(0.25))
+        }
     }
 }
 
@@ -154,8 +160,7 @@ struct ThemePicker: View {
                     .overlay {
                         if selected {
                             Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(theme.isLegacy || theme == .system ? palette.primaryText :
-                                    theme == .purple ? .white : .black)
+                                .foregroundStyle(palette.swatchCheckmark)
                         }
                     }
                     .accessibilityHidden(true)
@@ -164,6 +169,7 @@ struct ThemePicker: View {
             }
             .padding(6)
             .frame(minHeight: 30)
+            .interactiveRow(cornerRadius: 6)
             .themedSelection(selected)
             .contentShape(.rect(cornerRadius: 6))
         }

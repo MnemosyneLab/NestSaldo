@@ -186,7 +186,7 @@ struct FilterPopover<Content: View>: View {
             if scrollsWhenNeeded {
                 ViewThatFits(in: .vertical) {
                     fields
-                    ScrollView { fields }
+                    VerticalScrollView { fields }
                 }
             } else {
                 fields

@@ -22,6 +22,14 @@ enum AssetTreemapChecks {
         precondition(layout.hit(at: CGPoint(x: size.width, y: 100)) == nil)
         precondition(AssetTreemapLayout(values: [], size: size).tiles.isEmpty)
         precondition(AssetTreemapLayout(values: [("zero", 0)], size: size).tiles.isEmpty)
+        let tail = (0..<10).map { (id: "tail-\($0)", weight: 5.0) }
+        let longTail = AssetTreemapLayout(values: tail + [("cash", 50)], size: size)
+        precondition(longTail.tiles.map(\.id) == ["cash"] + tail.map(\.id))
+        for tile in longTail.tiles where tile.id != "cash" {
+            let width = tile.bounds.width, height = tile.bounds.height
+            precondition(abs(width * height / area - 0.05) < 1e-12)
+            precondition(max(width / height, height / width) <= 2.5)
+        }
         let narrow = AssetTreemapLabelMetrics(tile: CGSize(width: 71, height: 137))!
         let wide = AssetTreemapLabelMetrics(tile: CGSize(width: 280, height: 130))!
         let medium = AssetTreemapLabelMetrics(tile: CGSize(width: 141, height: 53))!

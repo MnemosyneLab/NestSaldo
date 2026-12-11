@@ -6,7 +6,8 @@ struct AssetSankeyChart: View {
     let strings: AppLocalization
     @Binding var selection: String?
     @Environment(\.themePalette) private var palette
-    @State private var viewportWidth: CGFloat = AssetSankeyLayout.width
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var viewportWidth: CGFloat = 0
 
     @State private var position = ScrollPosition()
     @State private var visibleRect = CGRect.zero
@@ -46,7 +47,7 @@ struct AssetSankeyChart: View {
                     Color.clear
                         .contentShape(Rectangle())
                         .gesture(SpatialTapGesture().onEnded { tap in
-                            if let ribbon = layout.ribbons.first(where: { $0.path.contains(tap.location) }) {
+                            if let ribbon = ribbon(at: tap.location, in: layout) {
                                 selection = ribbon.id
                             }
                         })
@@ -86,9 +87,24 @@ struct AssetSankeyChart: View {
                 position.scrollTo(point: point)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
+            .overlay(alignment: .leading) {
+                if visibleRect.minX > 1 { scrollHint(.leading) }
+            }
+            .overlay(alignment: .trailing) {
+                if viewportWidth > 0, width + 4 > viewportWidth + 1,
+                   visibleRect.isEmpty || visibleRect.maxX < width + 3 { scrollHint(.trailing) }
+            }
             .chartHoverCard(hover)
             .accessibilityIdentifier("catalog-sankey-chart")
         }
+    }
+
+    private func scrollHint(_ edge: UnitPoint) -> some View {
+        LinearGradient(colors: [palette.panelSurface, palette.panelSurface.opacity(0)],
+                       startPoint: edge, endPoint: edge == .leading ? .trailing : .leading)
+            .frame(width: 14)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private func nodeLabel(_ mark: AssetSankeyLayout.Mark, columnWidth: CGFloat) -> some View {
@@ -99,6 +115,7 @@ struct AssetSankeyChart: View {
         let amount = exact?.amount.map { $0.display(strings) }
             ?? strings.text(.unavailable)
         let spokenValue = amount + " · " + strings.text(mark.node.state.label)
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         return Button {
             selection = mark.id
         } label: {
@@ -109,12 +126,10 @@ struct AssetSankeyChart: View {
             .font(.caption.weight(selected ? .bold : .medium))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2.5)
-                .background(palette.panelSurface.opacity(0.88), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay {
-                    if highlighted {
-                        RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(palette.selectionOutline, lineWidth: 1)
-                    }
-                }
+                .background(palette.panelSurface.opacity(0.88), in: shape)
+                .overlay { shape.strokeBorder(highlighted ? palette.selectionOutline : palette.panelBorder,
+                                              lineWidth: highlighted || palette.increasedContrast ? 1 : 0.5) }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: highlighted)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(exact?.label ?? label)
@@ -135,24 +150,38 @@ struct AssetSankeyChart: View {
             return mark.rect.contains(point) || labelBounds.contains(point)
         }
         if let mark, let row = data.rowsByID[mark.id] {
-            let quality = row.state == .verified ? nil : strings.text(row.state.label)
-            let share = totalShareText(for: row)
-            return .init(id: "node-" + mark.id, title: data.labels[mark.id] ?? mark.node.label,
-                         lines: [row.hoverValue(strings), share, quality].compactMap { $0 })
+            return detail(row, id: "node-" + mark.id, title: data.labels[mark.id] ?? mark.node.label)
         }
-        guard let ribbon = layout.ribbons.first(where: { $0.path.contains(point) }),
+        guard let ribbon = ribbon(at: point, in: layout),
               let row = data.rowsByID[ribbon.id],
               let source = data.labels[ribbon.sourceID], let target = data.labels[ribbon.id] else { return nil }
-        let quality = row.state == .verified ? nil : strings.text(row.state.label)
-        let share = totalShareText(for: row)
-        return .init(id: "ribbon-" + ribbon.id, title: source + " → " + target,
-                     lines: [row.hoverValue(strings), share, quality].compactMap { $0 })
+        return detail(row, id: "ribbon-" + ribbon.id, title: source + " → " + target)
+    }
+
+    private func detail(_ row: FinancialChartRow, id: String, title: String) -> ChartHoverDetail {
+        let rows = totalShareText(for: row).map {
+            [ChartHoverDetail.Row(strings.catalog("catalog.overview.composition.share"), $0)]
+        } ?? []
+        return .init(id: id, title: title, primary: row.amount.map { .init($0.display(strings)) }, rows: rows,
+                     status: row.state == .verified ? nil
+                         : .init(strings.text(row.state.label), tone: row.state == .missing ? .neutral : .warning))
+    }
+
+    private func ribbon(at point: CGPoint, in layout: AssetSankeyLayout) -> AssetSankeyLayout.Ribbon? {
+        if let exact = layout.ribbons.first(where: { $0.path.contains(point) }) { return exact }
+        // Give thin flows a forgiving hit area without stealing events inside other ribbons.
+        return layout.ribbons.compactMap { ribbon -> (AssetSankeyLayout.Ribbon, CGFloat)? in
+            guard ribbon.height < 8, let distance = ribbon.distanceToCenter(at: point), distance <= 4 else { return nil }
+            return (ribbon, distance)
+        }.min { $0.1 < $1.1 }?.0
     }
 
     private func totalShareText(for row: FinancialChartRow) -> String? {
-        guard let rootAmount = data.nodes.first(where: { $0.level == .total })?.amount.flatMap(Double.init),
-              rootAmount > 0, let value = row.coordinate, value > 0, value < rootAmount else { return nil }
-        let pct = String(format: "%.2f", (value / rootAmount) * 100)
+        guard let root = data.nodes.first(where: { $0.level == .total }),
+              row.id != root.id,
+              let rootAmount = root.amount.flatMap(Double.init),
+              rootAmount > 0, let value = row.coordinate, value > 0 else { return nil }
+        let pct = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), (value / rootAmount) * 100)
         return MoneyText.percentage(pct, strings: strings)
     }
 
@@ -169,27 +198,47 @@ struct AssetSankeyChart: View {
             return []
         }
         let byID = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0) })
+        let childrenBySource = Dictionary(grouping: layout.ribbons, by: \.sourceID)
         var result: Set<String> = [targetID]
         var current = byID[targetID]
         while let parentID = current?.parentID {
             result.insert(parentID)
             current = byID[parentID]
         }
-        for ribbon in layout.ribbons where ribbon.sourceID == targetID {
-            result.insert(ribbon.id)
+        var queue = [targetID]
+        while let nodeID = queue.popLast() {
+            for ribbon in childrenBySource[nodeID] ?? [] where result.insert(ribbon.id).inserted {
+                queue.append(ribbon.id)
+            }
         }
         return result
     }
 
     private func branchColors(_ layout: AssetSankeyLayout) -> [String: Color] {
         let classes = layout.marks.filter { $0.node.level == .assetClass }
-        return Dictionary(classes.enumerated().map { index, mark in
-            (mark.branch, palette.categorySeries(index))
+        return Dictionary(classes.map { mark in
+            (mark.branch, palette.categorySeries(AllocationClassStyle.index(mark.node.entityID)))
         }, uniquingKeysWith: { first, _ in first })
     }
 }
 
 private extension AssetSankeyLayout.Ribbon {
+    func distanceToCenter(at point: CGPoint) -> CGFloat? {
+        guard point.x > start.x, point.x < end.x else { return nil }
+        let progress = (point.x - start.x) / (end.x - start.x)
+        // The horizontal control points sit halfway between the endpoints.
+        var low: CGFloat = 0
+        var high: CGFloat = 1
+        for _ in 0..<9 {
+            let t = (low + high) / 2
+            let x = 1.5 * t * (1 - t) + t * t * t
+            if x < progress { low = t } else { high = t }
+        }
+        let t = (low + high) / 2
+        let center = start.y + (end.y - start.y) * t * t * (3 - 2 * t) + height / 2
+        return abs(point.y - center)
+    }
+
     var path: Path {
         let middle = (start.x + end.x) / 2
         let lowerStart = CGPoint(x: start.x, y: start.y + height)

@@ -116,7 +116,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                                  symbol: "magnifyingglass", detail: strings.investment("instrument.emptyHint")) {}
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
+                VerticalScrollView(trailingPadding: 12) {
                     LazyVStack(alignment: .leading, spacing: 13) {
                         ForEach(groups) { group in
                             GroupedSectionCard {
@@ -160,9 +160,9 @@ struct InstrumentCatalogView<Actions: View>: View {
                             }
                         }
                     }
-                    .padding(.trailing, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("instrument-catalog")
             }

@@ -37,8 +37,16 @@ struct ChecksReconciliation: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 10) {
                     heading(strings.checks("continueHeading"))
-                    if active.isEmpty { Text(strings.checks("noOpenSessions")).foregroundStyle(.secondary) }
-                    ForEach(active) { row($0) }
+                    if active.isEmpty {
+                        PanelEmptyState(title: strings.checks("noOpenSessions"), symbol: "checkmark.circle", minHeight: 56)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(active.enumerated()), id: \.element.id) { index, session in
+                                row(session)
+                                    .alternatingDataRow(index, showsDivider: index < active.count - 1)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -56,9 +64,16 @@ struct ChecksReconciliation: View {
                         }
                         let page = min(navigation.sessionPage, max(0, (filtered.count - 1) / 20))
                         if filtered.isEmpty {
-                            Text(strings.reconciliation("empty")).foregroundStyle(.secondary)
+                            PanelEmptyState(title: strings.reconciliation("empty"), symbol: "clock.arrow.circlepath", minHeight: 56)
+                        } else {
+                            let pageRows = Array(filtered.dropFirst(page * 20).prefix(20))
+                            VStack(spacing: 0) {
+                                ForEach(Array(pageRows.enumerated()), id: \.element.id) { index, session in
+                                    row(session, historicalList: true)
+                                        .alternatingDataRow(index, showsDivider: index < pageRows.count - 1)
+                                }
+                            }
                         }
-                        ForEach(filtered.dropFirst(page * 20).prefix(20)) { row($0, historicalList: true) }
                         if filtered.count > 20 {
                             ChecksPager(strings: strings, previous: page > 0, next: (page + 1) * 20 < filtered.count,
                                         pageNumber: page + 1,
@@ -89,21 +104,28 @@ struct ChecksReconciliation: View {
         }
         let date = strings.accountDate(value.completedAt.nonempty ?? value.startedAt)
         let status = strings.reconciliation(value.displayStatusKey)
+        let (tone, symbol): (ProductTone, String) = switch (value.status, value.partial) {
+        case (_, true): (.warning, "exclamationmark.circle")
+        case ("completed", _): (.success, "checkmark.circle")
+        case ("paused", _): (.warning, "pause.circle")
+        default: (.neutral, "clock")
+        }
         let selected = navigation.route.sessionID == value.id
         return Button { select(value.id) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).fontWeight(.medium).lineLimit(2)
-                HStack {
-                    Text(date).monospacedDigit()
-                    Spacer(minLength: 4)
-                    Text(status)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).fontWeight(.medium).lineLimit(2)
+                    Text(date).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                StatusBadge(label: status, symbol: symbol, tone: tone).font(.caption)
+                Image(systemName: "chevron.forward").font(.caption2).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .interactiveRow(cornerRadius: 7)
-            .themedSelection(selected)
+            .interactiveRow(cornerRadius: 6)
+            .themedSelection(selected, cornerRadius: 6)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -152,12 +174,11 @@ private struct ChecksSessionDetail: View {
                     revision += 1
                 }
             } else if optionsFailed {
-                VStack(alignment: .leading) {
-                    Label(strings.checks("loadFailed"), systemImage: "exclamationmark.circle")
+                ProductStateView(title: strings.checks("loadFailed"), symbol: "exclamationmark.triangle", detail: "") {
                     Button(strings.text(.retry)) { revision += 1 }
                 }
             } else {
-                ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
+                PanelLoadingState(title: strings.text(.ledgerLoading))
             }
         }
         .task(id: revision) { await loadHistory() }
@@ -166,8 +187,9 @@ private struct ChecksSessionDetail: View {
     @ViewBuilder private func history(_ account: ReconciliationSession.CheckedAccount) -> some View {
         relatedChanges(account)
         if historyFailed {
-            Label(strings.checks("historyUnavailable"), systemImage: "exclamationmark.circle")
-            Button(strings.text(.retry)) { revision += 1 }
+            InlineErrorBanner(message: strings.checks("historyUnavailable"), retryTitle: strings.text(.retry)) {
+                revision += 1
+            }
         }
     }
 
@@ -188,7 +210,7 @@ private struct ChecksSessionDetail: View {
                     if !linked.isEmpty {
                         Text(strings.checks("evidenceLinks")).font(.subheadline.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
-                        VStack(spacing: 2) {
+                        VStack(spacing: 0) {
                             AlternatingRows(linked.sorted {
                                 ($0.evidence?.committed?.effectiveAt ?? "", $0.id) >
                                 ($1.evidence?.committed?.effectiveAt ?? "", $1.id)
@@ -221,8 +243,7 @@ private struct ChecksSessionDetail: View {
         let amounts = effects.filter { $0.accountId == account.accountId }.compactMap(\.money)
         let evidenceAmount = amounts.count == 1 ? amounts.first.map { MoneyText.audit($0, strings: strings) } : nil
         let amount = presentation == nil ? evidenceAmount : presentation?.accountChangeAmount(account.accountId)
-        let detail = [item.map(itemTitle), amount].compactMap { $0 }.joined(separator: " · ")
-        return eventRow(title: title, date: committed?.effectiveAt, detail: detail.isEmpty ? nil : detail,
+        return eventRow(title: title, date: committed?.effectiveAt, detail: item.map(itemTitle), amount: amount,
                         account: account.accountId, activity: activity,
                         accessibilityID: "tasks-linked-activity-" + link.operationId)
     }
@@ -242,7 +263,7 @@ private struct ChecksSessionDetail: View {
             let rows = groups.values.compactMap { group in
                 (group.first { $0.evidence?.productName != nil } ?? group.first).map { ChangeGroupRow(change: $0, count: group.count) }
             }.sorted { ($0.change.effectiveAt, $0.change.id) > ($1.change.effectiveAt, $1.change.id) }
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 AlternatingRows(rows, isInteractive: { changeActivityID($0.change) != nil }) { row in
                     let change = row.change
                     let evidence = change.evidence
@@ -251,9 +272,8 @@ private struct ChecksSessionDetail: View {
                     let amount = if let presentation { presentation.accountChangeAmount(change.accountId) }
                         else { row.count == 1 ? changeAmount(evidence) : nil }
                     let title = presentation?.title ?? (activity == nil ? changeTitle(change) : strings.text(.ledgerActivity))
-                    let context = [changeInstrumentName(change, activityID: activity), amount].compactMap { $0 }
-                    let detail = context.isEmpty ? nil : context.joined(separator: " · ")
-                    eventRow(title: title, date: change.effectiveAt, detail: detail,
+                    eventRow(title: title, date: change.effectiveAt,
+                             detail: changeInstrumentName(change, activityID: activity), amount: amount,
                              account: change.accountId, activity: activity, accessibilityID: "tasks-change-" + change.factId)
                 }
             }
@@ -311,7 +331,7 @@ private struct ChecksSessionDetail: View {
     }
 
     @ViewBuilder
-    private func eventRow(title: String, date: String?, detail: String?, account: String, activity: String?,
+    private func eventRow(title: String, date: String?, detail: String?, amount: String?, account: String, activity: String?,
                           accessibilityID: String) -> some View {
         let row = HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
@@ -320,6 +340,9 @@ private struct ChecksSessionDetail: View {
                 if !context.isEmpty { Text(context).font(.caption).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let amount {
+                Text(amount).font(.financialAmount(.callout)).multilineTextAlignment(.trailing)
+            }
             if activity != nil {
                 Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
             }

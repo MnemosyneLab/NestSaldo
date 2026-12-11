@@ -3,6 +3,7 @@ import SwiftUI
 struct ReviewConfirmationSheet: View {
     let strings: AppLocalization
     let title, message: String
+    var destructive = false
     var refreshAfterConflict: (() -> Void)? = nil
     let apply: () async throws -> Void
 
@@ -12,22 +13,25 @@ struct ReviewConfirmationSheet: View {
     @State private var needsRefresh = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.title2.weight(.semibold))
-            Text(message).fixedSize(horizontal: false, vertical: true)
-            if let issue { Label(issue, systemImage: "exclamationmark.circle").font(.callout) }
+        EditorSheet(title: title, issueField: Optional<String>.none, busy: working, dismissLocked: working,
+                    preferredWidth: 390, scrollHeight: 200, maxWidth: 440) {
+            Text(message)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } banner: {
+            if let issue { InlineErrorBanner(message: issue) }
+        } footer: {
             HStack {
                 Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(title) { submit() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                if working { ProgressView().controlSize(.small) }
+                Button(title, role: destructive ? .destructive : nil) { submit() }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                     .disabled(needsRefresh)
                     .accessibilityIdentifier("review-confirm-command")
             }
             .disabled(working)
         }
-        .padding(20)
-        .frame(width: 350)
-        .interactiveDismissDisabled(working)
     }
 
     private func submit() {
@@ -158,23 +162,24 @@ struct ReviewEvidenceSheet: View {
     @State private var showEvents = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(title).font(.title2.weight(.semibold))
-                Spacer(minLength: 6)
+        EditorSheet(title: title, issueField: Optional<String>.none, busy: false, dismissLocked: false,
+                    preferredWidth: 500, scrollHeight: 470, maxWidth: 580) {
+            VStack(alignment: .leading, spacing: 12) {
                 if historical {
-                    GlassSegmentedPicker(title: strings.review("historical"), selection: $showEvents,
-                                         options: [false, true], accessibilityID: "review-evidence-mode") {
-                        strings.review($0 ? "historyEvents" : "dailyEvidence")
+                    ResponsiveFormRows {
+                        FormPickerRow(title: strings.review("historical"), selection: $showEvents,
+                                      options: [false, true], accessibilityID: "review-evidence-mode") {
+                            strings.review($0 ? "historyEvents" : "dailyEvidence")
+                        }
                     }
+                } else {
+                    Text(strings.review("dailyEvidence")).foregroundStyle(.secondary)
                 }
-            }
-            if !historical {
-                Text(strings.review("dailyEvidence")).foregroundStyle(.secondary)
-            }
-            Group {
                 if showEvents {
-                    ChecksReadPanel(read: events, strings: strings, retry: { version += 1 }) { page in
+                    ChecksReadPanel(read: events, strings: strings, retry: { version += 1 }, scrolls: false) { page in
+                        if (page.items ?? []).isEmpty {
+                            ProductStateView(title: strings.review("historyEmptyPage"), symbol: "clock.arrow.circlepath", detail: "") {}
+                        }
                         AlternatingRows(page.items ?? []) { event in
                             LabeledContent(strings.review("historyEvent." + event.kind), value: strings.accountDate(event.createdAt))
                         }
@@ -186,19 +191,25 @@ struct ReviewEvidenceSheet: View {
                         }
                     }
                 } else {
-                    ChecksReadPanel(read: read, strings: strings, retry: { version += 1 }) { page in
+                    ChecksReadPanel(read: read, strings: strings, retry: { version += 1 }, scrolls: false) { page in
                         Text(strings.review("conditionVersion", strings.count(page.conditionVersion))).font(.caption)
                         if let rows = page.items, !rows.isEmpty {
-                            Picker(strings.review("selectDay"), selection: $selected) {
-                                ForEach(rows) { row in Text(strings.civilDate(row.on)).tag(Optional(row.on)) }
+                            ResponsiveFormRows {
+                                FormPickerRow(title: strings.review("selectDay"), selection: $selected,
+                                              options: rows.map { Optional($0.on) },
+                                              accessibilityID: "review-evidence-date") { day in
+                                    day.map(strings.civilDate) ?? ""
+                                }
                             }
-                            .accessibilityIdentifier("review-evidence-date")
                             if let result = rows.first(where: { $0.on == selected }) {
                                 ReviewAssessmentDetails(value: result, strings: strings)
                             }
-                        } else { Text(strings.review("noDailyEvidence")) }
+                        } else {
+                            ProductStateView(title: strings.review("noDailyEvidence"), symbol: "calendar", detail: "") {}
+                        }
                         if let known = page.latestKnownResult, known.on != selected {
                             DisclosureGroup(strings.review("latestKnown")) { ReviewAssessmentDetails(value: known, strings: strings) }
+                                .disclosureGroupStyle(FullWidthDisclosureStyle())
                         }
                         if cursors.count > 1 || page.nextCursor != nil {
                             ChecksPager(strings: strings, previous: cursors.count > 1, next: page.nextCursor != nil,
@@ -209,14 +220,15 @@ struct ReviewEvidenceSheet: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            Divider().opacity(0.6)
+            .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
+        } banner: {
+            EmptyView()
+        } footer: {
             HStack {
                 Spacer()
                 Button(strings.catalog("catalog.ledger.done")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20).frame(minWidth: 350, idealWidth: 500, minHeight: 390, idealHeight: 550, alignment: .topLeading)
         .task(id: [String(version), cursors.last ?? "", eventCursors.last ?? "", String(showEvents)]) { await load() }
     }
 
@@ -280,11 +292,9 @@ struct ReviewManagementSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(strings.review(route.rawValue))
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("review-management-title")
+        EditorSheet(title: strings.review(route.rawValue), issueField: Optional<String>.none,
+                    busy: actionBusyID != nil, dismissLocked: actionBusyID != nil,
+                    preferredWidth: 540, scrollHeight: 470, maxWidth: 620, titleID: "review-management-title") {
             Group {
                 switch route {
                 case .rules: ruleList
@@ -292,14 +302,12 @@ struct ReviewManagementSheet: View {
                 case .historyTitle: historyList
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
+        } banner: {
             if let actionIssue {
-                Label(actionIssue, systemImage: "exclamationmark.circle")
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
+                InlineErrorBanner(message: actionIssue)
             }
-            Divider().opacity(0.6)
+        } footer: {
             HStack {
                 if actionBusyID != nil { ProgressView().controlSize(.small) }
                 Spacer()
@@ -307,13 +315,13 @@ struct ReviewManagementSheet: View {
                     .accessibilityIdentifier("review-management-close")
             }
         }
-        .padding(20).frame(minWidth: 350, idealWidth: 540, minHeight: 390, idealHeight: 580, alignment: .topLeading)
         .task(id: [String(version), cursors.last ?? "", ruleID ?? ""]) { await load() }
         .sheet(item: $editing) { destination in
             ReviewRuleEditor(paths: paths, strings: strings, rule: destination.rule) { refresh() }
         }
         .sheet(item: $confirm) { command in
             ReviewConfirmationSheet(strings: strings, title: command.title, message: command.message,
+                                    destructive: command.operation == "archive",
                                     refreshAfterConflict: refresh) {
                 if let save = command.save {
                     let _: ReviewRule = try await ReviewClient.send(paths, "update", save)
@@ -333,15 +341,26 @@ struct ReviewManagementSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(strings.review("newRule"), systemImage: "plus") { editing = .init() }
                 .buttonStyle(.borderedProminent).accessibilityIdentifier("review-new-rule")
-            ChecksReadPanel(read: rules, strings: strings, retry: { version += 1 }) { rows in
-                if rows.isEmpty { Text(strings.review("noRules")) }
-                VStack(spacing: 2) {
+            ChecksReadPanel(read: rules, strings: strings, retry: { version += 1 }, scrolls: false) { rows in
+                if rows.isEmpty {
+                    ProductStateView(title: strings.review("noRules"), symbol: "list.bullet.rectangle", detail: "") {}
+                }
+                VStack(spacing: 0) {
                     AlternatingRows(rows) { rule in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(rule.name).font(.headline)
-                            let state = rule.archivedAt != nil ? "archived" : (rule.enabled ? "enabled" : "paused")
-                            Text([strings.review("priority." + rule.severity), strings.review(state),
-                                  rule.spec.schedule.timezone].joined(separator: " · ")).font(.caption)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .center, spacing: 6) {
+                                Text(rule.name).font(.headline)
+                                Spacer(minLength: 4)
+                                let state = rule.archivedAt != nil ? "archived" : (rule.enabled ? "enabled" : "paused")
+                                let severityTone: ProductTone = rule.severity == "P0" ? .loss : (rule.severity == "P1" ? .warning : .neutral)
+                                StatusBadge(label: strings.review("priority." + rule.severity),
+                                            symbol: rule.severity == "P0" ? "exclamationmark.triangle" : "flag",
+                                            tone: severityTone).font(.caption)
+                                StatusBadge(label: strings.review(state),
+                                            symbol: rule.archivedAt != nil ? "archivebox" : (rule.enabled ? "checkmark.circle" : "pause.circle"),
+                                            tone: rule.archivedAt != nil ? .neutral : (rule.enabled ? .success : .warning)).font(.caption)
+                            }
+                            Text(rule.spec.schedule.timezone).font(.caption).foregroundStyle(.secondary)
                             if rule.archivedAt == nil { ruleActions(rule) }
                         }.padding(.vertical, 5)
                     }
@@ -353,15 +372,15 @@ struct ReviewManagementSheet: View {
 
     private func ruleActions(_ rule: ReviewRule) -> some View {
         HStack {
-            Button(strings.review("editRule")) { editing = .init(rule: rule) }
-            Button(strings.review(rule.enabled ? "pause" : "enable")) {
+            Button(strings.review("editRule"), systemImage: "pencil") { editing = .init(rule: rule) }
+            Button(strings.review(rule.enabled ? "pause" : "enable"), systemImage: rule.enabled ? "pause.circle" : "play.circle") {
                 let save = ReviewClient.RuleSave(ruleId: rule.id, name: rule.name, severity: rule.severity,
                                                  expectedRevision: rule.rowRevision, enabled: !rule.enabled, spec: rule.spec)
                 performDirectAction(id: rule.id) {
                     let _: ReviewRule = try await ReviewClient.send(paths, "update", save)
                 }
             }
-            Button(strings.review("archive")) {
+            Button(strings.review("archive"), systemImage: "archivebox", role: .destructive) {
                 confirm = .init(request: .init(ruleId: rule.id, expectedRevision: rule.rowRevision),
                                 title: strings.review("archive"), message: strings.review("archiveConfirm", rule.name),
                                 operation: "archive")
@@ -372,9 +391,11 @@ struct ReviewManagementSheet: View {
     }
 
     private var ignoredList: some View {
-        ChecksReadPanel(read: suppressed, strings: strings, retry: { version += 1 }) { rows in
-            if rows.isEmpty { Text(strings.review("noSuppressions")) }
-            VStack(spacing: 2) {
+        ChecksReadPanel(read: suppressed, strings: strings, retry: { version += 1 }, scrolls: false) { rows in
+            if rows.isEmpty {
+                ProductStateView(title: strings.review("noSuppressions"), symbol: "bell.slash", detail: "") {}
+            }
+            VStack(spacing: 0) {
                 AlternatingRows(rows) { item in
                     let name = instrumentName(item.instrumentID)
                     VStack(alignment: .leading, spacing: 5) {
@@ -438,24 +459,37 @@ struct ReviewManagementSheet: View {
                 }
             }
             if ruleID != nil {
-                ChecksReadPanel(read: history, strings: strings, retry: { version += 1 }) { page in
+                ChecksReadPanel(read: history, strings: strings, retry: { version += 1 }, scrolls: false) { page in
                     let rows = (page.items ?? []).filter {
                         (historyInstrument == nil || historyInstrument == $0.instrumentId) &&
                         (historyStatus == "all" || historyStatus == $0.status)
                     }
-                    if rows.isEmpty { Text(strings.review("historyEmptyPage")) }
-                    VStack(spacing: 2) {
+                    if rows.isEmpty {
+                        ProductStateView(title: strings.review("historyEmptyPage"), symbol: "clock.arrow.circlepath", detail: "") {}
+                    }
+                    VStack(spacing: 0) {
                         AlternatingRows(rows, interactive: true) { item in
                             Button {
                                 seen = item
                             } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.instrumentDisplayName).fontWeight(.semibold)
-                                    Text(strings.civilDate(item.triggeredOn) + " · " + strings.review("status." + item.status))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                    if let reason = item.resolvedReason, !reason.isEmpty {
-                                        Text(strings.review("historyReason." + reason)).font(.caption)
+                                HStack(alignment: .center, spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(item.instrumentDisplayName).fontWeight(.semibold)
+                                        Text(strings.civilDate(item.triggeredOn))
+                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                        if let reason = item.resolvedReason, !reason.isEmpty {
+                                            Text(strings.review("historyReason." + reason))
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
                                     }
+                                    Spacer(minLength: 4)
+                                    StatusBadge(label: strings.review("status." + item.status),
+                                                symbol: item.status == "resolved" ? "checkmark.circle" : "bell",
+                                                tone: item.status == "resolved" ? .success : .warning)
+                                        .font(.caption)
+                                    Image(systemName: "chevron.forward")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                        .accessibilityHidden(true)
                                 }
                                 .padding(.vertical, 4)
                                 .frame(maxWidth: .infinity, alignment: .leading)

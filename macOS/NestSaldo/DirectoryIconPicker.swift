@@ -90,6 +90,7 @@ private struct DirectoryIconChoices: View {
     let choose: (String) -> Void
     @State private var query = ""
     @FocusState private var searchFocused: Bool
+    @Environment(\.themePalette) private var palette
 
     private struct ChoiceSection: Identifiable {
         let id: String
@@ -174,10 +175,13 @@ private struct DirectoryIconChoices: View {
                 .accessibilityIdentifier("directory-icon-automatic")
             }
             if visibleSections.isEmpty {
-                Text(strings.directory("noIcons")).foregroundStyle(.secondary)
-                Spacer()
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ContentUnavailableView(strings.directory("noIcons"), systemImage: "square.grid.2x2")
+                } else {
+                    ContentUnavailableView.search(text: query)
+                }
             } else {
-                ScrollView {
+                VerticalScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], alignment: .leading, spacing: 5) {
                         ForEach(visibleSections) { section in
                             Section {
@@ -203,23 +207,33 @@ private struct DirectoryIconChoices: View {
     }
 
     private func choice(_ id: String) -> some View {
-        Button {
+        let selected = id == selectedKey
+        return Button {
             choose(id)
         } label: {
             VStack(spacing: 4) {
                 EntityIcon(artwork: DirectoryIcons.artwork(id, kind: kind),
-                           size: DirectoryIcons.institutionLogo(id) == nil ? 26 : 24)
+                           size: DirectoryIcons.institutionLogo(id) != nil || DirectoryIcons.bank(id) != nil ? 30 : 26)
                 Text(DirectoryIcons.name(id, strings))
                     .font(.caption)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(id == selectedKey ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .interactiveRow(cornerRadius: 7)
+            .themedSelection(selected, cornerRadius: 7)
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(palette.selectionOutline, lineWidth: palette.increasedContrast ? 1.5 : 1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(.rect)
         }
-        .buttonStyle(.borderless)
-        .accessibilityAddTraits(id == selectedKey ? .isSelected : [])
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("directory-icon-" + id)
     }
 }

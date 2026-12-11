@@ -52,7 +52,9 @@ scope also compares accessible amounts, coverage and dates with Go, and
 exercises empty and retry states and navigation at both sidebar widths. It
 checks the vertical alignment of the two net-worth amounts and opens Data
 Health using the button beside Data completeness after visiting another
-maintenance tab. The sidebar cases check that the vertical scrollbar stays
+maintenance tab. With an `accounts-empty` fixture, it checks that the
+upcoming-actions empty state is centered like the filtered empty state.
+The sidebar cases check that the vertical scrollbar stays
 hidden when toggling the sidebar and that short windows can still scroll to
 Settings. They also check that the toolbar title follows the sidebar in a
 regular window and stays in place when a narrow window opens the overlay.
@@ -60,6 +62,15 @@ XCTest uses a logged-in graphical macOS session. The launcher supplies
 isolated file paths and writes enabled case captures to `"$qa_run/screenshots"`.
 
 Keep QA files under `.local/` and generated build output under `.build/`.
+
+Use the following focused scopes with a fixed QA build and a fresh run
+directory on a logged-in Mac. See each case log under `results/`.
+
+| Scope | Seed directories | UI assertions |
+| --- | --- | --- |
+| `ledger-pointer` | `activity-scroll-regular` and `activity-scroll-compact`, both seeded with `-scenario activity-scroll` | At 1050 and 480 points, click the first rows under date headings, close the details, scroll, and switch away and back. Verify the exact record opened each time. |
+| `directory-restore` | `complete` | Restore an archived member in the current detail, turn off Show Archived, then reopen the same isolated ledger in a new process. |
+| `return-trend-scroll` | `return-trend-scroll` | At 1050 and 480 points, select visible rows in a table with more than 30 days, then navigate with arrows and Home/End. Verify both scroll positions, the fixed header, and the day opened by Return. |
 
 For the ledger activity type filter, use the complete fixture. Open Filters,
 choose two types, click Done, then Apply and check both names on the filter
@@ -129,7 +140,9 @@ the corresponding detail when the chart supports drill-down.
 
 To check the charts against a newly seeded run, use the fixed QA app path.
 The chart suite checks localization and the three previews in English,
-Simplified Chinese, Traditional Chinese and Japanese:
+Simplified Chinese, Traditional Chinese and Japanese. The English long-table
+fixture also checks that the rightmost values align with the fixed header and
+have room beside the vertical scroller:
 
 ```sh
 scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" charts

@@ -37,7 +37,7 @@ enum DirectoryIcons {
             switch self {
             case let .directory(_, id):
                 // Match the stable category assignment used by the Wails directory.
-                return Self.tint(for: id, colors: [.blue, .green, .red, .yellow, .purple, .orange, .pink, .teal])
+                return Self.tint(for: id, colors: [.blue, .green, .red, Self.gold, .purple, .orange, .pink, .teal])
             case let .account(type, institutionID):
                 if let institutionID, !institutionID.isEmpty {
                     return Kind.directory(.institution, id: institutionID).tint
@@ -46,7 +46,7 @@ enum DirectoryIcons {
                 case "bank_account": return .blue
                 case "cash_on_hand", "property", "pension": return .green
                 case "credit_card": return .red
-                case "vehicle", "receivable": return .yellow
+                case "vehicle", "receivable": return Self.gold
                 case "brokerage", "investment_account": return .purple
                 case "crypto_exchange": return .orange
                 case "loan", "collectible": return .pink
@@ -57,6 +57,12 @@ enum DirectoryIcons {
                 return Self.tint(for: id, colors: [.blue, .purple, .teal, .orange, .indigo, .pink, .green, .cyan])
             }
         }
+
+        private static let gold = Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.95, green: 0.78, blue: 0.35, alpha: 1)
+                : NSColor(srgbRed: 0.48, green: 0.34, blue: 0.06, alpha: 1)
+        })
 
         private static func tint(for id: String?, colors: [Color]) -> Color {
             guard let id else { return .accentColor }

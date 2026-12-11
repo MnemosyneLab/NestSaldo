@@ -50,7 +50,7 @@ struct ChartHeader<Controls: View>: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 heading
-                controls().fixedSize(horizontal: true, vertical: false)
+                controls()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
@@ -58,7 +58,7 @@ struct ChartHeader<Controls: View>: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
         }
     }
@@ -92,7 +92,7 @@ struct ChartPanel<Rows: RandomAccessCollection, Plot: View>: View where Rows.Ele
                     ChartHeader(title: title, subtitle: subtitle) { headerControls }
                 } else {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
                         if let subtitle {
                             Text(subtitle).font(.caption).foregroundStyle(.secondary)
                         }
@@ -356,9 +356,59 @@ struct ChartCopyButton: View {
 }
 
 struct ChartHoverDetail: Equatable {
+    struct Value: Equatable {
+        let text: String
+        let tone: ProductTone?
+
+        init(_ text: String, tone: ProductTone? = nil) {
+            self.text = text
+            self.tone = tone
+        }
+    }
+
+    struct Row: Equatable {
+        let label: String
+        let value: Value
+
+        init(_ label: String, _ value: String, tone: ProductTone? = nil) {
+            self.label = label
+            self.value = Value(value, tone: tone)
+        }
+    }
+
+    struct Status: Equatable {
+        let text: String
+        let tone: ProductTone
+
+        init(_ text: String, tone: ProductTone = .warning) {
+            self.text = text
+            self.tone = tone
+        }
+    }
+
     let id: String
     let title: String
-    let lines: [String]
+    let primary: Value?
+    let rows: [Row]
+    let status: Status?
+
+    init(id: String, title: String, primary: Value? = nil, rows: [Row] = [], status: Status? = nil) {
+        self.id = id
+        self.title = title
+        self.primary = primary
+        self.rows = rows
+        self.status = status
+    }
+
+#if DEBUG
+    var evidence: [String] {
+        var lines = [id, title]
+        if let primary { lines.append(primary.text) }
+        lines += rows.map { $0.label + ": " + $0.value.text }
+        if let status { lines.append(status.text) }
+        return lines
+    }
+#endif
 }
 
 struct ChartHover: Equatable {
@@ -373,8 +423,10 @@ extension FinancialChartRow {
     }
 
     func hoverDetail(_ strings: AppLocalization) -> ChartHoverDetail {
-        let lines = state == .verified ? [hoverValue(strings)] : [hoverValue(strings), qualityText(strings)]
-        return .init(id: id, title: label, lines: lines)
+        let primary = ChartHoverDetail.Value(hoverValue(strings))
+        let status: ChartHoverDetail.Status? = state == .verified ? nil
+            : .init(qualityText(strings), tone: state == .missing ? .neutral : .warning)
+        return .init(id: id, title: label, primary: primary, status: status)
     }
 }
 
@@ -441,6 +493,15 @@ extension View {
 
     func chartHoverCard(_ hover: ChartHover?) -> some View {
         modifier(ChartHoverCard(hover: hover))
+            .chartHoverEvidence(hover?.detail)
+    }
+
+    func chartHoverEvidence(_ detail: ChartHoverDetail?) -> some View {
+#if DEBUG
+        modifier(ChartHoverEvidence(detail: detail))
+#else
+        self
+#endif
     }
 }
 
@@ -448,18 +509,8 @@ private struct ChartHoverCard: ViewModifier {
     let hover: ChartHover?
     @State private var cardSize = CGSize.zero
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.themePalette) private var palette
-
-#if DEBUG
-    private var evidencePath: String? {
-        let environment = ProcessInfo.processInfo.environment
-        guard Bundle.main.bundleIdentifier == "com.mnemosynelab.nestsaldo.qa",
-              let path = environment["NESTSALDO_QA_CAPTURE_PATH"], path.hasPrefix("/"), path.hasSuffix(".png"),
-              environment["NESTSALDO_DATABASE_PATH"]?.isEmpty == false,
-              environment["NESTSALDO_SETTINGS_PATH"]?.isEmpty == false else { return nil }
-        return path
-    }
-#endif
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .topLeading) {
@@ -486,22 +537,18 @@ private struct ChartHoverCard: ViewModifier {
                     } else {
                         max(4, above)
                     }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: hover.detail.title)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(Array(hover.detail.lines.enumerated()), id: \.offset) { index, line in
-                            Text(verbatim: line)
-                                .font(index == 0 ? .financialAmount(size: 14, weight: .semibold) : .caption)
-                                .foregroundStyle(index == 0 ? .primary : .secondary)
-                                .monospacedDigit()
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        hoverContent(hover.detail)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .frame(minWidth: min(136, maxCardWidth), alignment: .leading)
+                            .fixedSize(horizontal: true, vertical: true)
+                        hoverContent(hover.detail)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .frame(width: maxCardWidth, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .lineLimit(2)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 8)
-                    .frame(minWidth: min(136, maxCardWidth), maxWidth: maxCardWidth, alignment: .leading)
-                    .fixedSize(horizontal: true, vertical: true)
                     .background(reduceTransparency ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor)) : AnyShapeStyle(.regularMaterial),
                                 in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay {
@@ -510,25 +557,76 @@ private struct ChartHoverCard: ViewModifier {
                     }
                     .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
+                    .frame(maxWidth: maxCardWidth, alignment: .topLeading)
                     .offset(x: x, y: y)
                     .transition(.opacity)
                 }
             }
+            .onChange(of: hover == nil) { _, empty in
+                if empty { cardSize = .zero }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hover != nil)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-#if DEBUG
-        .onChange(of: hover?.detail) { _, detail in
-            guard let path = evidencePath else { return }
-            let lines = detail.map { [$0.id, $0.title] + $0.lines } ?? []
-            try? Data(lines.joined(separator: "\n").utf8).write(to: URL(filePath: path + ".hover.txt"), options: .atomic)
-        }
-        .task(id: hover?.detail.id) {
-            if evidencePath != nil, let id = hover?.detail.id {
-                let file = id.replacingOccurrences(of: "[^a-zA-Z0-9_-]", with: "-", options: .regularExpression)
-                await QAWindowCapture.captureIfRequested(suffix: "hover-" + file)
+    }
+
+    private func hoverContent(_ detail: ChartHoverDetail) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(verbatim: detail.title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if let primary = detail.primary {
+                Text(verbatim: primary.text)
+                    .font(.financialAmount(size: 14))
+                    .financialValueTone(primary.tone)
+            }
+            ForEach(Array(detail.rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: row.label).foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Text(verbatim: row.value.text).monospacedDigit()
+                        .financialValueTone(row.value.tone)
+                }
+                .font(.caption)
+            }
+            if let status = detail.status {
+                StatusBadge(label: status.text,
+                            symbol: status.tone == .warning ? "exclamationmark.circle" : "info.circle",
+                            tone: status.tone)
+                    .font(.caption)
             }
         }
-#endif
+        .lineLimit(2)
     }
 }
+
+#if DEBUG
+private struct ChartHoverEvidence: ViewModifier {
+    let detail: ChartHoverDetail?
+
+    private var capturePath: String? {
+        let environment = ProcessInfo.processInfo.environment
+        guard Bundle.main.bundleIdentifier == "com.mnemosynelab.nestsaldo.qa",
+              let path = environment["NESTSALDO_QA_CAPTURE_PATH"], path.hasPrefix("/"), path.hasSuffix(".png"),
+              environment["NESTSALDO_DATABASE_PATH"]?.isEmpty == false,
+              environment["NESTSALDO_SETTINGS_PATH"]?.isEmpty == false else { return nil }
+        return path
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: detail) { _, detail in
+                guard let path = capturePath else { return }
+                let lines = detail?.evidence ?? []
+                try? Data(lines.joined(separator: "\n").utf8).write(to: URL(filePath: path + ".hover.txt"), options: .atomic)
+            }
+            .task(id: detail?.id) {
+                if capturePath != nil, let id = detail?.id {
+                    let file = id.replacingOccurrences(of: "[^a-zA-Z0-9_-]", with: "-", options: .regularExpression)
+                    await QAWindowCapture.captureIfRequested(suffix: "hover-" + file)
+                }
+            }
+    }
+}
+#endif

@@ -321,6 +321,7 @@ struct AssetChangesScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(MainPageLayout.inset)
         }
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .scrollPosition(id: $navigation.scrollID, anchor: .top)
         .accessibilityIdentifier("asset-changes-page")
     }
@@ -333,32 +334,10 @@ struct AssetChangesScreen: View {
                 summaryActions(visibleReport, query: valid, ending: ending)
             }
         }
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
-                modePicker.fixedSize()
-                Text(scopeText)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .accessibilityIdentifier("asset-changes-scope")
-                Spacer(minLength: 8)
-                HStack(spacing: 6) { actions }
-                    .controlSize(.small)
-                    .fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 8) {
-                    modePicker.fixedSize()
-                    Spacer(minLength: 4)
-                    HStack(spacing: 6) { actions }
-                        .controlSize(.small)
-                }
-                Text(scopeText)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("asset-changes-scope")
-            }
+        return InsightModeBar(scope: scopeText, scopeID: "asset-changes-scope") {
+            modePicker
+        } actions: {
+            actions
         }
         .id("asset-changes-heading")
     }
@@ -576,6 +555,7 @@ struct AssetChangesScreen: View {
     private func drivers(_ report: AssetChangesSummary, query: AssetChangesQuery) -> some View {
         let groups = report.groups ?? []
         let rows = report.waterfall ?? []
+        let steps = rows.isEmpty ? nil : waterfallSteps(report, groups: groups)
         return SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 Text(strings.asset("mode.drivers")).font(.headline).accessibilityAddTraits(.isHeader)
@@ -584,7 +564,7 @@ struct AssetChangesScreen: View {
                     Text(strings.asset(verifiedZero ? "noChange" : "noDrivers"))
                         .font(.callout).foregroundStyle(.secondary)
                         .accessibilityIdentifier("asset-changes-empty-drivers")
-                } else if let steps = waterfallSteps(report, groups: groups) {
+                } else if let steps {
                     AssetWaterfallChart(plot: AssetWaterfallPlot(steps: steps, currency: report.summary.change?.currency ?? ""),
                                         strings: strings, selection: Binding {
                         navigation.selectedDriver
@@ -593,6 +573,18 @@ struct AssetChangesScreen: View {
                         openDriver(row, query: query)
                     }, selectable: { $0.kind == .change }, changeAmountStyle: .compact)
                     .accessibilityIdentifier("asset-changes-waterfall")
+                } else {
+                    contributionRows(groups, rows: rows, query: query)
+                }
+                if report.status == "ok", let attributed = report.attributedTotal {
+                    Divider().opacity(0.6)
+                    driverTotal(strings.asset("attributedTotal"), amount: attributed, id: "asset-changes-attributed-total")
+                }
+                if let gap = report.attributionGap, shouldShowAttributionGap(gap) {
+                    driverTotal(strings.asset("attributionGap"), amount: gap, id: "asset-changes-unexplained-gap")
+                        .help(strings.asset("attributionGapHint"))
+                }
+                if let steps {
                     Divider().opacity(0.6)
                     let tableRows = steps.map(\.row)
                     let changes = Set(steps.filter(\.showsChange).map(\.id))
@@ -608,16 +600,6 @@ struct AssetChangesScreen: View {
                                                 amountStyle: { changes.contains($0.id) ? .compact : .full },
                                                 showsCopyButton: false)
                     }
-                } else {
-                    contributionRows(groups, rows: rows, query: query)
-                }
-                if report.status == "ok", let attributed = report.attributedTotal {
-                    Divider().opacity(0.6)
-                    driverTotal(strings.asset("attributedTotal"), amount: attributed, id: "asset-changes-attributed-total")
-                }
-                if let gap = report.attributionGap, shouldShowAttributionGap(gap) {
-                    driverTotal(strings.asset("attributionGap"), amount: gap, id: "asset-changes-unexplained-gap")
-                        .help(strings.asset("attributionGapHint"))
                 }
             }
         }
@@ -654,7 +636,7 @@ struct AssetChangesScreen: View {
     @ViewBuilder
     private func contributionRows(_ groups: [AssetChangeGroup], rows: [AssetChangeDriver], query: AssetChangesQuery) -> some View {
         if groups.isEmpty {
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 AlternatingRows(rows, isSelected: { navigation.selectedDriver == $0.id }, interactive: true) {
                     driverRow($0, query: query)
                 }
@@ -664,7 +646,7 @@ struct AssetChangesScreen: View {
                 ForEach(groups) { group in
                     VStack(alignment: .leading, spacing: 6) {
                         driverTotal(groupName(group), amount: group.amount, id: "asset-change-group-" + group.id)
-                        VStack(spacing: 2) {
+                        VStack(spacing: 0) {
                             AlternatingRows(group.rows ?? [], isSelected: { navigation.selectedDriver == $0.id }, interactive: true) {
                                 driverRow($0, query: query)
                             }
@@ -759,19 +741,9 @@ struct AssetChangesScreen: View {
     private func failure(_ error: Error, title: String, retry: @escaping () -> Void) -> some View {
         let field = error as? LedgerFieldFailure
         let detail = field?.field == "to" || field?.field == "from" || field?.field == "query.range"
-        return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Label(strings.asset(title), systemImage: "exclamationmark.circle")
-                    .font(.callout.weight(.semibold))
-                if detail {
-                    Text(strings.asset("checkDates")).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 6)
-            Button(strings.text(.retry), action: retry)
-        }
-        .padding(10)
-        .accessibilityIdentifier("asset-changes-" + title)
+        return InlineErrorBanner(message: strings.asset(title), detail: detail ? strings.asset("checkDates") : nil,
+                                 retryTitle: strings.text(.retry), retry: retry)
+            .accessibilityIdentifier("asset-changes-" + title)
     }
 
     private func loadContext(_ paths: LedgerPaths) async {

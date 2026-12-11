@@ -6,6 +6,7 @@ struct SettingsMCPView: View {
     let strings: AppLocalization
     @Environment(\.settingsInteractionBusy) private var parentBusy
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.themePalette) private var palette
     @State private var status: ExternalMCPStatus?
     @State private var operations: [ExternalMCPOperation]?
     @State private var statusFailed = false
@@ -31,13 +32,12 @@ struct SettingsMCPView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
             if statusFailed {
-                Label(t("loadFailed"), systemImage: "exclamationmark.triangle")
-                Button(strings.text(.retry)) { generation += 1 }
+                InlineErrorBanner(message: t("loadFailed"), retryTitle: strings.text(.retry)) { generation += 1 }
             } else if let status {
                 serviceAndAuthorizationPanel(status)
                 configurationPanel(status)
                 if let actionError {
-                    Text(t(actionError)).foregroundStyle(.red).accessibilityIdentifier("mcp-action-error")
+                    InlineErrorBanner(message: t(actionError)).accessibilityIdentifier("mcp-action-error")
                 }
             } else {
                 ProgressView(t("loading"))
@@ -109,7 +109,7 @@ struct SettingsMCPView: View {
                         .accessibilityIdentifier("mcp-status")
                 }
                 if let error = status.error {
-                    Text(t(errorKey(error))).foregroundStyle(.red)
+                    InlineErrorBanner(message: t(errorKey(error)))
                 }
                 if status.enabled && !status.running {
                     Button(strings.text(.retry)) { manage(.service(true)) }
@@ -197,7 +197,13 @@ struct SettingsMCPView: View {
                                 .padding(12)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        .background(palette.insetSurface, in: .rect(cornerRadius: 8))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                         .help(t("secretHelp"))
                     } else if !status.configurationAvailable {
                         Text(t(status.authorized ? "configurationNeedsStart" : "configurationNeedsAuthorization"))
@@ -222,13 +228,15 @@ struct SettingsMCPView: View {
             VStack(alignment: .leading, spacing: 9) {
                 Text(t("recent")).font(.headline)
                 if operationsFailed {
-                    Text(t("operationsFailed")).foregroundStyle(.secondary)
-                    Button(strings.text(.retry)) { generation += 1 }
+                    InlineErrorBanner(message: t("operationsFailed"), retryTitle: strings.text(.retry)) {
+                        generation += 1
+                    }
                 } else if let operations {
                     if operations.isEmpty {
-                        Text(t("noOperations")).foregroundStyle(.secondary).accessibilityIdentifier("mcp-no-operations")
+                        PanelEmptyState(title: t("noOperations"), symbol: "terminal", minHeight: 68)
+                            .accessibilityIdentifier("mcp-no-operations")
                     } else {
-                        VStack(spacing: 2) {
+                        VStack(spacing: 0) {
                             AlternatingRows(operations) { operation in
                                 let statusKey = knownOperationStatus(operation.status)
                                 let tone: ProductTone = switch statusKey {

@@ -140,9 +140,11 @@ struct LedgerActivityPresentation {
             .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    var listValues: [LedgerDataCell] {
+    var monetaryListValues: [LedgerDataCell] {
         if let transfer, let sent = transfer.source.money, let received = transfer.destination.money {
-            if sent.currency == received.currency && sent.amount == received.amount { return [LedgerDataCell(money(sent))] }
+            if sent.currency == received.currency && sent.amount == received.amount {
+                return [LedgerDataCell(money(sent), help: sent.exactDescription)]
+            }
             let isExchange = activity.kind == "fx_conversion" || (activity.isReversal
                 && transfer.source.accountId != nil && transfer.source.accountId == transfer.destination.accountId)
             return [signedListAmount(sent, decreasing: true, showsTone: isExchange),
@@ -151,18 +153,25 @@ struct LedgerActivityPresentation {
         let primary = listEffect
         if let amount = activity.tradeDetail?.gross ?? activity.dividendDetail?.amount ?? primary?.money {
             guard let primary, effect("debt") == nil, ["added", "removed"].contains(primary.direction) else {
-                return [LedgerDataCell(money(amount))]
+                return [LedgerDataCell(money(amount), help: amount.exactDescription)]
             }
             return [signedListAmount(amount, decreasing: decreasesValue(primary))]
         }
+        return []
+    }
+
+    var listValues: [LedgerDataCell] {
+        let monetary = monetaryListValues
+        if !monetary.isEmpty { return monetary }
+        let primary = listEffect
         if let quantity = transfer?.source.quantity ?? transfer?.destination.quantity {
-            return [LedgerDataCell(listQuantity(quantity))]
+            return [LedgerDataCell(listQuantity(quantity), help: quantity)]
         }
         if let quantity = primary?.quantity {
-            return [LedgerDataCell(listQuantity(quantity, direction: primary?.direction))]
+            return [LedgerDataCell(listQuantity(quantity, direction: primary?.direction), help: quantity)]
         }
         if let cost = primary?.costUnitPrice {
-            return [LedgerDataCell(strings.ledger("detail.unitCost") + " " + MoneyText.quantity(cost, strings: strings))]
+            return [LedgerDataCell(strings.ledger("detail.unitCost") + " " + MoneyText.quantity(cost, strings: strings), help: cost)]
         }
         return []
     }
@@ -187,7 +196,13 @@ struct LedgerActivityPresentation {
     private func signedListAmount(_ amount: Money, decreasing: Bool, showsTone: Bool = true) -> LedgerDataCell {
         let signed = amount.signedAccountValue(liability: decreasing)
         return LedgerDataCell(MoneyText.audit(signed, strings: strings, signed: true),
+                              help: signed.exactDescription,
                               tone: showsTone ? MoneyText.changeTone(signed) : nil)
+    }
+
+    func effectTone(_ effect: LedgerEffect) -> ProductTone? {
+        guard let amount = effect.money, ["added", "removed"].contains(effect.direction) else { return nil }
+        return MoneyText.changeTone(amount.signedAccountValue(liability: decreasesValue(effect)))
     }
 
     private func listQuantity(_ quantity: String, direction: String? = nil) -> String {

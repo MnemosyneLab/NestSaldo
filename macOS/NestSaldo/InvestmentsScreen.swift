@@ -512,24 +512,12 @@ struct InvestmentsScreen: View {
     }
 
     private func summaryAmount(_ summary: InvestmentSummary) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(strings.investment("marketValue")).font(.subheadline).foregroundStyle(.secondary)
-            FinancialAmountText(
-                formatted: summary.valuation.amount?.display(strings) ?? strings.text(.unavailable),
-                decimalSeparator: strings.decimalSeparator,
-                size: 30,
-                weight: .semibold
-            )
-            .accessibilityIdentifier("investments-market-value")
-        }
-        .fixedSize(horizontal: true, vertical: false)
+        MetricCard(title: strings.investment("marketValue"), value: summary.valuation,
+                   id: "investments-market-value", prominent: true, strings: strings)
     }
 
     private func summaryCoverage(_ summary: InvestmentSummary) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            if let qualifier = summary.valuation.qualifier, qualifier != .provisional {
-                StatusBadge(label: strings.text(qualifier), symbol: "info.circle", tone: .warning)
-            }
             Text(strings.investment("summaryCounts", strings.count(summary.instrumentCount), strings.count(summary.positionCount)))
                 .font(.caption).foregroundStyle(.secondary)
             if !summary.missingInputs.isEmpty {
@@ -566,6 +554,12 @@ struct InvestmentsScreen: View {
     }
 
     private func table(_ rows: [InvestmentRow], widths: [CGFloat]) -> some View {
+        DataTableCard {
+            holdingsTable(rows, widths: widths)
+        }
+    }
+
+    private func holdingsTable(_ rows: [InvestmentRow], widths: [CGFloat]) -> some View {
         Table(rows, selection: tableSelection, sortOrder: $tableSortOrder) {
             TableColumn(strings.investment("instrument"), value: \.displayName) { row in instrumentCell(row) }
                 .width(min: widths[0], ideal: widths[0])
@@ -580,27 +574,24 @@ struct InvestmentsScreen: View {
             TableColumn(strings.investment("weight"), value: \.sortWeight) { row in numberCell(weight(row)) }
                 .width(min: widths[5], ideal: widths[5])
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .accessibilityIdentifier("investments-table")
     }
 
     private func compactRows(_ rows: [InvestmentRow]) -> some View {
-        ScrollView {
-            LazyVStack(spacing: 2) {
-                ForEach(rows, id: \.id) { row in
-                    compactRow(row)
+        DataTableCard {
+            VerticalScrollView(trailingPadding: 6) {
+                LazyVStack(spacing: 2) {
+                    ForEach(rows) { row in compactRow(row) }
                 }
+                .padding([.top, .leading, .bottom], 6)
+                .scrollTargetLayout()
             }
-            .scrollTargetLayout()
+            .scrollEdgeEffectStyle(.hard, for: .top)
+            .scrollPosition(id: $navigation.scrollID)
+            .accessibilityIdentifier("investments-compact-list")
         }
-        .scrollPosition(id: $navigation.scrollID)
-        .accessibilityIdentifier("investments-compact-list")
     }
 
     private func compactRow(_ row: InvestmentRow) -> some View {
@@ -609,17 +600,16 @@ struct InvestmentsScreen: View {
                 instrumentCell(row)
                 Spacer(minLength: 10)
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text(row.amounts.currentValue?.display(strings) ?? strings.text(.unavailable))
-                        .font(.financialAmount(.callout))
+                    FinancialValueText(row.amounts.currentValue, strings: strings,
+                                       unavailable: strings.text(.unavailable))
+                        .lineLimit(1).minimumScaleFactor(0.7)
                     HStack(spacing: 6) {
                         Text(MoneyText.quantity(row.amounts.quantity, strings: strings))
                             .help(row.amounts.quantity)
                             .foregroundStyle(.secondary)
                         if let gain = row.amounts.unrealizedGain {
-                            Text(gain.display(strings, style: .compact, signed: true))
-                                .monospacedDigit()
-                                .financialValueTone(MoneyText.changeTone(gain))
-                                .exactAmountHelp(gain)
+                            ChangeText(value: gain, strings: strings, style: .compact, role: .caption)
+                                .lineLimit(1).minimumScaleFactor(0.7)
                         }
                     }
                     .font(.caption)
@@ -629,8 +619,8 @@ struct InvestmentsScreen: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .interactiveRow(cornerRadius: 8)
-            .themedSelection(navigation.selectedID == row.id, cornerRadius: 8)
+            .interactiveRow(cornerRadius: 6)
+            .themedSelection(navigation.selectedID == row.id, cornerRadius: 6)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -643,13 +633,16 @@ struct InvestmentsScreen: View {
         let name = row.displayName
         let caption = [row.symbol == name ? "" : row.symbol, row.quoteCurrency]
             .filter { !$0.isEmpty }.joined(separator: " · ")
-        return VStack(alignment: .leading, spacing: 3) {
-            Text(name).font(.callout.weight(.medium)).lineLimit(1).help(row.name)
-            if row.archived || row.managedProductId != nil {
-                Text(strings.investment(row.archived ? "archived" : "managed")).font(.caption2).foregroundStyle(.secondary)
-            } else if !caption.isEmpty {
-                Text(caption)
-                    .font(.caption2).foregroundStyle(.secondary)
+        return HStack(spacing: 8) {
+            EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(row.type), size: 24)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(.callout.weight(.medium)).lineLimit(1).help(row.name)
+                if row.archived || row.managedProductId != nil {
+                    Text(strings.investment(row.archived ? "archived" : "managed")).font(.caption2).foregroundStyle(.secondary)
+                } else if !caption.isEmpty {
+                    Text(caption)
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -659,20 +652,14 @@ struct InvestmentsScreen: View {
     }
 
     private func moneyCell(_ value: Money?) -> some View {
-        Text(value?.display(strings) ?? strings.text(.notAvailableMark))
-            .font(.financialAmount(.body))
+        FinancialValueText(value, strings: strings, role: .body)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .help(value?.exactDescription ?? strings.text(.unavailable))
             .accessibilityLabel(value?.display(strings) ?? strings.text(.unavailable))
     }
 
     private func signedMoneyCell(_ value: Money?, style: MoneyText.Style = .full) -> some View {
-        let formatted = value?.display(strings, style: style, signed: true) ?? strings.text(.notAvailableMark)
-        return Text(formatted)
-            .font(.financialAmount(.body))
+        FinancialValueText(value, strings: strings, style: style, signed: true, role: .body, colorBySign: true)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .help(style == .compact ? (value?.exactDescription ?? formatted) : formatted)
-            .financialValueTone(MoneyText.changeTone(value))
             .accessibilityLabel(value?.display(strings, signed: true) ?? strings.text(.unavailable))
     }
 
@@ -688,7 +675,7 @@ struct InvestmentsScreen: View {
                 VStack(alignment: .leading, spacing: 15) {
                     detailHeader(selection)
                     if let catalogMessage, catalogWriteFailed {
-                        StatusBadge(label: catalogMessage, symbol: "exclamationmark.circle", tone: .loss)
+                        InlineErrorBanner(message: catalogMessage)
                     }
                     GlassSegmentedPicker(title: strings.investment("detail"), selection: $navigation.detailTab,
                                          options: InvestmentNavigation.DetailTab.allCases,
@@ -704,6 +691,7 @@ struct InvestmentsScreen: View {
                 .padding(MainPageLayout.inset)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollEdgeEffectStyle(.hard, for: .top)
             .accessibilityIdentifier("investment-detail")
 #if DEBUG
             .task(id: selection.instrument.id) { await QAWindowCapture.captureIfRequested(suffix: "investment-detail") }
@@ -734,9 +722,11 @@ struct InvestmentsScreen: View {
             ? page?.holdings.first(where: { $0.id == detail.instrument.id })
             : detail.position
         if navigation.viewTab == .holdings && holdings.failed(for: query) {
-            Button(strings.text(.retry)) { revision += 1 }
+            InlineErrorBanner(message: strings.investment("failed"), retryTitle: strings.text(.retry)) {
+                revision += 1
+            }
         } else if navigation.viewTab == .holdings && page == nil {
-            ProgressView(strings.investment("loading")).controlSize(.small)
+            PanelLoadingState(title: strings.investment("loading"), minHeight: 88)
         } else if let row = position, !row.holdings.isEmpty {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 14) {
@@ -749,7 +739,7 @@ struct InvestmentsScreen: View {
                 }
             }
         } else {
-            Text(strings.investment("noPositions")).foregroundStyle(.secondary)
+            PanelEmptyState(title: strings.investment("noPositions"), symbol: "chart.pie")
                 .accessibilityIdentifier("investment-no-positions")
         }
     }
@@ -764,6 +754,7 @@ struct InvestmentsScreen: View {
                     size: 26,
                     weight: .semibold
                 )
+                .exactAmountHelp(row.amounts.currentValue)
                 Divider().opacity(0.6)
                 DetailFactRow(label: strings.investment("quantity")) {
                     numberCell(MoneyText.quantity(row.amounts.quantity, strings: strings)).help(row.amounts.quantity)
@@ -860,6 +851,7 @@ struct InvestmentsScreen: View {
                         rawPrices(paths, instrumentID: detail.instrument.id)
                     }
                 }
+                .disclosureIdentifier("investment-raw-prices")
             }
         }
     }
@@ -880,9 +872,11 @@ struct InvestmentsScreen: View {
                     }
                 }
             } else if failedPrices == query {
-                Button(strings.text(.retry)) { priceRetry += 1 }
+                InlineErrorBanner(message: strings.investment("failed"), retryTitle: strings.text(.retry)) {
+                    priceRetry += 1
+                }
             } else {
-                ProgressView(strings.investment("loading")).controlSize(.small)
+                PanelLoadingState(title: strings.investment("loading"), minHeight: 68)
             }
         }
         .padding(.top, 8)
@@ -900,56 +894,53 @@ struct InvestmentsScreen: View {
     }
 
     private func latestQuote(_ detail: InvestmentDetail) -> some View {
-        SectionPanel {
-            VStack(alignment: .leading, spacing: 11) {
-                if let quote = detail.latestQuote {
-                    DetailFactRow(label: strings.investment("latestQuote")) {
-                        FinancialValueText(MoneyText.unitPrice(quote.unitPrice, currency: quote.currency, strings: strings),
-                                           role: .row, help: quote.unitPrice)
-                    }
-                    DetailFactRow(label: strings.investment("quotedOn")) {
-                        Text(quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt))
-                    }
-                    DetailFactRow(label: strings.investment("quoteSource")) {
-                        Text(strings.investmentLabel("quote", quote.sourceKind))
-                    }
-                    if quote.delayed {
-                        StatusBadge(label: strings.investment("delayed"), symbol: "clock", tone: .warning)
-                    }
-                } else {
-                    Text(strings.investment("noQuote")).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("investment-no-quote")
+        VStack(alignment: .leading, spacing: 11) {
+            if let quote = detail.latestQuote {
+                DetailFactRow(label: strings.investment("latestQuote")) {
+                    FinancialValueText(MoneyText.unitPrice(quote.unitPrice, currency: quote.currency, strings: strings),
+                                       role: .row, help: quote.unitPrice)
                 }
+                DetailFactRow(label: strings.investment("quotedOn")) {
+                    Text(quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt))
+                }
+                DetailFactRow(label: strings.investment("quoteSource")) {
+                    Text(strings.investmentLabel("quote", quote.sourceKind))
+                }
+                if quote.delayed {
+                    StatusBadge(label: strings.investment("delayed"), symbol: "clock", tone: .warning)
+                }
+            } else {
+                PanelEmptyState(title: strings.investment("noQuote"), symbol: "chart.line.uptrend.xyaxis", minHeight: 68)
+                    .accessibilityIdentifier("investment-no-quote")
             }
         }
     }
 
     private func quoteHistory(_ detail: InvestmentDetail) -> some View {
-        SectionPanel {
-            VStack(alignment: .leading, spacing: 11) {
-                GlassSegmentedPicker(title: strings.investment("quoteRange"), selection: $navigation.range,
-                                     options: ["30d", "1y", "all"], accessibilityID: "investment-range") {
-                    strings.investment("range." + $0)
-                }
-                if detail.quoteSeries.points.isEmpty {
-                    Text(strings.investment("noQuoteHistory")).foregroundStyle(.secondary)
-                } else {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(detail.quoteSeries.points.reversed().enumerated()), id: \.offset) { index, quote in
-                            DetailFactRow(label: quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt)) {
-                                let currency = quote.currency ?? detail.instrument.quoteCurrency
-                                FinancialValueText(MoneyText.unitPrice(quote.value, currency: currency, strings: strings),
-                                                   role: .row, help: quote.value)
-                            }
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 5)
-                            .alternatingDataRow(index)
+        VStack(alignment: .leading, spacing: 11) {
+            GlassSegmentedPicker(title: strings.investment("quoteRange"), selection: $navigation.range,
+                                 options: ["30d", "1y", "all"], accessibilityID: "investment-range") {
+                strings.investment("range." + $0)
+            }
+            if detail.quoteSeries.points.isEmpty {
+                PanelEmptyState(title: strings.investment("noQuoteHistory"), symbol: "clock.arrow.circlepath", minHeight: 68)
+            } else {
+                let quotes = Array(detail.quoteSeries.points.reversed())
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(quotes.enumerated()), id: \.offset) { index, quote in
+                        DetailFactRow(label: quote.effectiveDate.map(strings.civilDate) ?? strings.accountDate(quote.quotedAt)) {
+                            let currency = quote.currency ?? detail.instrument.quoteCurrency
+                            FinancialValueText(MoneyText.unitPrice(quote.value, currency: currency, strings: strings),
+                                               role: .row, help: quote.value)
                         }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 5)
+                        .alternatingDataRow(index, showsDivider: index < quotes.count - 1)
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func related(_ instrumentID: String) -> some View {
@@ -964,24 +955,30 @@ struct InvestmentsScreen: View {
                         .accessibilityIdentifier("investment-open-ledger")
                 }
                 if activityFailed {
-                    Text(strings.investment("failed")).foregroundStyle(.secondary)
-                    Button(strings.text(.retry)) { activityRevision += 1 }
+                    InlineErrorBanner(message: strings.investment("failed"), retryTitle: strings.text(.retry)) {
+                        activityRevision += 1
+                    }
                 } else if let activity {
-                    if activity.isEmpty { Text(strings.investment("noActivity")).foregroundStyle(.secondary) }
-                    VStack(spacing: 2) {
+                    if activity.isEmpty {
+                        PanelEmptyState(title: strings.investment("noActivity"), symbol: "list.bullet.rectangle", minHeight: 68)
+                    }
+                    VStack(spacing: 0) {
                         AlternatingRows(activity, interactive: true) { item in
                             Button { openLedger(instrumentID, item.id) } label: {
                                 let presentation = LedgerActivityPresentation(activity: item, names: LedgerActivityNames(options), strings: strings)
                                 HStack(spacing: 8) {
                                     LedgerActivityIcon(artwork: presentation.artwork)
-                                    DetailFactRow(label: presentation.title) {
-                                        HStack(spacing: 7) {
-                                            Text(strings.civilDate(item.effectiveLocalDate))
-                                                .monospacedDigit().foregroundStyle(.secondary)
-                                            Image(systemName: "chevron.forward").foregroundStyle(.secondary)
-                                        }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(presentation.title).font(.callout.weight(.semibold))
+                                        Text(strings.civilDate(item.effectiveLocalDate))
+                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                     }
+                                    Spacer(minLength: 8)
+                                    relatedValues(presentation)
+                                    Image(systemName: "chevron.forward")
+                                        .font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
                                 }
+                                .padding(.vertical, 3)
                                 .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
@@ -989,10 +986,28 @@ struct InvestmentsScreen: View {
                         }
                     }
                 } else {
-                    ProgressView().controlSize(.small)
+                    PanelLoadingState(title: strings.investment("loading"), minHeight: 68)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder private func relatedValues(_ presentation: LedgerActivityPresentation) -> some View {
+        let values = presentation.listValues
+        let item = presentation.activity
+        let quantity = item.tradeDetail?.quantity ?? item.effects.first(where: { $0.quantity != nil })?.quantity
+        VStack(alignment: .trailing, spacing: 3) {
+            ForEach(Array(values.enumerated()), id: \.offset) { _, value in
+                FinancialValueText(value.value, role: .row, tone: value.tone, help: value.help)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            if let quantity, !presentation.monetaryListValues.isEmpty {
+                Text(strings.text(.labeledValue, strings.investment("quantity"),
+                                  MoneyText.quantity(quantity, strings: strings)))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .help(quantity)
+            }
         }
     }
 

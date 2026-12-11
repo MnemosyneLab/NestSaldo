@@ -35,6 +35,11 @@ struct DirectoryPageData: Decodable, Sendable {
     let institutionTypes: [String]
     let defaultIconsByType: [String: String]
     let icons: [String]
+
+    func replacingEntry(_ replacement: DirectoryEntry) -> DirectoryPageData {
+        DirectoryPageData(entries: entries.map { $0.id == replacement.id ? replacement : $0 },
+                          institutionTypes: institutionTypes, defaultIconsByType: defaultIconsByType, icons: icons)
+    }
 }
 
 struct DirectoryFailure: Error, Equatable {

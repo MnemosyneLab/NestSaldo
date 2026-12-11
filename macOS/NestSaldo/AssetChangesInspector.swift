@@ -113,7 +113,7 @@ struct AssetChangesInspector: View {
     private func dimensions(_ title: String, rows: [AssetChangeDimension]?) -> some View {
         if let rows, !rows.isEmpty {
             Text(strings.asset(title)).font(.headline).accessibilityAddTraits(.isHeader)
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 AlternatingRows(rows, isInteractive: { $0.accountId != nil || $0.instrumentId != nil }) { row in
                     let name = Self.dimensionName(row, strings: strings, context: context)
                     if row.accountId != nil || row.instrumentId != nil {
@@ -147,7 +147,7 @@ struct AssetChangesInspector: View {
         if let records, !records.isEmpty {
             let items = records.enumerated().map { IndexedLink(index: $0.offset, record: $0.element) }
             Text(strings.asset(title)).font(.headline).accessibilityAddTraits(.isHeader)
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 AlternatingRows(items, interactive: true) { item in
                     let record = item.record
                     let name = linkName(record, fallback: strings.asset(kind == .activity ? "activity" : "valuationDay"))

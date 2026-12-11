@@ -22,7 +22,8 @@ struct ChecksUpcoming: View {
                         scrollID: $navigation.upcomingScrollID) { report in
             header(report)
             if let issue {
-                Label(issue, systemImage: "exclamationmark.circle").accessibilityIdentifier("upcoming-target-warning")
+                SemanticBanner(message: issue, tone: .warning, symbol: "exclamationmark.circle")
+                    .accessibilityIdentifier("upcoming-target-warning")
             }
             let filter = navigation.route.upcomingFilter
             let groups: [UpcomingFilter] = filter == .all ? [.attention, .scheduled, .eligible, .checks] : [filter]
@@ -34,7 +35,9 @@ struct ChecksUpcoming: View {
                 }
             }
             if filter == .all && report.items.isEmpty && report.dataChecks.isEmpty {
-                Text(strings.checks("upcomingEmpty")).foregroundStyle(.secondary)
+                SectionPanel {
+                    PanelEmptyState(title: strings.checks("upcomingEmpty"), symbol: "calendar", minHeight: 56)
+                }
             }
         }
         .sheet(item: $product) { route in
@@ -46,32 +49,51 @@ struct ChecksUpcoming: View {
     }
 
     private func header(_ report: UpcomingItems) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                filterPicker
+                windowStatus(report)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 5) {
+                filterPicker
+                windowStatus(report)
+            }
+        }
+    }
+
+    private func windowStatus(_ report: UpcomingItems) -> some View {
+        HStack(spacing: 6) {
             Text(strings.text(.dateRange, strings.civilDate(report.windowStartOn), strings.civilDate(report.windowEndOn)))
-                .font(.subheadline)
                 .help(strings.checks("upcomingReadAt", strings.historyTime(report.asOf, timezone: report.timezone)))
             if report.completeness != "complete" {
                 StatusBadge(label: strings.text(.partial), symbol: "exclamationmark.circle", tone: .warning)
             }
-            GlassSegmentedPicker(title: strings.checks("upcoming"), selection: $navigation.route.upcomingFilter,
-                                 options: UpcomingFilter.allCases, accessibilityID: "tasks-upcoming-filter") { option in
-                strings.checks("group." + option.rawValue)
-            }
-            .onChange(of: navigation.route.upcomingFilter) {
-                navigation.upcomingLimit = 12
-                navigation.upcomingScrollID = nil
-            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    private var filterPicker: some View {
+        GlassSegmentedPicker(title: strings.checks("upcoming"), selection: $navigation.route.upcomingFilter,
+                             options: UpcomingFilter.allCases, accessibilityID: "tasks-upcoming-filter") {
+            strings.checks("group." + $0.rawValue)
+        }
+        .onChange(of: navigation.route.upcomingFilter) {
+            navigation.upcomingLimit = 12
+            navigation.upcomingScrollID = nil
         }
     }
 
     @ViewBuilder private func actionGroup(_ group: UpcomingFilter, report: UpcomingItems, force: Bool) -> some View {
         let rows = report.items.filter { $0.group == group.rawValue }
         if force || !rows.isEmpty {
-            SectionPanel {
+            GroupedSectionCard {
+                groupHeading(group, count: rows.count)
+            } content: {
                 VStack(alignment: .leading, spacing: 8) {
-                    groupHeading(group, count: rows.count)
-                    if rows.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
-                    VStack(spacing: 2) {
+                    if rows.isEmpty { PanelEmptyState(title: strings.checks("upcomingEmptyFilter"), symbol: "calendar", minHeight: 56) }
+                    VStack(spacing: 0) {
                         AlternatingRows(rows.prefix(navigation.upcomingLimit)) { item in
                             actionRow(item, observedOn: report.localDate)
                         }
@@ -84,16 +106,23 @@ struct ChecksUpcoming: View {
 
     @ViewBuilder private func checkGroup(_ report: UpcomingItems, force: Bool) -> some View {
         if force || !report.dataChecks.isEmpty {
-            SectionPanel {
+            GroupedSectionCard {
+                groupHeading(.checks, count: report.dataChecks.count)
+            } content: {
                 VStack(alignment: .leading, spacing: 8) {
-                    groupHeading(.checks, count: report.dataChecks.count)
-                    if report.dataChecks.isEmpty { Text(strings.checks("upcomingEmptyFilter")).foregroundStyle(.secondary) }
-                    VStack(spacing: 2) {
+                    if report.dataChecks.isEmpty { PanelEmptyState(title: strings.checks("upcomingEmptyFilter"), symbol: "checklist", minHeight: 56) }
+                    VStack(spacing: 0) {
                         AlternatingRows(report.dataChecks.prefix(navigation.upcomingLimit)) { check in
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(check.displayName).font(.subheadline.weight(.semibold))
-                                if let day = check.anchorOn { Text(strings.civilDate(day)).font(.caption) }
-                                ForEach(check.reasonCodes, id: \.self) { code in Text(reason(code)).font(.callout) }
+                                if let day = check.anchorOn {
+                                    Text(strings.civilDate(day))
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                                ForEach(check.reasonCodes, id: \.self) { code in
+                                    Text(reason(code)).font(.callout).foregroundStyle(.secondary)
+                                }
                                 if check.productId != nil || check.category == "data_issue" || ([check.target] + check.targets).contains(where: { $0.kind == "data_health" }) {
                                     HStack(spacing: 8) {
                                         if let id = check.productId {
@@ -182,8 +211,17 @@ struct ChecksUpcoming: View {
     }
 
     private func groupHeading(_ group: UpcomingFilter, count: Int) -> some View {
-        Text(strings.checks("withCount", strings.checks("group." + group.rawValue), strings.count(count)))
-            .font(.headline).accessibilityAddTraits(.isHeader)
+        let (tone, symbol): (ProductTone, String) = switch group {
+        case .attention: (.warning, "exclamationmark.circle")
+        case .checks: (.neutral, "checklist")
+        case .scheduled: (.neutral, "calendar")
+        case .eligible: (.success, "checkmark.circle")
+        case .all: (.neutral, "list.bullet")
+        }
+        return StatusBadge(label: strings.checks("withCount", strings.checks("group." + group.rawValue), strings.count(count)),
+                           symbol: symbol, tone: tone, style: .inline)
+            .font(.headline)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var more: some View {

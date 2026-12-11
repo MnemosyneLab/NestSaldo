@@ -64,6 +64,7 @@ struct AccountsScreen: View {
     }
 
     @Environment(\.themePalette) private var palette
+    @Environment(\.colorScheme) private var scheme
     @State private var detailWidth: CGFloat = 760
     @State private var posting: LedgerPostingRequest?
     @State private var postingOptions: LedgerFormContext?
@@ -267,32 +268,32 @@ struct AccountsScreen: View {
                     titleID: "accounts-empty"
                 ) {}
             } else {
-                ScrollView {
-                    LazyVStack(spacing: navigation.groupByInstitution ? 12 : 2) {
+                VerticalScrollView {
+                    LazyVStack(spacing: 12) {
                         if navigation.groupByInstitution, let displayedList {
                             let byID = Dictionary(uniqueKeysWithValues: displayedList.rows.map { ($0.id, $0) })
                             ForEach(displayedList.groups) { group in
                                 let members = group.accountIds.compactMap { byID[$0] }
                                 if !members.isEmpty {
-                                    GroupedSectionCard {
+                                    accountListCard(members) {
                                         groupHeading(group)
-                                    } content: {
-                                        ForEach(members) { row in
-                                            accountRow(row).id(row.id)
-                                        }
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 9)
+                                            .background(DataTableStyle.headerBackground(scheme: scheme))
+                                        Rectangle()
+                                            .fill(DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
+                                            .frame(height: 0.5)
+                                            .accessibilityHidden(true)
                                     }
                                 }
                             }
                         } else {
-                            SectionPanel {
-                                AlternatingRows(visibleRows) { row in
-                                    accountRow(row).id(row.id)
-                                }
-                            }
+                            accountListCard(visibleRows) {}
                         }
                     }
                     .scrollTargetLayout()
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 .scrollPosition(id: $navigation.firstVisibleID)
                 .accessibilityIdentifier("accounts-list")
             }
@@ -302,6 +303,19 @@ struct AccountsScreen: View {
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested(suffix: "accounts") }
 #endif
+    }
+
+    private func accountListCard<Header: View>(_ rows: [LedgerAccountRow], @ViewBuilder header: () -> Header) -> some View {
+        let heading = header()
+        return DataTableCard {
+            VStack(spacing: 0) {
+                heading
+                LazyVStack(spacing: 2) {
+                    ForEach(rows) { row in accountRow(row).id(row.id) }
+                }
+                .padding(6)
+            }
+        }
     }
 
     private func groupHeading(_ group: LedgerAccountGroup) -> some View {
@@ -319,9 +333,8 @@ struct AccountsScreen: View {
             Spacer(minLength: 8)
             if group.activeCount > 0 {
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text((group.total ?? group.knownSubtotal)?.display(strings) ?? strings.text(.unavailable))
-                        .font(.financialAmount(.callout))
-                        .foregroundStyle(.secondary)
+                    FinancialValueText(group.total ?? group.knownSubtotal, strings: strings, tone: .neutral,
+                                       unavailable: strings.text(.unavailable))
                     if group.missingCount > 0 {
                         Text(strings.account("coverage", strings.count(group.activeCount - group.missingCount),
                                              strings.count(group.activeCount)))
@@ -353,8 +366,8 @@ struct AccountsScreen: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 6.5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .interactiveRow(cornerRadius: 8)
-            .themedSelection(selected, cornerRadius: 8)
+            .interactiveRow(cornerRadius: 6)
+            .themedSelection(selected, cornerRadius: 6)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -382,15 +395,14 @@ struct AccountsScreen: View {
                 let native = row.displayValue?.value?.signedAccountValue(liability: liability)
                 let base = row.baseValue?.signedAccountValue(liability: liability)
                 let headline = native ?? base
-                Text(headline?.display(strings) ?? strings.text(.notAvailableMark))
-                    .font(.financialAmount(size: 13.5, weight: .medium))
-                    .financialValueTone(liability ? MoneyText.changeTone(headline) : nil)
+                FinancialValueText(headline, strings: strings, role: .rowMedium,
+                                   colorBySign: liability)
                 if row.account.accountType == "credit_card", let headline {
                     Text(strings.ledger(MoneyText.cardBalanceKey(headline.amount)))
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 if let base, let native, base.currency != native.currency {
-                    Text(base.display(strings)).font(.financialAmount(size: 11, weight: .regular)).foregroundStyle(.secondary)
+                    FinancialValueText(base, strings: strings, role: .captionRegular, tone: .neutral)
                 }
                 if !row.complete {
                     Text(strings.text(headline == nil ? .unavailable : .partial))
@@ -505,6 +517,7 @@ struct AccountsScreen: View {
                     .scrollTargetLayout()
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { detailWidth = $0 }
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 .scrollPosition(id: $navigation.detailScrollID)
                 .accessibilityIdentifier("account-detail")
 #if DEBUG
@@ -571,7 +584,7 @@ struct AccountsScreen: View {
         .id("account-heading")
         if archiving { ProgressView(strings.account("saving")).controlSize(.small) }
         if let archiveIssue {
-            StatusBadge(label: archiveIssue, symbol: "exclamationmark.circle", tone: .loss)
+            InlineErrorBanner(message: archiveIssue)
                 .accessibilityIdentifier("account-action-error")
         }
         if account.archived {
@@ -579,11 +592,12 @@ struct AccountsScreen: View {
         }
         if detailWidth >= 640, let paths, let options {
             HStack(alignment: .top, spacing: 14) {
-                valuePanel(detail)
+                valuePanel(detail, fillHeight: true)
                     .id("account-value")
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 AccountReconciliationPanel(paths: paths, record: detail.record, options: options, revision: revision,
-                                           strings: strings, didChange: refreshAccount, openWorkspace: openReconciliation)
+                                           strings: strings, didChange: refreshAccount, openWorkspace: openReconciliation,
+                                           fillHeight: true)
                     .id("account-reconciliation-" + account.id)
                     .frame(minWidth: 240, maxWidth: 310, alignment: .topLeading)
             }
@@ -618,9 +632,7 @@ struct AccountsScreen: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer(minLength: 8)
-                                Text(balance.amount.display(strings))
-                                    .font(.financialAmount(.callout))
-                                    .exactAmountHelp(balance.amount)
+                                FinancialValueText(balance.amount, strings: strings)
                             }
                             .padding(.vertical, 3)
                         }
@@ -703,8 +715,8 @@ struct AccountsScreen: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func valuePanel(_ detail: LedgerAccountDetail) -> some View {
-        SectionPanel(style: .prominent) {
+    private func valuePanel(_ detail: LedgerAccountDetail, fillHeight: Bool = false) -> some View {
+        SectionPanel(style: .prominent, fillHeight: fillHeight) {
             VStack(alignment: .leading, spacing: 10) {
                 let valuation = detail.valuation
                 let last = detail.record.latestValue
@@ -775,17 +787,13 @@ struct AccountsScreen: View {
                         .font(.caption).foregroundStyle(.secondary)
                         .accessibilityIdentifier("account-value-date")
                 }
-                Spacer(minLength: 0)
             }
-            .frame(maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
     private func amountRow(_ title: String, amount: Money?, id: String = "") -> some View {
         DetailFactRow(label: title) {
-            Text(amount?.display(strings) ?? strings.text(.unavailable))
-                .font(.financialAmount(.callout))
-                .help(amount?.exactDescription ?? strings.text(.unavailable))
+            FinancialValueText(amount, strings: strings, unavailable: strings.text(.unavailable))
                 .accessibilityIdentifier(id)
         }
     }
@@ -822,29 +830,30 @@ struct AccountsScreen: View {
 
     @ViewBuilder private func holdingPanel(_ accountID: String) -> some View {
         if positionsRead.failed(for: accountID, revision: revision) {
-            ProductStateView(title: strings.account("positionLoadFailed"), symbol: "exclamationmark.triangle",
-                             detail: strings.account("retryDetail")) {
-                Button(strings.text(.retry)) { revision += 1 }
+            InlineErrorBanner(message: strings.account("positionLoadFailed"),
+                              detail: strings.account("retryDetail"),
+                              retryTitle: strings.text(.retry)) {
+                revision += 1
             }
         } else if let positions = positionsRead.value(for: accountID, revision: revision), !positions.isEmpty {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(strings.account("positions")).font(.headline)
-                    VStack(spacing: 2) {
+                    VStack(spacing: 0) {
                         AlternatingRows(positions, interactive: true) { row in
                             Button {
                                 openInstrument(row.instrumentId, accountID)
                             } label: {
-                                HStack(alignment: .firstTextBaseline) {
+                                HStack(spacing: 8) {
+                                    EntityIcon(artwork: DirectoryIcons.instrumentTypeArtwork(row.type), size: 24)
                                     VStack(alignment: .leading) {
                                         Text(row.displayName).help(row.name)
                                         Text(MoneyText.quantity(row.amounts.quantity, strings: strings))
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Text(row.amounts.currentValue?.display(strings) ?? strings.text(.unavailable))
-                                        .font(.financialAmount(.callout))
-                                        .help(row.amounts.currentValue?.exactDescription ?? strings.text(.unavailable))
+                                    FinancialValueText(row.amounts.currentValue, strings: strings,
+                                                       unavailable: strings.text(.unavailable))
                                     Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                                 }
                                 .contentShape(.rect)
@@ -876,18 +885,19 @@ struct AccountsScreen: View {
                     }
                 }
                 if cashHistoryFailed {
-                    Button(strings.text(.retry), systemImage: "arrow.clockwise") { revision += 1 }
-                        .help(strings.account("activityLoadFailed"))
+                    InlineErrorBanner(message: strings.account("activityLoadFailed"), retryTitle: strings.text(.retry)) {
+                        revision += 1
+                    }
                 } else if let cashHistory {
                     if cashHistory.isEmpty {
-                        Text(strings.account("cashHistoryEmpty")).foregroundStyle(.secondary)
+                        PanelEmptyState(title: strings.account("cashHistoryEmpty"), symbol: "clock.arrow.circlepath")
                     } else {
                         AccountCashHistoryList(rows: cashHistory, strings: strings) { id in
                             openLedger(account.id, id)
                         }
                     }
                 } else {
-                    ProgressView().controlSize(.small)
+                    PanelLoadingState(title: strings.text(.ledgerLoading), minHeight: 68)
                 }
             }
         }

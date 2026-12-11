@@ -29,16 +29,6 @@ struct LedgerPickerTrigger: View {
             nativeButton(inset: inset, iconOnly: compactPageActions)
                 .fixedSize(horizontal: true, vertical: false)
                 .pageActionGlass(horizontalInset: 0)
-        } else if case let .action(action) = presentation {
-            Button(action: action) {
-                HStack {
-                    Label(title, systemImage: symbol)
-                    if appearance == .form && fillsFormControlColumn { Spacer(minLength: 0) }
-                }
-            }
-                .accessibilityLabel(label)
-                .accessibilityValue(value)
-                .accessibilityIdentifier(accessibilityID)
         } else if appearance == .form && fillsFormControlColumn {
             nativeButton(inset: nil, iconOnly: false, fillsColumn: true)
         } else {

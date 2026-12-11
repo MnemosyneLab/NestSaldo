@@ -11,6 +11,7 @@ struct ExactAmountField: View {
     let focus: FocusState<Bool>.Binding
     let strings: AppLocalization
     let accessibilityID: String
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -40,7 +41,7 @@ struct ExactAmountField: View {
                 }
                 Label(message, systemImage: "exclamationmark.circle")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(palette.textTone(.loss))
                     .accessibilityIdentifier(accessibilityID + "-error")
             case .success(let exact) where rules.roundsForDisplay(exact, fractionScale: displayFractionDigits):
                 Text(strings.catalog("catalog.inputRoundsForDisplay"))

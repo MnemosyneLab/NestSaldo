@@ -7,6 +7,7 @@ struct AssetWaterfallChart: View {
     var selectable: (AssetWaterfallStep) -> Bool = { _ in true }
     var changeAmountStyle: MoneyText.Style = .full
     @Environment(\.themePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var hoverSpace
     @State private var hover: ChartHover?
 
@@ -21,8 +22,8 @@ struct AssetWaterfallChart: View {
 
     private func rows(compact: Bool) -> some View {
         VStack(spacing: 0) {
-            ForEach(plot.bars) { bar in
-                if bar.step.kind == .closing { Divider().padding(.vertical, 3) }
+            ForEach(Array(plot.bars.enumerated()), id: \.element.id) { index, bar in
+                if bar.step.kind == .closing || bar.step.kind == .groupSubtotal { stepDivider }
                 Group {
                     if selectable(bar.step) {
                         Button { selection = bar.id } label: { rowContent(bar, compact: compact, isSelectable: true) }
@@ -38,12 +39,50 @@ struct AssetWaterfallChart: View {
                     }
                 }
                 .accessibilityIdentifier("waterfall-step-" + bar.id)
+                let nextIsChange = index + 1 < plot.bars.count && plot.bars[index + 1].step.kind == .change
+                if bar.step.kind == .opening || (bar.step.kind == .groupSubtotal && nextIsChange) { stepDivider }
+            }
+        }
+        .overlayPreferenceValue(WaterfallTrackBounds.self) { tracks in
+            if !compact {
+                bridgeLines(tracks)
             }
         }
     }
 
+    private var stepDivider: some View {
+        Rectangle()
+            .fill(palette.panelBorder)
+            .frame(height: 0.5)
+            .padding(.vertical, 2)
+            .accessibilityHidden(true)
+    }
+
+    private func bridgeLines(_ tracks: [String: Anchor<CGRect>]) -> some View {
+        GeometryReader { geometry in
+            Path { path in
+                for (previous, next) in zip(plot.bars, plot.bars.dropFirst()) {
+                    let boundary = next.step.kind == .change ? next.start : next.end
+                    guard let from = tracks[previous.id], let to = tracks[next.id],
+                          let start = previous.end, let end = boundary else { continue }
+                    let before = geometry[from], after = geometry[to]
+                    let x = before.minX + position(start, width: before.width)
+                    let nextX = after.minX + position(end, width: after.width)
+                    // A break in the running balance is a gap, not a bridge.
+                    guard abs(nextX - x) < 0.75 else { continue }
+                    path.move(to: CGPoint(x: x, y: before.midY + barHeight(previous) / 2))
+                    path.addLine(to: CGPoint(x: nextX, y: after.midY - barHeight(next) / 2))
+                }
+            }
+            .stroke(palette.chartNeutral, style: StrokeStyle(lineWidth: 0.75, dash: [2, 3]))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     private func rowContent(_ bar: AssetWaterfallPlot.Bar, compact: Bool, isSelectable: Bool) -> some View {
-        let isHighlighted = isSelectable && (hover?.detail.id ?? selection) == bar.id
+        let isSelected = isSelectable && selection == bar.id
+        let isHovered = hover?.detail.id == bar.id
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(bar.step.row.label)
@@ -73,44 +112,47 @@ struct AssetWaterfallChart: View {
         .padding(.vertical, compact ? 5 : 3.5)
         .frame(maxWidth: .infinity)
         .background {
-            if isHighlighted {
+            if isSelected {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(palette.selectionFill)
-            } else if hover?.detail.id == bar.id {
+            } else if isHovered {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(palette.rowHover)
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovered)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isSelected)
         .contentShape(Rectangle())
     }
 
     private func detail(_ bar: AssetWaterfallPlot.Bar) -> ChartHoverDetail {
         let row = bar.step.row
-        let quality = row.state == .verified ? nil : strings.text(row.state.label)
-        let lines: [String]
-        if bar.step.showsChange {
-            let formattedAmount = strings.assetAmount(row.amount, signed: true, style: changeAmountStyle)
-            let cumulative = bar.end.map {
-                let canonical = String(format: "%.2f", $0)
-                return strings.text(.labeledValue, strings.asset("ending"),
-                                    MoneyText.format(canonical, currency: plot.currency, strings: strings))
-            }
-            lines = [formattedAmount, cumulative, quality].compactMap { $0 }
-        } else {
-            lines = [row.hoverValue(strings), quality].compactMap { $0 }
+        let tone = bar.step.showsChange ? MoneyText.changeTone(row.amount) : nil
+        let primary = bar.step.showsChange
+            ? strings.assetAmount(row.amount, signed: true, style: changeAmountStyle) : row.hoverValue(strings)
+        var rows: [ChartHoverDetail.Row] = []
+        if bar.step.showsChange, let end = bar.end {
+            let canonical = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), end)
+            rows.append(.init(strings.asset("ending"), MoneyText.format(canonical, currency: plot.currency, strings: strings)))
         }
-        return .init(id: bar.id, title: row.label, lines: lines)
+        return .init(id: bar.id, title: row.label, primary: .init(primary, tone: tone), rows: rows,
+                     status: row.state == .verified ? nil : .init(strings.text(row.state.label)))
+    }
+
+    private func position(_ value: Double, width: CGFloat) -> CGFloat {
+        let domain = plot.domain
+        let scale = max(abs(domain.lowerBound), abs(domain.upperBound))
+        let low = domain.lowerBound / scale
+        let span = domain.upperBound / scale - low
+        return 3 + CGFloat((value / scale - low) / span) * max(0, width - 6)
+    }
+
+    private func barHeight(_ bar: AssetWaterfallPlot.Bar) -> CGFloat {
+        bar.step.kind == .groupSubtotal ? 7 : 11
     }
 
     private func track(_ bar: AssetWaterfallPlot.Bar) -> some View {
         Canvas { context, size in
-            let domain = plot.domain
-            let scale = max(abs(domain.lowerBound), abs(domain.upperBound))
-            let low = domain.lowerBound / scale
-            let span = domain.upperBound / scale - low
-            func x(_ value: Double) -> CGFloat {
-                3 + CGFloat((value / scale - low) / span) * max(0, size.width - 6)
-            }
             let mid = size.height / 2
-            let axis = CGRect(x: x(0) - 0.5, y: 0, width: 1, height: size.height)
+            let axis = CGRect(x: position(0, width: size.width) - 0.5, y: 0, width: 1, height: size.height)
             context.fill(Path(axis), with: .color(palette.chartGrid))
             guard let start = bar.start, let end = bar.end else {
                 var gap = Path()
@@ -119,9 +161,9 @@ struct AssetWaterfallChart: View {
                 context.stroke(gap, with: .color(palette.chartNeutral), style: StrokeStyle(dash: [2, 4]))
                 return
             }
-            let startX = x(start)
-            let endX = x(end)
-            let height: CGFloat = bar.step.kind == .groupSubtotal ? 7 : 11
+            let startX = position(start, width: size.width)
+            let endX = position(end, width: size.width)
+            let height = barHeight(bar)
             let left = min(startX, endX)
             let width = max(2, abs(endX - startX))
             let rect = CGRect(x: left, y: mid - height / 2, width: width, height: height)
@@ -133,6 +175,7 @@ struct AssetWaterfallChart: View {
             }
         }
         .frame(height: 20)
+        .anchorPreference(key: WaterfallTrackBounds.self, value: .bounds) { [bar.id: $0] }
         .accessibilityHidden(true)
     }
 
@@ -155,5 +198,13 @@ struct AssetWaterfallChart: View {
         case -1: return palette.chartTone(.loss)
         default: return palette.chartNeutral
         }
+    }
+}
+
+private struct WaterfallTrackBounds: PreferenceKey {
+    static let defaultValue: [String: Anchor<CGRect>] = [:]
+
+    static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
+        value.merge(nextValue(), uniquingKeysWith: { first, _ in first })
     }
 }

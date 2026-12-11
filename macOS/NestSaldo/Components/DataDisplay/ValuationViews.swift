@@ -30,6 +30,7 @@ struct MetricCard: View {
             )
             .lineLimit(1)
             .minimumScaleFactor(0.55)
+            .exactAmountHelp(value.amount)
             .alignmentGuide(.financialAmountCenter) { $0[VerticalAlignment.center] }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(strings.text(.labeledValue, title, display ?? strings.text(.unavailable)))

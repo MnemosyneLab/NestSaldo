@@ -67,6 +67,7 @@ struct ReviewRuleEditor: View {
                         if merge == nil && !archived { trialPanel(spec, catalog: catalog) }
                     } else if issue == nil {
                         ProgressView(strings.text(.ledgerLoading)).controlSize(.small)
+                            .frame(maxWidth: .infinity, minHeight: 150)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -106,52 +107,73 @@ struct ReviewRuleEditor: View {
 
     private func fields(_ spec: Binding<ReviewRuleSpec>, catalog: LedgerFormContext) -> some View {
         let mode = spec.wrappedValue.target.kind
-        return VStack(alignment: .leading, spacing: 10) {
-            LabeledContent(strings.review("name")) {
-                TextField(strings.review("name"), text: $name).labelsHidden().accessibilityIdentifier("review-rule-name")
-            }
-            Toggle(strings.review("enabled"), isOn: $enabled)
-            FormPickerRow(title: strings.review("severity"), selection: $severity, options: ["p0", "p1", "p2"]) {
-                strings.review("priority." + $0)
-            }
-            FormPickerRow(title: strings.review("target"), selection: Binding(
-                get: { spec.wrappedValue.target.kind },
-                set: { spec.wrappedValue.target = .init(kind: $0, instrumentIds: $0 == "instruments" ? [] : nil) }
-            ), options: ["all_current", "instruments"], accessibilityID: "review-rule-target") {
-                strings.review($0 == "all_current" ? "allCurrent" : "selectedInstruments")
-            }
-            if mode == "instruments" {
-                reviewInstrumentPicker(selection: spec.target.instrumentIds, items: catalog.instruments ?? [],
-                                       strings: strings, id: "review-rule-target-instruments")
-            }
-            Text(strings.review("positiveHoldings")).font(.caption).foregroundStyle(.secondary)
-            let timezones = Set(TimeZone.knownTimeZoneIdentifiers + [spec.wrappedValue.schedule.timezone]).sorted()
-            LabeledContent(strings.review("timezone")) {
-                EntitySearchPicker(title: strings.review("timezone"),
-                                   options: timezones.map { EntitySearchOption(id: $0, title: $0, detail: "") },
-                                   selection: Binding(get: { spec.wrappedValue.schedule.timezone },
-                                                      set: { if let id = $0 { spec.wrappedValue.schedule.timezone = id } }),
-                                   strings: strings, accessibilityID: "review-rule-timezone", allowsClearing: false)
-            }
-            FormPickerRow(title: strings.review("trigger"), selection: Binding(
-                get: { spec.wrappedValue.triggerPolicy.kind },
-                set: { mode in
-                    spec.wrappedValue.triggerPolicy = switch mode {
-                    case "consecutive": .init(kind: mode, count: 3)
-                    case "rolling": .init(kind: mode, windowDays: 7, minHits: 3)
-                    default: .init()
-                    }
+        return VStack(alignment: .leading, spacing: 12) {
+            formSection("rule.group.basics") {
+                LabeledContent(strings.review("name")) {
+                    TextField(strings.review("name"), text: $name).labelsHidden().accessibilityIdentifier("review-rule-name")
                 }
-            ), options: ["single", "consecutive", "rolling"]) { strings.review($0) }
-            if spec.wrappedValue.triggerPolicy.kind == "consecutive" {
-                integer("consecutiveDays", value: spec.triggerPolicy.count, fallback: 3)
+                LabeledContent(strings.review("enabled")) {
+                    Toggle(strings.review("enabled"), isOn: $enabled).labelsHidden()
+                }
+                FormPickerRow(title: strings.review("severity"), selection: $severity, options: ["p0", "p1", "p2"]) {
+                    strings.review("priority." + $0)
+                }
             }
-            if spec.wrappedValue.triggerPolicy.kind == "rolling" {
-                integer("windowDays", value: spec.triggerPolicy.windowDays, fallback: 7)
-                integer("minHits", value: spec.triggerPolicy.minHits, fallback: 3)
+            formSection("rule.group.scope") {
+                FormPickerRow(title: strings.review("target"), selection: Binding(
+                    get: { spec.wrappedValue.target.kind },
+                    set: { spec.wrappedValue.target = .init(kind: $0, instrumentIds: $0 == "instruments" ? [] : nil) }
+                ), options: ["all_current", "instruments"], accessibilityID: "review-rule-target") {
+                    strings.review($0 == "all_current" ? "allCurrent" : "selectedInstruments")
+                }
+                if mode == "instruments" {
+                    reviewInstrumentPicker(selection: spec.target.instrumentIds, items: catalog.instruments ?? [],
+                                           strings: strings, id: "review-rule-target-instruments")
+                }
+                Text(strings.review("positiveHoldings")).font(.caption).foregroundStyle(.secondary)
+                let timezones = Set(TimeZone.knownTimeZoneIdentifiers + [spec.wrappedValue.schedule.timezone]).sorted()
+                LabeledContent(strings.review("timezone")) {
+                    EntitySearchPicker(title: strings.review("timezone"),
+                                       options: timezones.map { EntitySearchOption(id: $0, title: $0, detail: "") },
+                                       selection: Binding(get: { spec.wrappedValue.schedule.timezone },
+                                                          set: { if let id = $0 { spec.wrappedValue.schedule.timezone = id } }),
+                                       strings: strings, accessibilityID: "review-rule-timezone", allowsClearing: false)
+                }
             }
-            Text(strings.review("dailyConditions")).font(.headline)
-            ReviewPredicateEditor(strings: strings, catalog: catalog, node: spec.predicate, depth: 0)
+            formSection("rule.group.condition") {
+                FormPickerRow(title: strings.review("trigger"), selection: Binding(
+                    get: { spec.wrappedValue.triggerPolicy.kind },
+                    set: { mode in
+                        spec.wrappedValue.triggerPolicy = switch mode {
+                        case "consecutive": .init(kind: mode, count: 3)
+                        case "rolling": .init(kind: mode, windowDays: 7, minHits: 3)
+                        default: .init()
+                        }
+                    }
+                ), options: ["single", "consecutive", "rolling"]) { strings.review($0) }
+                if spec.wrappedValue.triggerPolicy.kind == "consecutive" {
+                    integer("consecutiveDays", value: spec.triggerPolicy.count, fallback: 3)
+                }
+                if spec.wrappedValue.triggerPolicy.kind == "rolling" {
+                    integer("windowDays", value: spec.triggerPolicy.windowDays, fallback: 7)
+                    integer("minHits", value: spec.triggerPolicy.minHits, fallback: 3)
+                }
+                Text(strings.review("dailyConditions")).font(.subheadline.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                ReviewPredicateEditor(strings: strings, catalog: catalog, node: spec.predicate, depth: 0)
+            }
+        }
+    }
+
+    private func formSection<Content: View>(_ key: String, @ViewBuilder content: () -> Content) -> some View {
+        let rows = content()
+        return SectionPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(strings.review(key)).font(.headline).accessibilityAddTraits(.isHeader)
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 10) { rows }
+                }
+            }
         }
     }
 
@@ -300,9 +322,12 @@ private struct ReviewPredicateEditor: View {
     let catalog: LedgerFormContext
     @Binding var node: ReviewPredicate
     let depth: Int
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
-        SectionPanel(style: .inset) {
+        let isGroup = node.leaf == nil
+        let isNested = depth > 0
+        SectionPanel(style: isNested ? .standard : .inset) {
             VStack(alignment: .leading, spacing: 10) {
                 if let leaf = Binding($node.leaf) {
                     ReviewLeafEditor(strings: strings, catalog: catalog, leaf: leaf)
@@ -352,6 +377,18 @@ private struct ReviewPredicateEditor: View {
                     }
                 }
             }
+            .padding(.leading, isGroup ? 6 : 0)
+        }
+        .overlay(alignment: .leading) {
+            if isGroup {
+                Capsule()
+                    .fill(node.group == "any" ? palette.textTone(.warning) : palette.accent)
+                    .frame(width: 2.5)
+                    .padding(.vertical, 10)
+                    .padding(.leading, 5)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
@@ -362,6 +399,8 @@ private struct ReviewLeafEditor: View {
     let strings: AppLocalization
     let catalog: LedgerFormContext
     @Binding var leaf: ReviewPredicate.Leaf
+    @FocusState private var thresholdFocused: Bool
+    private static let amountRules = DecimalDraftRules(allowsNegative: false, integerDigits: 12, fractionDigits: 4)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -390,11 +429,12 @@ private struct ReviewLeafEditor: View {
             default:
                 FormPickerRow(title: strings.review("operator"), selection: text($leaf.comparison, fallback: ">"),
                               options: [">", ">=", "<", "<="]) { $0 }
-                LabeledContent(strings.review("value")) {
-                    TextField(strings.review("value"), text: text($leaf.value)).labelsHidden().monospacedDigit()
-                }
                 if ["amount", "cost"].contains(leaf.metric) {
                     let currency = leaf.currency ?? catalog.baseCurrency
+                    ExactAmountField(title: strings.review("value"), draft: numericDraft, currency: currency,
+                                     rules: Self.amountRules, displayFractionDigits: Self.amountRules.fractionDigits,
+                                     showError: leaf.value?.isEmpty == false && !thresholdFocused,
+                                     focus: $thresholdFocused, strings: strings, accessibilityID: "review-rule-threshold")
                     LabeledContent(strings.review("currency")) {
                         EntitySearchPicker.currency(title: strings.review("currency"),
                                                     codes: Set(catalog.currencies + [currency]).sorted(),
@@ -406,12 +446,28 @@ private struct ReviewLeafEditor: View {
                         strings.review($0 == "native" ? "nativeCurrency" : "convertOnDay")
                     }
                 } else {
+                    LabeledContent(strings.review("value")) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            TextField(strings.review("value"), text: numericDraft).labelsHidden().monospacedDigit()
+                                .accessibilityHint("%")
+                                .accessibilityIdentifier("review-rule-threshold")
+                            Text(verbatim: "%").foregroundStyle(.secondary).accessibilityHidden(true)
+                        }
+                    }
                     FormPickerRow(title: strings.review("lookbackDays"), selection: Binding(
                         get: { leaf.lookbackDays ?? 30 }, set: { leaf.lookbackDays = $0 }
                     ), options: [7, 30, 90, 180, 365]) { strings.review("daysCount", strings.count($0)) }
                 }
             }
         }
+    }
+
+    private var numericDraft: Binding<String> {
+        let separator = strings.locale.decimalSeparator ?? "."
+        return Binding(
+            get: { (leaf.value ?? "").replacingOccurrences(of: ".", with: separator) },
+            set: { leaf.value = $0.replacingOccurrences(of: separator, with: ".") }
+        )
     }
 
     private func text(_ value: Binding<String?>, fallback: String = "") -> Binding<String> {

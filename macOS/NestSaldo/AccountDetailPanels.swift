@@ -71,6 +71,8 @@ struct AccountCashHistoryList: View {
     let strings: AppLocalization
     let openActivity: (String) -> Void
 
+    @Environment(\.themePalette) private var palette
+    @Environment(\.colorScheme) private var scheme
     @State private var compact = true
 
     private var changeLabel: String { strings.account("cashChange") }
@@ -78,25 +80,43 @@ struct AccountCashHistoryList: View {
     private var balanceLabel: String { strings.account("cashBalanceAfter") }
 
     var body: some View {
-        LazyVStack(spacing: 0) {
-            if !compact {
-                columns(linked: false) {
-                    Text(strings.ledger("kind"))
-                } change: {
-                    Text(changeLabel)
-                } date: {
-                    Text(dateLabel)
-                } balance: {
-                    Text(balanceLabel)
+        DataTableCard {
+            LazyVStack(spacing: 0) {
+                if !compact {
+                    columns(linked: false) {
+                        Text(strings.ledger("kind"))
+                    } change: {
+                        Text(changeLabel)
+                    } date: {
+                        Text(dateLabel)
+                    } balance: {
+                        Text(balanceLabel)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(DataTableStyle.headerBackground(scheme: scheme))
+                    .accessibilityHidden(true)
+                    Rectangle()
+                        .fill(DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
+                        .frame(height: 0.5)
+                        .accessibilityHidden(true)
                 }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .accessibilityHidden(true)
-            }
-            ForEach(rows.enumerated(), id: \.element.id) { index, row in
-                record(row).alternatingDataRow(index)
+                ForEach(rows.enumerated(), id: \.element.id) { index, row in
+                    record(row)
+                        .background(index.isMultiple(of: 2) ? .clear :
+                            DataTableStyle.zebraFill(scheme: scheme, increasedContrast: palette.increasedContrast))
+                        .overlay(alignment: .bottom) {
+                            if index < rows.count - 1 {
+                                Rectangle()
+                                    .fill(DataTableStyle.rowDivider(scheme: scheme, increasedContrast: palette.increasedContrast))
+                                    .frame(height: 0.5)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                }
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width < 540 } action: { compact = $0 }
@@ -206,12 +226,9 @@ struct AccountCashHistoryList: View {
     }
 
     private func amount(_ text: String, value: Money?, tone: ProductTone? = nil) -> some View {
-        Text(text)
-            .font(.financialAmount(.callout))
-            .financialValueTone(tone)
+        FinancialValueText(text, role: .row, tone: tone, help: value?.exactDescription)
             .lineLimit(1)
             .minimumScaleFactor(0.65)
-            .exactAmountHelp(value)
     }
 }
 

@@ -25,7 +25,7 @@ struct OverviewComposition: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if rows.isEmpty {
-                    Text(strings.text(.compositionEmpty)).foregroundStyle(.secondary).padding(.vertical, 8)
+                    PanelEmptyState(title: strings.text(.compositionEmpty), symbol: "chart.pie")
                 } else {
                     CategoryDonutChart(rows: rows, side: side.plotSide, strings: strings, selection: $selection,
                                        showsProvisionalQuality: false, categoryArtwork: DirectoryIcons.assetClassArtwork)
@@ -296,7 +296,7 @@ struct OverviewAllocation: View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 Text(strings.catalog("catalog.overview.allocationTitle"))
-                    .font(.title3.weight(.semibold))
+                    .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 diagram
                 coverage
@@ -329,18 +329,39 @@ struct OverviewAllocation: View {
         return VStack(alignment: .leading, spacing: 10) {
             AssetSankeyChart(data: data, strings: strings, selection: $selected)
             if let node, node.level == .account {
-                HStack {
-                    Button(strings.text(.labeledValue, strings.history("openAccount"), node.label)) { openAccount(node.entityID) }
-                        .accessibilityIdentifier("overview-allocation-open-account")
-                    if overview.holdingLabels?.contains(where: { $0.accountId == node.entityID }) == true {
-                        Button(strings.text(.investmentAssets)) { openInvestments(node.entityID) }
-                            .accessibilityIdentifier("overview-allocation-open-investments")
+                SectionPanel(style: .inset) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(node.label).font(.subheadline.weight(.semibold))
+                            Spacer(minLength: 4)
+                            FinancialValueText(data.rowsByID[node.id]?.amount, strings: strings)
+                            Button(strings.catalog("catalog.clear"), systemImage: "xmark") { selected = nil }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
+                                .help(strings.catalog("catalog.clear"))
+                        }
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { accountActions(node) }
+                            VStack(alignment: .leading, spacing: 6) { accountActions(node) }
+                        }
                     }
                 }
             }
         }
         .onChange(of: nodes.map(\.id), initial: true) {
             if let selected, !nodes.contains(where: { $0.id == selected }) { self.selected = nil }
+        }
+    }
+
+    @ViewBuilder private func accountActions(_ node: AssetFlowNode) -> some View {
+        Button(strings.history("openAccount")) { openAccount(node.entityID) }
+            .buttonStyle(.link)
+            .accessibilityIdentifier("overview-allocation-open-account")
+        if overview.holdingLabels?.contains(where: { $0.accountId == node.entityID }) == true {
+            Button(strings.text(.investmentAssets)) { openInvestments(node.entityID) }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("overview-allocation-open-investments")
         }
     }
 
