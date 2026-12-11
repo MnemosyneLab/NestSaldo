@@ -26,6 +26,10 @@ The first native macOS release is in preparation. See the
 
 ### Changed during native development
 
+- Refine native cards, charts, ledger details and editors, with shared status
+  styling, pinned headers in long chart tables and layouts for narrow windows.
+- Refresh onboarding, settings, Directory and Data Maintenance, including
+  compact detail feedback and a fixed action row during ledger setup.
 - Read-only portfolio inspection uses the ledger's FX provider and quote age
   limit. Data Maintenance refreshes valuations after a background repair
   saves new quotes or snapshots, and polls a smaller progress response.
