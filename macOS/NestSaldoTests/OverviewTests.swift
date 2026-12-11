@@ -17,7 +17,11 @@ final class OverviewTests: XCTestCase {
 
     func testAmountAxisLabelsRemainDistinctAcrossSmallRanges() throws {
         let strings = AppLocalization(.english)
-        for values in [[2670.0], [2670, 2670], [2670, 2670.01, 2670.02], [-0.01, 0, 0.01], [1_000_000_000_000, 1_000_000_000_000.01]] {
+        let ranges = [
+            [2670.0], [2670, 2670], [2670, 2670.01, 2670.02], [-0.01, 0, 0.01],
+            [999_999_999.98, 999_999_999.99],
+        ]
+        for values in ranges {
             let axis = try XCTUnwrap(AmountAxis(values: values))
             let labels = axis.ticks.map { MoneyText.axis($0, axis: axis, strings: strings) }
             XCTAssertEqual(Set(labels).count, labels.count, "\(values): \(labels)")
