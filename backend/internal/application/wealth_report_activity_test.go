@@ -72,6 +72,18 @@ func TestWealthReportActivityAccountsAndEvents(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(again, rows) {
 		t.Fatal("input ordering changed the saved breakdown", again, err)
 	}
+	if analysis.SavingsRate == nil {
+		t.Fatal("fully recorded income and spending should support a savings rate")
+	}
+	assets.Days[0].ValuationAwaitingConfirmation = true
+	if recordedCashFlowsComparable(assets.Days, nil) {
+		t.Fatal("unconfirmed valuation supported a savings rate")
+	}
+	assets.Days[0].ValuationAwaitingConfirmation = false
+	assets.Days[0].ValuationMissing = true
+	if recordedCashFlowsComparable(assets.Days, nil) {
+		t.Fatal("missing valuation supported a savings rate")
+	}
 }
 
 func TestWealthReportActivityExactFXAndNative(t *testing.T) {

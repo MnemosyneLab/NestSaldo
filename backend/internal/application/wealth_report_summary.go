@@ -15,7 +15,7 @@ func recordedCashFlowsComparable(days []domain.ComponentDay, exchanges []WealthR
 	}
 	income := false
 	for _, day := range days {
-		if day.Status != domain.CompletenessOK {
+		if day.Status != domain.CompletenessOK || day.ValuationMissing || day.ValuationAwaitingConfirmation {
 			return false
 		}
 		for _, key := range []domain.AttributionBucket{domain.BucketAdjustment, domain.BucketResidual} {
