@@ -19,7 +19,7 @@
 - [C bridge contract](../bridge/README.md)
 - [Continuous integration](../.github/CI.md)
 
-## Design proposals
+## Feature design
 
 - [Wealth reports and multi-currency analysis (中文)](wealth-reports-design.md)
 

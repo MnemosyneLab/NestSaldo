@@ -20,6 +20,28 @@ Saved snapshot status and revision are available separately from replayed histor
 The Asset Concentration treemap follows the displayed date and can group by
 asset category or by individual assets, including cash.
 
+## Wealth reports
+
+Open **Insights → Wealth reports** for weekly, monthly, quarterly and annual
+periods. Overview also links to last month. A preview runs through the latest
+closed day in the ledger time zone. Select a finished period and choose
+**Generate report** to save it. Switch between the household in its base currency
+and individual currencies to inspect balances without translating them.
+A partial change includes only comparable items. Income, spending and
+investment returns use the household view. Links open the current ledger.
+
+After backdating a record, choose **Generate reports… → Regenerate from a date**
+and select the earliest effective date involved. This includes the period
+containing that date and later saved reports. Check the selected periods
+before running the batch. A ledger change can flag every report for
+verification. You can also recalculate the entire pending set.
+
+Each report is committed separately. Stopping a batch keeps completed
+reports. If the underlying facts are unchanged, regeneration updates the
+verification time. When they change, use **Compare versions** to check
+opening and closing net worth and changes by currency. The ledger keeps
+the latest three versions of each report and includes them in backups.
+
 ## Accounts, Ledger Activity and Investment Assets
 
 | Page | Actions |

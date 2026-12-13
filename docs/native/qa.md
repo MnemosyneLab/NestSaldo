@@ -549,6 +549,35 @@ direction, snapshot state and revisions, and ledger rows for comparison.
 The focused Go tests use deterministic fake providers for bounded partial
 outcomes. Provider behavior on the network has separate acceptance.
 
+## Native Wealth Reports QA
+
+Run the report checks on isolated ledgers with the pinned Go toolchain.
+
+```sh
+(cd backend && go test -mod=readonly -count=1 -run '^TestWealthReport' ./internal/application ./internal/infrastructure/sqlite)
+scripts/tests/test-native-wealth-reports
+```
+
+The bridge check creates a synthetic history starting in 2024. It generates
+the annual report first, then shorter periods. It posts a leap-day correction
+through the normal ledger preview and confirmation flow, verifies both
+versions after reopening, compares the March opening and closing changes
+and checks that March's net change stays flat. Only fixture setup and the
+explicit deposit steps may change ledger facts. Other fixtures exercise
+multi-currency valuation, missing rates, attribution gaps, previews and dates.
+
+For a window check, follow the shared QA process and isolation instructions
+in [local development](../development.md#build-the-debug-qa-app). Use a fresh
+`return-trend-scroll` fixture. Open Wealth reports, generate a closed weekly
+report and inspect USD from the native-currency rows. Return to the list,
+open Generate reports, inspect the missing weeks and run the batch. Verify
+the saved count against the selected rows. Repeat generation to check that
+unchanged reports stay on the same version. Check the other three period
+tabs, trend tables and their date ranges in a narrow window. For a new
+ledger with no closed day, confirm that generation is unavailable.
+Check version comparison, navigation to the current ledger, and VoiceOver
+separately on a desktop host.
+
 ## Native Wealth History QA
 
 Run the production Swift/C/Go checks with the small synthetic ledgers:
