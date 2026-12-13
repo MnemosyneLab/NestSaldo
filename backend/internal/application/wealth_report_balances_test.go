@@ -387,3 +387,28 @@ func TestWealthReportBalancesCapturedHistoryIncludesArchivedAccount(t *testing.T
 		t.Fatal("replaying an unchanged starting point changed the evidence")
 	}
 }
+
+func TestWealthReportBalancesConfirmedManualPriceWithUnverifiedFX(t *testing.T) {
+	id := domain.NewHouseholdID()
+	broker := analysisAccount(id, "SGD", domain.TrackingHoldings, domain.RoleAsset)
+	input := wealthBalanceFixture(t, broker)
+	instrument, holding := domain.NewInstrumentID(), domain.NewHoldingID()
+	price := domain.InstrumentQuote{ID: domain.NewInstrumentQuoteID(), InstrumentID: instrument, Currency: "SGD", SourceKind: domain.QuoteSourceManual, EffectiveDate: "2026-08-01"}
+	fx := domain.FXQuote{ID: domain.NewFXQuoteID(), BaseCurrency: "SGD", QuoteCurrency: "CNY", EffectiveDate: "2026-08-01", SourceKind: domain.QuoteSourceProvider}
+	input.InstrumentQuotes, input.FXQuotes = []domain.InstrumentQuote{price}, []domain.FXQuote{fx}
+	priceID, fxID, reason := price.ID.String(), fx.ID.String(), snapshotHistoryCoverageMissingReason
+	opening := wealthItem(broker, "SGD", "100", "500")
+	opening.HoldingID, opening.InstrumentID, opening.QuoteID, opening.FXQuoteID = &holding, &instrument, &priceID, &fxID
+	closing := opening
+	closing.Complete, closing.MissingReason = false, &reason
+	input.Snapshots = []domain.DailyValuationSnapshot{wealthClose("2026-08-01", opening), wealthClose("2026-08-02", closing)}
+	report := wealthBalances(t, input, "2026-08-02")
+	requireWealthAmount(t, report.Household.Closing.NetWorth, "CNY", "500", "ok", true)
+	requireWealthAmount(t, report.Currencies[0].Closing.NetWorth, "SGD", "100", "ok", false)
+	if report.Household.GrowthRate != nil || report.Currencies[0].GrowthRate == nil || *report.Currencies[0].GrowthRate != "0" {
+		t.Fatal("unverified FX must not affect the native growth rate")
+	}
+	input.InstrumentQuotes[0].SourceKind = domain.QuoteSourceProvider
+	ambiguous := wealthBalances(t, input, "2026-08-02")
+	requireWealthAmount(t, ambiguous.Currencies[0].Closing.NetWorth, "SGD", "100", "ok", true)
+}

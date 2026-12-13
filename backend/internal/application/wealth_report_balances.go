@@ -317,7 +317,12 @@ func wealthBalanceLeaf(item domain.DailyValuationSnapshotItem, evidence snapshot
 		}
 		if issue.Kind == domain.MissingHistoryCoverage {
 			p.base.estimated = p.base.known
-			p.native.estimated = p.native.known && item.InstrumentID != nil
+			// A selected manual instrument price needs no market-day
+			// coverage. With both stamps present, a coverage-only gap in
+			// this case belongs to the translation, not the holding.
+			fxOnly := coverageOnlySnapshotItem(item) && component.FXEvidence != nil &&
+				component.PriceEvidence != nil && component.PriceEvidence.Source == domain.QuoteSourceManual
+			p.native.estimated = p.native.known && item.InstrumentID != nil && !fxOnly
 		}
 	}
 	source.Estimated = p.base.estimated || p.native.estimated
