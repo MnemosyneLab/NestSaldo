@@ -23,6 +23,8 @@ enum WealthReportsBridgeChecks {
         case "report-backfill": try await deposit(paths, day: "2024-02-29", amount: "12.3456")
         case "report-update": try await generate(paths, updating: true)
         case "reopen": try await reopen(paths)
+        case "report-topics-setup": try await setupTopics(paths)
+        case "report-topics": try await checkTopics(paths)
         case "asset-changes-balanced": try await balanced(paths)
         case "asset-changes": try await checkAttribution(paths)
         case "partial": try await partial(paths)
@@ -67,6 +69,80 @@ enum WealthReportsBridgeChecks {
             initialAmount: "0", includeInNetWorth: true, includeInPortfolio: false, includeInLiquidAssets: false,
             ownerIds: [owner.id], ownershipPercentages: nil))
         try await deposit(paths, day: "2024-02-28", amount: "100")
+    }
+
+    // A separate ledger leaves the leap-day version and freshness checks intact.
+    private static func setupTopics(_ paths: LedgerPaths) async throws {
+        try await setup(paths)
+        try await deposit(paths, day: "2024-03-01", amount: "10000")
+        let options = try await AccountClient.options(paths)
+        let ledger = try await LedgerClient.options(paths)
+        guard let owner = options.members.first, let cash = ledger.accounts.first?.account,
+              cash.name == bank else { throw ReportCheckFailure(description: "missing synthetic cash") }
+        func account(_ name: String, loan: Bool) async throws -> String {
+            let saved = try await AccountClient.create(paths, input: AccountCreateRequest(
+                name: name, accountType: loan ? "loan" : "bank_account", balanceSheetRole: loan ? "liability" : "asset",
+                trackingMode: "balance", defaultCurrency: "CNY", institutionId: nil, groupId: nil,
+                note: nil, openedOn: options.historyStartDate, initialAmount: "0",
+                includeInNetWorth: true, includeInPortfolio: false, includeInLiquidAssets: false,
+                ownerIds: [owner.id], ownershipPercentages: nil))
+            return saved.id
+        }
+        let debt = try await account("Synthetic loan", loan: true)
+        let savings = try await account("Synthetic savings", loan: false)
+        var draw = LedgerChangeRequest(kind: "debt_draw")
+        draw.debtAccountId = debt
+        draw.cashAccountId = cash.id
+        draw.principal = "1250"
+        draw.principalCurrency = "CNY"
+        draw.effectiveAt = "2024-03-02T09:00:00Z"
+        var transfer = LedgerChangeRequest(kind: "cash_transfer")
+        transfer.fromAccountId = cash.id
+        transfer.toAccountId = savings
+        transfer.sent = "350.0156"
+        transfer.received = transfer.sent
+        transfer.sentCurrency = "CNY"
+        transfer.receivedCurrency = "CNY"
+        transfer.effectiveAt = "2024-03-03T09:00:00Z"
+        var pay = draw
+        pay.kind = "debt_payment"
+        pay.interestOrFee = "2.5"
+        pay.interestOrFeeCurrency = "CNY"
+        pay.effectiveAt = "2024-03-04T09:00:00Z"
+        for command in [draw, transfer, pay] {
+            let plan = try await LedgerClient.preview(paths, operation: "record", command: command)
+            _ = try await LedgerClient.confirm(paths, planID: plan.planId)
+        }
+    }
+
+    private static func checkTopics(_ paths: LedgerPaths) async throws {
+        let list = try await WealthReportsClient.list(paths, weekStart: "monday")
+        guard list.householdName == household, let year = try targets(list).first, year.period.kind == "year" else {
+            throw ReportCheckFailure(description: "missing synthetic year")
+        }
+        let result = try await WealthReportsClient.generate(paths, year.period)
+        let saved = try await WealthReportsClient.read(paths, year.period, version: result.version)
+        for detail in [result, saved] {
+            let total = Money(amount: "10097.5", currency: "CNY")
+            let allocation = detail.allocations?.first { $0.household }
+            try require(allocation?.closing.money == total && allocation?.classes.first?.closingShare == "1" &&
+                        allocation?.classes.first?.openingShare == nil && detail.balances.household.closing.netWorth.money == total,
+                        "loan principal or a transfer inflated household assets")
+            try require(detail.debt?.count == 2, "missing household or original CNY debt")
+            for debt in detail.debt ?? [] {
+                try require(debt.accounts.count == 1 && debt.borrowed.amount == "1250" && debt.principalPaid.amount == "1250" &&
+                            debt.interestAndFees.amount == "2.5" && debt.accounts.first?.closing.amount == "0" &&
+                            debt.accounts.first?.events.count == 3, "repayment and fees were lost or doubled")
+            }
+            let move = detail.events?.household.first
+            try require(detail.events?.household.count == 1 && move?.kind == "cash_transfer" &&
+                        move?.money == Money(amount: "350.0156", currency: "CNY") && move?.otherMoney == move?.money &&
+                        move?.otherName == "Synthetic savings", "expected a single paired transfer")
+            try require(detail.events?.milestones.map(\.kind) == ["net_positive", "net_threshold", "debt_zero"] &&
+                        detail.events?.milestones.map(\.after.date) == ["2024-02-28", "2024-03-01", "2024-03-04"],
+                        "annual milestone dates disagree with the ledger")
+        }
+        print("Annual report: principal, fees, paired transfer, positive assets and three dated milestones checked after archival.")
     }
 
     private static func deposit(_ paths: LedgerPaths, day: String, amount: String) async throws {
@@ -277,6 +353,16 @@ enum WealthReportsBridgeChecks {
                     outbound?.money == Money(amount: "-3", currency: "USD"),
                     "native conversions were not split into independently denominated amounts")
         let pair = result.analysis.exchanges.first
+        let householdAllocation = result.allocations?.first { $0.household }
+        let nativeUSD = result.allocations?.first { !$0.household && $0.currency == "USD" }
+        try require(householdAllocation?.currencies.first { $0.key == "USD" }?.closing.money == Money(amount: "186", currency: "CNY") &&
+                    nativeUSD?.closing.money == Money(amount: "31", currency: "USD") && nativeUSD?.currencies.isEmpty == true,
+                    "USD assets mixed converted values with original currency")
+        for currency in ["CNY", "USD"] {
+            let entries = result.events?.currencies.first { $0.currency == currency }?.top
+            try require(entries?.filter { $0.activityId == pair?.activityId }.count == 1,
+                        "exchange must appear once in each original currency")
+        }
         try require(result.analysis.exchanges.count == 1 && pair?.date == result.period.to &&
                     pair?.sold == Money(amount: "3", currency: "USD") && pair?.bought == Money(amount: "15", currency: "CNY") &&
                     balances.sources.contains { !$0.opening && $0.currency == "USD" && $0.nativeAmount == "24" &&
@@ -286,7 +372,14 @@ enum WealthReportsBridgeChecks {
     }
 
     private static func partial(_ paths: LedgerPaths) async throws {
-        let balances = try await preview(paths).balances
+        let result = try await preview(paths)
+        let balances = result.balances
+        let householdAllocation = result.allocations?.first { $0.household }
+        let euro = result.allocations?.first { !$0.household && $0.currency == "EUR" }
+        try require(householdAllocation?.closing.status == "partial" &&
+                    householdAllocation?.classes.allSatisfy { $0.closingShare == nil } == true &&
+                    euro?.closing.amount == "20" && euro?.classes.first?.closingShare == "1",
+                    "partial household values or missing FX generated misleading weights")
         let total = balances.household.closing
         let eur = balances.currencies.first { $0.currency == "EUR" }
         let usd = balances.currencies.first { $0.currency == "USD" }

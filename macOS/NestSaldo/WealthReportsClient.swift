@@ -158,6 +158,65 @@ struct WealthReportMonthlyHistory: Decodable, Sendable {
     let averageChange, averageSavings, averageInvestmentReturn: Money?
 }
 
+struct WealthReportAllocation: Decodable, Sendable {
+    let currency: String
+    let household: Bool
+    let opening, closing: WealthReportAmount
+    let classes, institutions, currencies: [WealthReportAllocationRow]
+}
+
+struct WealthReportAllocationRow: Decodable, Sendable {
+    let key, name: String
+    let opening, closing: WealthReportAmount
+    let change: Money?
+    let openingShare, closingShare, shareChange: String?
+}
+
+struct WealthReportDebt: Decodable, Sendable {
+    let currency: String
+    let household: Bool
+    let borrowed, principalPaid, interestAndFees: WealthReportAmount
+    let accounts: [WealthReportDebtAccount]
+}
+
+struct WealthReportDebtAccount: Decodable, Sendable {
+    let accountId, accountName, accountType: String
+    let opening, closing, change, openingOverpayment, closingOverpayment: WealthReportAmount
+    let borrowed, principalPaid, interestAndFees: WealthReportAmount
+    let events: [WealthReportDebtEvent]
+}
+
+struct WealthReportDebtEvent: Decodable, Sendable {
+    let activityId, date, kind: String
+    let reversal: Bool
+    let amount: WealthReportAmount
+    let nativeAmount: Money?
+}
+
+struct WealthReportEvents: Decodable, Sendable {
+    struct Currency: Decodable, Sendable {
+        let currency: String
+        let top: [WealthReportEvent]
+    }
+
+    let household, unpriced: [WealthReportEvent]
+    let currencies: [Currency]
+    let milestones: [WealthReportMilestone]
+}
+
+struct WealthReportEvent: Decodable, Sendable {
+    let activityId, date, kind, accountId, name: String
+    let money: Money
+    let otherAccountId, otherName, fxId: String?
+    let otherMoney, base: Money?
+}
+
+struct WealthReportMilestone: Decodable, Sendable {
+    let kind: String
+    let before, after: WealthReportPoint
+    let threshold: Money?
+}
+
 struct WealthReportDetail: Decodable, Sendable {
     let period: WealthReportPeriod
     let timezone, householdName: String
@@ -172,6 +231,9 @@ struct WealthReportDetail: Decodable, Sendable {
     let periodComparisons: [WealthReportPeriodComparison]?
     let highlights: WealthReportHighlights?
     let monthlyHistory: WealthReportMonthlyHistory?
+    let allocations: [WealthReportAllocation]?
+    let debt: [WealthReportDebt]?
+    let events: WealthReportEvents?
 
     func analysis(for nativeCurrency: String?) -> WealthReportAnalysis? {
         guard let nativeCurrency else { return analysis }

@@ -52,7 +52,7 @@ case "$kind" in
         clients=("$app/WealthReportsClient.swift" "$app/LedgerClient.swift" "$app/AccountClient.swift" "$app/AccountServices.swift" "$app/DirectoryClient.swift")
         scenarios=(asset-changes asset-changes-balanced partial wealth-boundary accounts-empty)
         mutation_scenario=report-history
-        cases=(report-setup report-first report-backfill report-update reopen "${scenarios[@]}") ;;
+        cases=(report-setup report-first report-backfill report-update reopen report-topics-setup report-topics "${scenarios[@]}") ;;
     asset-changes)
         source=AssetChangesBridgeChecks
         clients=("${asset_change_clients[@]}")
@@ -136,7 +136,7 @@ run_checks() {
         mv "$run/complete/preferences.json" "$run/complete/seeded-preferences.json"
     elif [[ "$kind" == wealth-reports ]]; then
         # Use the real first-launch path to establish a fixed leap-year history.
-        mkdir "$run/$mutation_scenario"
+        mkdir "$run/$mutation_scenario" "$run/report-topics"
     fi
     archive="${NESTSALDO_BRIDGE_ARCHIVE:-$build/libnestsaldo.a}"
     if [[ -n "${NESTSALDO_BRIDGE_ARCHIVE:-}" ]]; then
@@ -164,10 +164,11 @@ run_checks() {
         esac
         evidence="$run/$scenario"
         if [[ "$kind" == wealth-reports ]]; then
+            case "$check" in report-topics*) scenario=report-topics ;; esac
             evidence="$run/$check"
             digest_scope=reports
             # Only these explicit fixture operations may alter financial facts.
-            case "$check" in report-setup|report-backfill) digest_scope="" ;; esac
+            case "$check" in report-setup|report-backfill|report-topics-setup) digest_scope="" ;; esac
         fi
         if [[ -n "$digest_scope" ]]; then
             ledger_facts_digest "$run/$scenario/ledger.sqlite3" "$digest_scope" > "$evidence-facts-before.sha256"
