@@ -249,9 +249,11 @@ enum MoneyText {
         percentage(exact, strings: strings, signed: true)
     }
 
-    static func ratio(_ exact: String, strings: AppLocalization, signed: Bool = false) -> String {
+    static func ratio(_ exact: String, strings: AppLocalization, signed: Bool = false,
+                      preservesPrecision: Bool = false) -> String {
         guard let digits = Digits(exact) else { return strings.text(.notAvailableMark) }
-        return percentage(digits.canonical(shifting: 2), strings: strings, signed: signed)
+        return percentage(digits.canonical(shifting: 2), strings: strings, signed: signed,
+                          preservesPrecision: preservesPrecision)
     }
 
     static func basisPoints(_ value: Int, strings: AppLocalization) -> String {

@@ -20,6 +20,100 @@ Saved snapshot status and revision are available separately from replayed histor
 The Asset Concentration treemap follows the displayed date and can group by
 asset category or by individual assets, including cash.
 
+## Wealth reports
+
+Open **Insights → Wealth reports** for weekly, monthly, quarterly and annual
+periods. Overview also links to last month. A preview covers closed days in
+the ledger time zone and saves no version. Choose **Generate report** for a
+finished period. You can generate a year before generating any of its months.
+Missing weeks use the current first day of the week. Previously saved weeks
+keep their original boundaries when you view or regenerate them.
+
+**Household total** translates balances to the base currency. Choose a
+currency under **Net worth by currency** to see balances and holdings
+in that currency, including their changes, recorded cash flows
+and investment returns. Exchange records show both legs. Exchanging money
+does not count as income or spending. A missing rate can leave the household
+total incomplete while the original currency amount remains available.
+Check **Valuation sources** for missing prices, rates and estimates. A partial
+change covers only comparable items.
+
+Expand **Largest entries and totals by account** to trace up to three large
+income or spending entries. Entries show their signed contribution. Account
+totals show spending as a cost and deduct refunds. The recorded savings rate
+requires positive income, traceable cash flows and a reconciled breakdown.
+Links open the current ledger. Asset Changes and Return Analysis may omit
+amounts with missing rates.
+
+If an account was archived or its inclusion in net worth changed, the
+transactions and the balances used for analysis can cover different accounts.
+When the report flags this mismatch, use the verified balances. Cash flows,
+attribution and investment performance are unavailable for the affected
+scope. Other currencies and earlier periods are checked separately.
+
+Below the chart, expand the topics available for the selected scope.
+
+- **Asset allocation changes** groups positive assets by class or institution.
+  Household totals also group them by original currency. Both dates use the
+  directory captured when the report was generated. Each date has its own
+  denominator. Missing or estimated valuations can hide shares and changes
+  in percentage points.
+- **Debt and repayments** lists balances owed, borrowing, principal repaid
+  and interest or fees. Expand **Account totals and entries** to inspect
+  the records. A card payment in excess of the amount owed can create an
+  asset. A dash indicates insufficient evidence to verify an amount.
+- **Notable transactions** ranks up to three transfers, conversions, buys,
+  sells or cash dividends by size. A transfer has one entry with both legs.
+  The household ranking uses the outgoing amount at the transaction rate.
+  Up to three recent entries with missing rates appear separately.
+- **Annual milestones** in the household view links to the days around a
+  verified change to positive net worth, a new threshold or zero debt.
+  Thresholds start at 10,000 in the household currency and increase tenfold.
+  The report shows the first crossing of the highest new threshold in the
+  observed period. Missing daily evidence suppresses the affected milestone.
+
+Household highlights rank daily changes for weeks and months. Quarterly
+reports show monthly contributions and can show the largest decline from a
+peak, including cash flows. Annual reports show contributions by month and
+quarter and rank complete, comparable months. A monthly report can show up to
+12 preceding months. Each average needs six consecutive comparable months.
+
+**Compare with earlier periods** uses the ledger facts captured with the
+report. It shows the previous period when available. Monthly and quarterly
+reports can also compare the same period a year earlier. Preview comparisons
+use the same number of closed days where possible. A shorter reference shows
+the values side by side without a calculated difference.
+
+After an upgrade, earlier reports can be marked for review. Regenerate them
+to include the new analysis. Each version keeps its original comparisons.
+A backdated entry can change last year's figures and create a new version
+even if this year's closing net worth stays the same.
+
+After backdating a record, choose **Review reports…** to see the saved
+periods that need verification. A dated change flags the period containing
+that ledger day and later periods, including any later opening balances.
+The list, detail and batch preview show the earliest possible day and the
+reason when known. A correction follows the original transaction date.
+An ordinary reversal uses the day it takes effect.
+
+Changes to the portfolio directory or market coverage can affect earlier
+reports. If the history is incomplete or the scope is unknown, review the
+whole pending set. To choose a date yourself, use **Generate reports… →
+Regenerate from a date**. You can adjust the periods before recalculating.
+
+Each report is saved separately. **Stop after this report** keeps completed
+work. Rechecking an unchanged report updates its verification time. When
+the contents change, use **Compare versions** to inspect revisions to the
+same period's opening net worth, closing net worth and net change for the
+household or a single currency. The ledger keeps the latest three versions
+of each report and includes them in backups.
+
+Reading a report follows the latest saved version after a batch finishes.
+Selecting an older version keeps it open until you switch versions. If that
+version has since been removed, return to the latest version. After quitting
+the app, reopen the batch sheet to select any remaining work. Generation and
+updates are manual.
+
 ## Accounts, Ledger Activity and Investment Assets
 
 | Page | Actions |

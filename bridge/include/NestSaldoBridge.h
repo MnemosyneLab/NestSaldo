@@ -48,6 +48,7 @@ void nestsaldo_release(nestsaldo_buffer *buffer);
 #include "NestSaldoInvestment.h"
 #include "NestSaldoMaintenance.h"
 #include "NestSaldoWealthHistory.h"
+#include "NestSaldoWealthReports.h"
 #include "NestSaldoAssetChanges.h"
 #include "NestSaldoReturnAnalysis.h"
 #include "NestSaldoPreferences.h"

@@ -19,6 +19,12 @@
 - [C bridge contract](../bridge/README.md)
 - [Continuous integration](../.github/CI.md)
 
+## Feature design
+
+- [Wealth reports and multi-currency analysis (中文)](wealth-reports-design.md) ·
+  [V1.2 scope and remaining work](wealth-reports-design.md#本次交付与暂停点) ·
+  [PR #80 verification](wealth-reports-design.md#pr-80-验证记录)
+
 ## Releases
 
 - [Download the NestSaldo 2.0.1 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1)

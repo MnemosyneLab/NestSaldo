@@ -214,7 +214,7 @@ struct AppSidebar: View {
                             }
                         rows([.overview, .accounts, .investments], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
                         group(.activity, pages: [.reviews, .transactions], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
-                        group(.insights, pages: [.assetHistory, .returns, .assetChanges], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
+                        group(.insights, pages: [.wealthReports, .assetHistory, .returns, .assetChanges], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
 
                         Spacer(minLength: 6)
                             .contentShape(Rectangle())
@@ -325,6 +325,7 @@ struct AppSidebar: View {
         case .overview:
             OverviewScreen(paths: paths, strings: strings, navigation: overviewNavigation,
                            openAccount: openAccount, openAccounts: openOverviewAccounts, openInvestments: openInvestments,
+                           openLastMonthReport: { navigate(.wealthReports) { router.reportsNavigation.openLastMonth() } },
                            openWealthHistory: openOverviewHistory, openMaintenance: openOverviewMaintenance,
                            openLedger: openOverviewLedger, checks: checksNavigation, openChecks: openChecks)
         case .accounts:
@@ -338,6 +339,12 @@ struct AppSidebar: View {
         case .investments:
             InvestmentsScreen(paths: paths, strings: strings, navigation: investmentNavigation, openAccount: openAccount,
                               openLedger: openInstrumentLedger, selectInstrument: selectInstrument)
+        case .wealthReports:
+            WealthReportsScreen(paths: paths, strings: strings, weekStart: windowPreferences.saved?.weekStart ?? "monday",
+                                navigation: router.reportsNavigation,
+                                openHistory: openWealthHistoryFromChanges, openChanges: openChangesFromReturns,
+                                openReturns: openReturnsFromChanges, openActivity: openOverviewLedger,
+                                openAccount: openAccount, openMaintenance: openOverviewMaintenance)
         case .assetHistory:
             WealthHistoryScreen(paths: paths, strings: strings, navigation: historyNavigation,
                                 openLedger: openHistoryLedger, openAccount: openAccount,
@@ -866,7 +873,7 @@ private struct SidebarLabelStyle: LabelStyle {
 enum SidebarPage: String {
     case overview, accounts, investments
     case reviews, transactions
-    case assetHistory, returns, assetChanges
+    case wealthReports, assetHistory, returns, assetChanges
     case directory, maintenance, settings
 
     var observesLedger: Bool { self != .settings }
@@ -878,6 +885,7 @@ enum SidebarPage: String {
         case .investments: .investmentAssets
         case .reviews: .tasks
         case .transactions: .ledgerActivity
+        case .wealthReports: .wealthReports
         case .assetHistory: .wealthHistory
         case .returns: .returnAnalysis
         case .assetChanges: .assetChanges
@@ -894,6 +902,7 @@ enum SidebarPage: String {
         case .investments: "chart.pie"
         case .reviews: "checklist"
         case .transactions: "list.bullet.rectangle"
+        case .wealthReports: "doc.text"
         case .assetHistory: "calendar"
         case .returns: "chart.xyaxis.line"
         case .assetChanges: "arrow.left.arrow.right"

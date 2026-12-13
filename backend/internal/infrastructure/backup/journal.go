@@ -249,7 +249,7 @@ func verifyOrRollbackReplacement(liveDBPath string, journal Journal, store *sett
 	err := sqlite.PrepareRestoreJournalCandidate(context.Background(), liveDBPath)
 	var verified *sqlite.DB
 	if err == nil {
-		verified, err = sqlite.OpenReadOnlyForVerify(liveDBPath)
+		verified, err = openVerifiedBackupDatabase(context.Background(), liveDBPath)
 	}
 	if err != nil {
 		// Without an original main file, retain both the invalid/missing live
@@ -440,7 +440,7 @@ func fileExists(path string) bool {
 }
 
 func VerifyExtractedDatabase(ctx context.Context, path string) error {
-	db, err := sqlite.OpenReadOnlyForVerify(path)
+	db, err := openVerifiedBackupDatabase(ctx, path)
 	if err != nil {
 		return err
 	}

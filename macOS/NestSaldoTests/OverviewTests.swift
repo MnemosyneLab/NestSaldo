@@ -300,6 +300,83 @@ final class OverviewTests: XCTestCase {
     }
 }
 
+extension OverviewTests {
+    private func reportWeek(_ rule: String, version: Int = 0) -> WealthReportRow {
+        let start = rule == "monday" ? "2026-10-26" : "2026-10-25"
+        let end = rule == "monday" ? "2026-11-01" : "2026-10-31"
+        let period = WealthReportPeriod(id: "week/\(start)/\(end)/\(rule)", kind: "week", weekStart: rule,
+                                        start: start, end: end, from: start, to: end, openingDate: "",
+                                        openingBasis: "starting_point", preview: false, available: true)
+        return WealthReportRow(period: period, version: version, stale: version > 0, staleFrom: nil,
+                               staleReason: nil, generatedAt: "", closing: nil, change: nil)
+    }
+
+    @MainActor
+    func testWealthReportWeekRuleRecoversAfterPreferenceChange() {
+        let navigation = WealthReportsNavigation()
+        let monday = reportWeek("monday", version: 1)
+        navigation.selection.kind = "week"
+        navigation.selection.year = "2025"
+        navigation.selection.weekRule = "sunday"
+        navigation.reconcileWeeks([monday], weekStart: "monday")
+        XCTAssertNil(navigation.selection.weekRule)
+        XCTAssertEqual(navigation.selection.year, "")
+
+        navigation.open(monday)
+        navigation.reconcileWeeks([monday, reportWeek("sunday")], weekStart: "sunday")
+        XCTAssertEqual(navigation.selection.weekRule, "monday")
+        XCTAssertEqual(navigation.selection.periodID, monday.id)
+        navigation.open(reportWeek("sunday"))
+        navigation.reconcileWeeks([monday], weekStart: "monday")
+        XCTAssertNil(navigation.selection.periodID)
+    }
+
+    func testWealthReportBatchUsesDefaultWeekForMissingAndRetainsOlderRulesForUpdates() {
+        XCTAssertTrue(ReportBatchMode.missing.includes(reportWeek("sunday"), weekStart: "sunday"))
+        XCTAssertFalse(ReportBatchMode.missing.includes(reportWeek("monday"), weekStart: "sunday"))
+        let saved = reportWeek("monday", version: 1)
+        XCTAssertFalse(ReportBatchMode.missing.includes(saved, weekStart: "monday"))
+        XCTAssertTrue(ReportBatchMode.stale.includes(saved, weekStart: "sunday"))
+        XCTAssertTrue(ReportBatchMode.existing.includes(saved, weekStart: "sunday"))
+    }
+
+    @MainActor
+    func testWealthReportFollowsBatchUpdatesUnlessReadingHistory() {
+        let navigation = WealthReportsNavigation()
+        navigation.open(reportWeek("monday", version: 1))
+        let newer = reportWeek("monday", version: 2)
+        XCTAssertEqual(navigation.reading.version(for: newer), 2)
+        navigation.reading.selectVersion(1, latest: 2)
+        XCTAssertEqual(navigation.reading.version(for: newer), 1)
+        navigation.reading.compare = true
+        navigation.reading.comparisonVersion = 2
+        navigation.reading.currency = "USD"
+        navigation.reading.followLatest()
+        XCTAssertEqual(navigation.reading.version(for: reportWeek("monday", version: 4)), 4)
+        XCTAssertFalse(navigation.reading.compare)
+        XCTAssertNil(navigation.reading.comparisonVersion)
+        XCTAssertEqual(navigation.reading.currency, "USD")
+        navigation.reading.selectVersion(4, latest: 4)
+        XCTAssertEqual(navigation.reading.version(for: reportWeek("monday", version: 5)), 5)
+    }
+
+    @MainActor
+    func testWealthReportScopeAndRatioPresentation() {
+        let scope = WealthReportSummaryFact(key: "scope", driver: nil, money: nil)
+        for language in AppLanguage.allCases where language != .system {
+            let strings = AppLocalization(language)
+            XCTAssertEqual(strings.reportSummary([scope], currency: "USD"), strings.wealthReport("summary.scope"))
+        }
+        let strings = AppLocalization(.english)
+        let tiny = FinancialValueText(reportRatio: "0.00001", strings: strings)
+        XCTAssertEqual(tiny.text, "0.001%")
+        XCTAssertEqual(tiny.helpText, "0.001%")
+        let drawdown = FinancialValueText(reportRatio: "0.012345", strings: strings)
+        XCTAssertEqual(drawdown.text, "1.23%")
+        XCTAssertEqual(drawdown.helpText, "1.2345%")
+    }
+}
+
 // Resume reads explicitly under the macOS QA unit-test host, with no live ledger.
 @MainActor
 private final class ControlledRead<Input: Sendable, Output: Sendable> {

@@ -1,0 +1,305 @@
+import SwiftUI
+
+// Keep expanded topics and their controls in the visit snapshot so opening
+// evidence and navigating back restores the reader's place.
+struct WealthReportTopicState {
+    enum Grouping { case classes, institutions, currencies }
+    var grouping = Grouping.classes
+    var allocation = false
+    var debt = false
+    var events = false
+    var milestones = false
+    var debtDetails: Set<String> = []
+}
+
+private struct ReportColumns<Value: View>: View {
+    let labels: [String]
+    @ViewBuilder let value: (Int) -> Value
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(labels.indices, id: \.self) { index in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(labels[index]).font(.caption).foregroundStyle(.secondary)
+                        value(index)
+                    }
+                    .fixedSize()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(labels.indices, id: \.self) { index in
+                    LabeledContent(labels[index]) {
+                        VStack(alignment: .trailing, spacing: 2) { value(index) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct WealthReportTopics<ActivityLink: View>: View {
+    let strings: AppLocalization
+    let detail: WealthReportDetail
+    let currency: String
+    let household: Bool
+    @Binding var state: WealthReportTopicState
+    let activityLink: (String, String) -> ActivityLink
+    let openAccount: (String) -> Void
+    let openDay: (String) -> Void
+    let openChanges: () -> Void
+    let checkFX: (String, String) -> Void
+
+    var body: some View {
+        // Household and native scopes can have the very same currency code.
+        if let value = detail.allocations?.first(where: { $0.household == household && $0.currency == currency }) {
+            topic("allocation", expanded: $state.allocation) { allocation(value) }
+        }
+        if let value = detail.debt?.first(where: { $0.household == household && $0.currency == currency }),
+           !value.accounts.isEmpty {
+            topic("debt", expanded: $state.debt) { debt(value) }
+        }
+        if let events = detail.events {
+            let ranked = household ? events.household : events.currencies.first { $0.currency == currency }?.top ?? []
+            let unpriced = household ? events.unpriced : []
+            if !ranked.isEmpty || !unpriced.isEmpty {
+                topic("events", expanded: $state.events) { importantEvents(ranked, unpriced: unpriced) }
+            }
+            if household && detail.period.kind == "year" && !events.milestones.isEmpty {
+                topic("milestones", expanded: $state.milestones) { milestones(events.milestones) }
+            }
+        }
+    }
+
+    private func topic(_ key: String, expanded: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
+        SectionPanel {
+            DisclosureGroup(isExpanded: expanded) {
+                VStack(alignment: .leading, spacing: 10) { content() }.padding(.top, 8)
+            } label: {
+                Text(strings.wealthReport(key + ".title")).font(.headline)
+            }
+            .disclosureIdentifier("wealth-report-" + key)
+        }
+    }
+
+    private func hint(_ key: String) -> some View {
+        Text(strings.wealthReport(key)).font(.callout).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func accountLink(_ id: String, name: String) -> some View {
+        Button(name.isEmpty ? id : name) { openAccount(id) }
+            .buttonStyle(.link)
+            .disabled(id.isEmpty)
+            .help(strings.wealthReport("viewAccount"))
+    }
+
+    private func amounts(_ labels: [String], _ values: [WealthReportAmount], showChange: Bool = false) -> some View {
+        ReportColumns(labels: labels) { index in
+            WealthReportValue(amount: values[index], strings: strings, change: showChange && index == labels.count - 1,
+                              colorBySign: false)
+        }
+    }
+}
+
+// MARK: - Asset allocation
+
+private extension WealthReportTopics {
+    typealias Grouping = WealthReportTopicState.Grouping
+
+    @ViewBuilder func allocation(_ value: WealthReportAllocation) -> some View {
+        let options: [Grouping] = household ? [.classes, .institutions, .currencies] : [.classes, .institutions]
+        let active = options.contains(state.grouping) ? state.grouping : .classes
+        let selection = Binding(get: { active }, set: { state.grouping = $0 })
+        let rows = switch active {
+        case .classes: value.classes
+        case .institutions: value.institutions
+        case .currencies: value.currencies
+        }
+        hint("allocation.hint")
+        amounts([strings.wealthReport("allocation.opening"), strings.wealthReport("allocation.closing")],
+                [value.opening, value.closing])
+        GlassSegmentedPicker(title: strings.wealthReport("allocation.group"), selection: selection,
+                             options: options, accessibilityID: "wealth-report-allocation-group") { option in
+            switch option {
+            case .classes: strings.asset("assetClass")
+            case .institutions: strings.account("institution")
+            case .currencies: strings.asset("currency")
+            }
+        }
+        if active == .institutions { hint("allocation.directory") }
+        if rows.isEmpty { hint("allocation.empty") }
+        ForEach(rows, id: \.key) { row in
+            Divider()
+            Text(groupName(row, by: active)).font(.subheadline.weight(.semibold))
+            ReportColumns(labels: [strings.wealthReport("allocation.openShare"),
+                                   strings.wealthReport("allocation.closeShare"),
+                                   strings.wealthReport("allocation.deltaShare")]) { index in
+                if index == 2 {
+                    FinancialValueText(reportAmount: row.change, strings: strings, signed: true, role: .rowMedium)
+                    FinancialValueText(reportRatio: row.shareChange, strings: strings, signed: true,
+                                       points: true, role: .caption)
+                } else {
+                    WealthReportValue(amount: index == 0 ? row.opening : row.closing, strings: strings)
+                    FinancialValueText(reportRatio: index == 0 ? row.openingShare : row.closingShare,
+                                       strings: strings, role: .caption)
+                }
+            }
+        }
+        Button(strings.wealthReport("viewChanges"), action: openChanges).buttonStyle(.link)
+    }
+
+    func groupName(_ row: WealthReportAllocationRow, by group: Grouping) -> String {
+        switch group {
+        case .classes:
+            return row.key.isEmpty || row.key == "unknown" ? strings.account("composition.unknown") : strings.assetClass(row.key)
+        case .institutions:
+            if row.key.isEmpty { return strings.account("noInstitution") }
+            return row.name.isEmpty ? strings.wealthReport("allocation.unknownInstitution") : row.name
+        case .currencies:
+            return row.key.isEmpty ? strings.wealthReport("unknownCurrency") : row.key
+        }
+    }
+}
+
+// MARK: - Debt
+
+private extension WealthReportTopics {
+    var debtLabels: [String] {
+        ["borrow", "payment", "interestOrFee"].map { strings.wealthReport("debt." + $0) }
+    }
+
+    @ViewBuilder func debt(_ value: WealthReportDebt) -> some View {
+        hint("debt.hint")
+        amounts(debtLabels, [value.borrowed, value.principalPaid, value.interestAndFees])
+        ForEach(value.accounts, id: \.accountId) { account in
+            Divider()
+            HStack(alignment: .firstTextBaseline) {
+                accountLink(account.accountId, name: account.accountName)
+                Text(strings.account("type." + account.accountType)).font(.caption).foregroundStyle(.secondary)
+            }
+            amounts([strings.wealthReport("debt.opening"), strings.wealthReport("debt.closing"),
+                     strings.wealthReport("debt.change")], [account.opening, account.closing, account.change],
+                    showChange: true)
+            if [account.openingOverpayment, account.closingOverpayment].contains(where: {
+                $0.status != "ok" || $0.estimated || MoneyText.direction(of: $0.amount) != 0
+            }) {
+                amounts([strings.wealthReport("debt.openingCredit"), strings.wealthReport("debt.closingCredit")],
+                        [account.openingOverpayment, account.closingOverpayment])
+            }
+            if !account.events.isEmpty { debtActivity(account) }
+        }
+    }
+
+    func debtActivity(_ account: WealthReportDebtAccount) -> some View {
+        let key = account.accountId
+        let expanded = Binding(get: { state.debtDetails.contains(key) }, set: { isOpen in
+            if isOpen { state.debtDetails.insert(key) } else { state.debtDetails.remove(key) }
+        })
+        return DisclosureGroup(isExpanded: expanded) {
+            amounts(debtLabels, [account.borrowed, account.principalPaid, account.interestAndFees])
+            // An activity can have multiple components, e.g. principal and fees.
+            ForEach(account.events.indices, id: \.self) { index in
+                let event = account.events[index]
+                let kind = strings.wealthReport("debt." + event.kind)
+                let title = event.reversal ? strings.ledger("kind.reversal") + " · " + kind : kind
+                Divider()
+                LabeledContent {
+                    VStack(alignment: .trailing, spacing: 3) {
+                        WealthReportValue(amount: event.amount, strings: strings)
+                        if let native = event.nativeAmount, native.currency != event.amount.currency || event.amount.money == nil {
+                            Text(strings.history("nativeAmount")).font(.caption).foregroundStyle(.secondary)
+                            FinancialValueText(reportAmount: native, strings: strings, signed: false, role: .caption)
+                        }
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                        activityLink(event.activityId, event.date)
+                    }
+                }
+            }
+        } label: {
+            Text(strings.wealthReport("debt.details"))
+        }
+        .disclosureIdentifier("wealth-report-debt-events-" + key)
+    }
+}
+
+// MARK: - Events and annual milestones
+
+private extension WealthReportTopics {
+    @ViewBuilder func importantEvents(_ ranked: [WealthReportEvent], unpriced: [WealthReportEvent]) -> some View {
+        if !ranked.isEmpty {
+            hint(household ? "events.household" : "events.native")
+            ForEach(ranked, id: \.activityId) { event($0, unpriced: false) }
+        }
+        if !unpriced.isEmpty {
+            Text(strings.wealthReport("events.unpriced")).font(.subheadline.weight(.semibold))
+            hint("events.unpricedHint")
+            ForEach(unpriced, id: \.activityId) { event($0, unpriced: true) }
+        }
+    }
+
+    @ViewBuilder func event(_ item: WealthReportEvent, unpriced: Bool) -> some View {
+        Divider()
+        Text(strings.ledger("kind." + item.kind)).font(.subheadline.weight(.semibold))
+        activityLink(item.activityId, item.date)
+        LabeledContent {
+            FinancialValueText(reportAmount: item.money, strings: strings, signed: false)
+        } label: {
+            HStack {
+                if item.otherMoney != nil { Text(strings.wealthReport("events.out")) }
+                accountLink(item.accountId, name: item.name)
+            }
+        }
+        if let other = item.otherMoney {
+            LabeledContent {
+                FinancialValueText(reportAmount: other, strings: strings, signed: false)
+            } label: {
+                HStack {
+                    Text(strings.wealthReport("events.in"))
+                    if let id = item.otherAccountId { accountLink(id, name: item.otherName ?? "") }
+                }
+            }
+        }
+        if household, let base = item.base, base.currency != item.money.currency {
+            LabeledContent(strings.wealthReport("translated", base.currency)) {
+                FinancialValueText(reportAmount: base, strings: strings, signed: false)
+                    .help(item.fxId ?? base.exactDescription)
+            }
+        } else if unpriced {
+            Button(strings.wealthReport("checkDate", strings.civilDate(item.date))) {
+                checkFX(item.money.currency, item.date)
+            }
+            .buttonStyle(.link)
+        }
+    }
+
+    @ViewBuilder func milestones(_ values: [WealthReportMilestone]) -> some View {
+        hint("milestones.hint")
+        ForEach(values, id: \.kind) { item in
+            Divider()
+            if let threshold = item.threshold {
+                Text(strings.wealthReport("milestones.net_threshold", MoneyText.audit(threshold, strings: strings)))
+                    .font(.subheadline.weight(.semibold))
+            } else {
+                Text(strings.wealthReport("milestones." + item.kind)).font(.subheadline.weight(.semibold))
+            }
+            milestonePoint(item.before)
+            milestonePoint(item.after)
+        }
+    }
+
+    func milestonePoint(_ point: WealthReportPoint) -> some View {
+        let day = strings.civilDate(point.date)
+        return LabeledContent {
+            FinancialValueText(reportAmount: point.money, strings: strings, signed: false)
+        } label: {
+            Button(day) { openDay(point.date) }
+                .buttonStyle(.link)
+                .help(strings.wealthReport("currentDay", day))
+        }
+    }
+}

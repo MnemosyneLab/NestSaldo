@@ -549,6 +549,82 @@ direction, snapshot state and revisions, and ledger rows for comparison.
 The focused Go tests use deterministic fake providers for bounded partial
 outcomes. Provider behavior on the network has separate acceptance.
 
+## Native Wealth Reports QA
+
+Run the report checks on isolated ledgers with the pinned Go toolchain.
+
+```sh
+(cd backend && go test -mod=readonly -count=1 -run '^Test(WealthReport|AnalysisOriginAfterSkippedDate)' ./internal/application ./internal/infrastructure/sqlite)
+scripts/tests/test-native-wealth-reports
+```
+
+The Go tests cover attribution by currency, incomplete data, comparisons,
+archive rollback and backup restore. They also exercise a same-day account
+archive with offsetting cash flows, a clock rollback into a published period,
+a skipped civil date and a damaged retained version inside a valid backup.
+The latter must fail before a restore replaces the existing ledger.
+The hosted `OverviewTests` suite checks the week filter after a preference
+change, which weeks a batch selects, following the latest version and the
+account-scope warning. The [Swift bridge checks](../../macOS/Checks/WealthReportsBridgeChecks.swift)
+run without a window. The runner compares financial facts before and after
+each case except fixture setup and the explicit backfill.
+
+- The 2024 case generates the year first. Posting CNY 12.3456 on 29 February
+  leaves January at V1 and flags the affected week, February, March, Q1 and
+  the year from that date. Updating one report leaves the others pending.
+  Repeating an unchanged report keeps its version. After reopening, March V2
+  has CNY 12.3456 more at both boundaries and zero net change. Each version
+  retains its own February comparison. Neither claims a six-month average.
+- Assertions cover recorded savings rates, income by account, weekly rankings,
+  monthly contributions to Q1 and an annual trend with 366 days, 12 monthly
+  contributions and four quarterly contributions.
+  Switching to Sunday weeks keeps the saved Monday week readable.
+- A separate `report-topics` ledger records a CNY 1,250 loan, full repayment,
+  CNY 2.50 of interest or fees and an internal transfer of CNY 350.0156.
+  Check the generated and archived annual report for CNY 10,097.50 in
+  positive assets, one paired transfer, independent household and native
+  debt totals, and three milestone dates. Only the setup case writes
+  transactions in this ledger.
+- Weekly previews save no version. `asset-changes-balanced` checks CNY 270
+  for the household, CNY 84 and USD 31 in original currencies, both legs of
+  the USD 3 to CNY 15 exchange, its single appearance in each currency
+  ranking and quote IDs. It also checks USD 31 against its CNY 186
+  allocation. `partial` checks the known
+  CNY 115 subtotal, EUR 20 without a rate, USD −1 debt and a missing price
+  alongside a genuine zero. Other cases check household attribution gaps,
+  local midnight, exclusion of today and the first ledger day.
+
+Run the following window checks separately on a logged-in Mac. Follow the
+[QA process and isolation instructions](../development.md#build-the-debug-qa-app)
+and use a fresh synthetic ledger for each case.
+
+1. Open **Wealth reports** for the week containing yesterday on
+   `asset-changes-balanced`. Switch between **Household total** and USD,
+   inspect both exchange legs and check **Valuation sources**. On `partial`,
+   verify that EUR remains visible and the household total is marked partial.
+   On `accounts-empty`, verify that generation is unavailable.
+2. On `return-trend-scroll`, save a closed week. Under **Generate reports…**,
+   select missing weeks, stop after a report and resume. Check the saved
+   count against the selection and repeat generation to verify that versions
+   stay unchanged. Check the monthly, quarterly and annual tabs, trend
+   tables, comparison dates and VoiceOver labels in a narrow window.
+3. On a fresh `return-trend-scroll`, save three consecutive closed weeks.
+   Record income on **Zero balance** in the middle week. Check the posting
+   date and reason in the list, detail and **Review reports…** preview.
+   Only the middle and last weeks should be pending. Recalculate and reopen
+   the ledger. Expect V1, V2 and V2 with no pending reports. Use **Compare
+   versions** to check the later week's opening balance. Trace the middle
+   week's new income to the current ledger.
+4. On another `return-trend-scroll` fixture, use the zero-balance account
+   for a CNY 10,320.10 deposit. Add a CNY loan, draw and repay CNY 1,250
+   with CNY 2.50 of costs, and transfer CNY 350.0156 to a savings account.
+   Use distinct closed days in the same year. In the annual household
+   report, switch between class, institution and currency. Inspect the
+   loan entries, transfer legs and threshold date. The USD view should
+   retain the credit card and omit CNY transfers and household milestones.
+   The native CNY view should retain the transfer and omit USD debt.
+   Repeat with a fresh ledger in a second window size and appearance.
+
 ## Native Wealth History QA
 
 Run the production Swift/C/Go checks with the small synthetic ledgers:

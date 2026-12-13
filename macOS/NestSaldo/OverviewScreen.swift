@@ -327,6 +327,7 @@ struct OverviewScreen: View {
     let openAccount: (String) -> Void
     let openAccounts: (LedgerAccountFilter) -> Void
     let openInvestments: (String) -> Void
+    let openLastMonthReport: () -> Void
     let openWealthHistory: (String?, WealthHistoryRange?) -> Void
     let openMaintenance: (MarketTarget?, WealthHistoryRange?) -> Void
     let openLedger: (String?, String?, String?) -> Void
@@ -531,6 +532,9 @@ struct OverviewScreen: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            Button(strings.catalog("catalog.wealthReports.lastMonth"), action: openLastMonthReport)
+                .buttonStyle(.link)
+                .accessibilityIdentifier("overview-last-month-report")
         }
     }
 

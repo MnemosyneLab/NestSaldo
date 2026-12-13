@@ -93,6 +93,90 @@ zero rate. When there is no supported return amount, the amount is absent
 and the cumulative trend has a gap. Periods can retain a linked rate on
 the eligible days when the existing rate-coverage threshold is met.
 
+### Wealth reports
+
+A management session can call `nestsaldo_wealth_reports_list` with `weekStart`
+(`monday` or `sunday`) to discover periods, including earlier saved week rules.
+Pass the opaque `id` and an explicit `preview` boolean to
+`nestsaldo_wealth_report_generate`. A preview uses only closed ledger days
+and never creates a version. A mismatched preview flag, including a preview
+that crossed its closing midnight, requires refreshing the list.
+
+For a published period, `nestsaldo_wealth_report_read` takes `id` and `version`.
+Zero reads the current version. To compare two published versions, call
+`nestsaldo_wealth_report_compare` with `id`, a positive `fromVersion` and
+`toVersion` (zero selects the latest). The response identifies the versions
+used and omits deltas between incomparable amounts. A detail contains one household balance sheet,
+separate native-currency series, price and FX references, attribution, paired
+exchanges and independently calculated investment returns including cash.
+Amounts use decimal strings and carry their own currency. A partial change
+is a comparable subtotal. An empty amount with unavailable status is unknown.
+The caller can repeat generation for each selected period, refreshing the
+index afterwards to check for remaining stale versions.
+
+Reports generated under `household-closed-days/3` or later can include the following
+fields. Treat missing fields as unavailable, including on earlier versions.
+
+- `analysis` describes the household. Each `nativeAnalysis` entry has a
+  `currency` and its own `analysis`. Select it by code, even when that code
+  matches the household base currency. A missing conversion rate can leave
+  the household partial while a native amount is known. Native drivers
+  `fx_in` and `fx_out` separate exchange principal from other flows.
+- Each analysis can carry ordered `summary` facts for localization, a
+  `savingsRate` ratio and `activity` containing account totals and up to three
+  ranked entries. Entry amounts are signed contributions. Account expenses
+  are costs net of refunds. Omit the rate when the evidence is insufficient
+  or recorded income is nonpositive.
+- `highlights` and `monthlyHistory` use household net worth. Daily and
+  subperiod changes include cash flows. Monthly history also carries recorded
+  savings and investment returns. Each average requires six consecutive
+  reliable values for that metric immediately before the reported month.
+- `periodComparisons` compares the current period with `previous` and, for
+  months and quarters, `yearAgo` when available. Monetary metrics use the
+  currency of their series. `savingsRate` and `returnRate` are ratios. A
+  `delta` of `0.01` for either is one percentage point. A monetary growth
+  `rate` requires a positive reference. A shorter preview reference sets
+  `comparable` to false and omits differences and growth rates.
+
+Policy `household-closed-days/4` adds three optional fields. For both
+`allocations` and `debt`, match on **both** `household` and `currency`.
+
+- `allocations` gives opening and closing positive assets and rows by
+  class, institution and, for the household, original currency. The
+  decimal strings `openingShare`, `closingShare` and `shareChange` are
+  ratios. A change of `0.01` represents one percentage point. Unverified
+  or zero denominators have no share.
+- `debt` carries borrowed principal, principal paid and combined interest
+  and fees. Accounts also carry balances, overpayments and ledger events.
+  Events can share an activity ID when a payment has several components.
+  Native evidence may survive a missing conversion. Totals are rounded
+  independently from individual entries.
+- `events` contains the top household transactions, recent `unpriced`
+  transactions, ranked lists by currency and annual `milestones`. A paired
+  transfer keeps both original amounts. Each milestone contains dated
+  `before` and `after` points. Only `net_threshold` includes `threshold`.
+
+Policy `household-closed-days/5` checks account eligibility at transaction
+time against the accounts included in the analysis. A `scope` summary fact
+means these differ. Attribution, recorded cash flows and investment returns
+are unavailable for the affected scope, even when omitted transactions
+would cancel. Verified balances and unaffected currencies remain available.
+Reference periods are checked independently.
+
+Reference values come from the ledger at generation time and are saved
+with that version. No prior report needs to exist. A backfill that changes
+only a reference can produce a new version. The version comparison endpoint
+can compare compatible balance sheets across policies 2 through 5.
+
+A pending row and its latest detail have `stale: true`. The optional
+`staleReason` is `activity`, `valuation`, `price`, `fx` or `multiple` when the
+earliest possible `staleFrom` ledger day is known. That date may precede
+the period because opening balances can change. A rule change (`policy`),
+uncertain scope (`unverified`) or a superseded version (`history`) has no
+date. These fields describe verification status and do not change the
+stored report body. Clients should still offer verification when the reason
+is missing or unfamiliar.
+
 ### Backup destination and platform support
 
 A new backup requires an unused filename. To replace an existing backup, the
