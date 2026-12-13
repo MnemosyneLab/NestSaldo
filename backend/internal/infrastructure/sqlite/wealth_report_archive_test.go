@@ -1,0 +1,244 @@
+package sqlite_test
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+)
+
+func reportLedger(t *testing.T) (*sqlite.DB, *sqlite.Repository, domain.WealthReportCandidate) {
+	t.Helper()
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "synthetic.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	_, err = db.SQL.Exec(`
+		INSERT INTO households(id,name,base_currency,created_at,updated_at)
+		VALUES('00000000-0000-4000-8000-000000000001','Synthetic','CNY','2026-10-01T00:00:00Z','2026-10-01T00:00:00Z');
+		INSERT INTO history_origins(id,household_id,timezone,started_at,created_at)
+		VALUES('00000000-0000-4000-8000-000000004001','00000000-0000-4000-8000-000000000001','UTC','2026-10-01T00:00:00Z','2026-10-01T00:00:00Z')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := sqlite.NewRepository(db)
+	source, err := r.WealthReportSource(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db, r, domain.WealthReportCandidate{
+		Key: "month/2026-10", Source: source,
+		GeneratedAt: time.Date(2026, 11, 1, 1, 2, 3, 400, time.UTC),
+		Summary:     []byte(`{"net":"123.4567","currency":"CNY"}`),
+		Content:     []byte(`{"prices":[{"symbol":"synthetic","amount":"123.4567"}]}`),
+	}
+}
+
+func requireReportCode(t *testing.T, err error, want domain.ErrorCode) {
+	t.Helper()
+	var d *domain.Error
+	if !errors.As(err, &d) || d.Code != want {
+		t.Fatalf("want %s, got %v", want, err)
+	}
+}
+
+func publishReport(t *testing.T, r *sqlite.Repository, c domain.WealthReportCandidate, version int, changed bool) domain.WealthReportRecord {
+	t.Helper()
+	record, err := r.PublishWealthReport(t.Context(), c)
+	if err != nil || record.Stale || record.Changed != changed || record.Version != version || !record.VerifiedAt.Equal(c.GeneratedAt) || !bytes.Equal(record.Content, c.Content) {
+		t.Fatalf("publish %s: version=%d changed=%t stale=%t error=%v", c.Key, record.Version, record.Changed, record.Stale, err)
+	}
+	return record
+}
+
+func TestWealthReportArchiveVersions(t *testing.T) {
+	ctx := t.Context()
+	db, r, c := reportLedger(t)
+	if list, err := r.ListWealthReports(ctx); err != nil || len(list) != 0 {
+		t.Fatalf("initial list %v: %v", list, err)
+	}
+	original := publishReport(t, r, c, 1, true)
+	publishReport(t, r, c, 1, false)
+	c.GeneratedAt = c.GeneratedAt.Add(time.Minute)
+	v := publishReport(t, r, c, 1, false)
+	if !v.GeneratedAt.Equal(original.GeneratedAt) {
+		t.Fatal("revalidation changed generation time")
+	}
+	c.Content = []byte(`{"prices":[],"missing":true}`)
+	publishReport(t, r, c, 2, true)
+	old, err := r.ReadWealthReport(ctx, c.Key, 1)
+	if err != nil || !old.Stale || !bytes.Equal(old.Content, original.Content) {
+		t.Fatalf("old version changed: %v", err)
+	}
+	c.Summary = []byte(`{"quality":"partial"}`)
+	publishReport(t, r, c, 3, true)
+	c.Content = original.Content
+	v = publishReport(t, r, c, 4, true)
+	if !slices.Equal(v.Versions, []int{4, 3, 2}) {
+		t.Fatalf("retention %v", v.Versions)
+	}
+	_, err = r.ReadWealthReport(ctx, c.Key, 1)
+	requireReportCode(t, err, domain.ErrNotFound)
+	var bodies int
+	if err = db.SQL.QueryRow("SELECT COUNT(*) FROM app_configuration WHERE key GLOB 'wealth.report.v1.body.*'").Scan(&bodies); err != nil || bodies != 3 {
+		t.Fatalf("retained bodies=%d: %v", bodies, err)
+	}
+	if err = db.Verify(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWealthReportArchiveStalePublicationAndReopen(t *testing.T) {
+	ctx := t.Context()
+	db, r, c := reportLedger(t)
+	publishReport(t, r, c, 1, true)
+	other := c
+	other.Key = "week/monday/2026-10-12"
+	publishReport(t, r, other, 1, true)
+	list, err := r.ListWealthReports(ctx)
+	if err != nil || len(list) != 2 || list[0].Stale || list[1].Stale || list[0].Content != nil || list[1].Content != nil {
+		t.Fatalf("list loaded bodies or publication invalidated sibling: %v", err)
+	}
+	// Simulate a second writer changing an input between capture and publish.
+	second, err := sqlite.OpenExisting(db.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	if _, err = second.SQL.Exec("UPDATE households SET name='Synthetic corrected'"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = r.PublishWealthReport(ctx, c)
+	requireReportCode(t, err, domain.ErrConflict)
+	c.Source, err = r.WealthReportSource(ctx)
+	if err != nil || c.Source == other.Source {
+		t.Fatalf("unchanged source: %v", err)
+	}
+	// Advancing the journal floor must not acknowledge still-stale reports.
+	if err = db.PruneFinancialSourceChanges(ctx, c.Source.HouseholdID.String(), c.Source.Revision); err != nil {
+		t.Fatal(err)
+	}
+	publishReport(t, r, c, 1, false)
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := sqlite.OpenExisting(db.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	r = sqlite.NewRepository(reopened)
+	list, err = r.ListWealthReports(ctx)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("missing reports after reopening: %v", err)
+	}
+	for _, item := range list {
+		if item.Stale != (item.Key == other.Key) || item.Version != 1 {
+			t.Fatalf("wrong freshness after reopen: %s %v", item.Key, item.Stale)
+		}
+	}
+	// Other configuration writes must not get folded into the report anchor.
+	if err = sqlite.NewConfigurationRepository(reopened).SaveConfiguration("synthetic.setting", []byte("1")); err != nil {
+		t.Fatal(err)
+	}
+	_, err = r.PublishWealthReport(ctx, c)
+	requireReportCode(t, err, domain.ErrConflict)
+}
+
+func TestWealthReportArchiveRollbackAndIntegrity(t *testing.T) {
+	ctx := t.Context()
+	db, r, c := reportLedger(t)
+	original := publishReport(t, r, c, 1, true)
+	if _, err := db.SQL.Exec(`CREATE TRIGGER synthetic_change AFTER UPDATE ON app_configuration
+		WHEN NEW.key='wealth.report.v1.source' BEGIN UPDATE households SET name='Synthetic unexpected'; END`); err != nil {
+		t.Fatal(err)
+	}
+	c.Content = []byte(`{"next":true}`)
+	_, err := r.PublishWealthReport(ctx, c)
+	requireReportCode(t, err, domain.ErrIntegrity)
+	record, err := r.ReadWealthReport(ctx, c.Key, 0)
+	if err != nil || record.Version != 1 || record.Stale || !bytes.Equal(record.Content, original.Content) {
+		t.Fatalf("publication failed to roll back: %v", err)
+	}
+	if _, err = db.SQL.Exec("DROP TRIGGER synthetic_change"); err != nil {
+		t.Fatal(err)
+	}
+	publishReport(t, r, c, 2, true)
+	if _, err = db.SQL.Exec(`UPDATE app_configuration SET value='{}' WHERE key GLOB 'wealth.report.v1.body.*.2'`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = r.ReadWealthReport(ctx, c.Key, 0)
+	requireReportCode(t, err, domain.ErrIntegrity)
+	c.Source, err = r.WealthReportSource(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = r.PublishWealthReport(ctx, c)
+	requireReportCode(t, err, domain.ErrIntegrity)
+	c.Content = []byte("null")
+	_, err = r.PublishWealthReport(ctx, c)
+	requireReportCode(t, err, domain.ErrValidation)
+}
+
+func TestWealthReportArchiveNativeBackupRestore(t *testing.T) {
+	ctx := t.Context()
+	db, r, c := reportLedger(t)
+	publishReport(t, r, c, 1, true)
+	dir := t.TempDir()
+	snapshot := filepath.Join(dir, "synthetic-snapshot.db")
+	if err := db.SnapshotTo(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs := []byte("{}")
+	pkg := backup.Package{Database: data, Settings: prefs, Manifest: backup.NewManifest(c.GeneratedAt, data, prefs, sqlite.EntityCounts{Households: 1})}
+	path := filepath.Join(dir, "synthetic"+backup.FileExt)
+	if err = backup.WritePackage(path, pkg); err != nil {
+		t.Fatal(err)
+	}
+	pkg, err = backup.ReadPackage(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A newer local report must not leak into the restored archive.
+	other := c
+	other.Content = []byte(`{"next":true}`)
+	publishReport(t, r, other, 2, true)
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = backup.InstallRestore(ctx, db.Path, pkg, nil, backup.RestoreClasses{}, c.GeneratedAt); err != nil {
+		t.Fatal(err)
+	}
+	if err = backup.ReconcileOnStartup(db.Path, nil); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := sqlite.OpenExisting(db.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	r = sqlite.NewRepository(restored)
+	record, err := r.ReadWealthReport(ctx, c.Key, 0)
+	if err != nil || !record.Stale || !slices.Equal(record.Versions, []int{1}) || !bytes.Equal(record.Content, c.Content) {
+		t.Fatalf("bad restored archive: %+v %v", record, err)
+	}
+	_, err = r.PublishWealthReport(ctx, c)
+	requireReportCode(t, err, domain.ErrConflict)
+	c.Source, err = r.WealthReportSource(ctx)
+	if err != nil || c.Source.Epoch == other.Source.Epoch {
+		t.Fatalf("old source epoch after restore: %v", err)
+	}
+	publishReport(t, r, c, 1, false)
+}
