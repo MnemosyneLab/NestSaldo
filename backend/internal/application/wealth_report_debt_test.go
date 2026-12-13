@@ -19,7 +19,11 @@ func captureDebtReport(t *testing.T, s *Service, from, to string) []WealthReport
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := buildWealthReportDebt(t.Context(), input, p, b)
+	history, err := s.reportAccountHistory(t.Context(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := buildWealthReportDebt(t.Context(), input, p, b, history)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +212,7 @@ func TestWealthReportDebtMissingInventoryIsNotExclusion(t *testing.T) {
 		t.Helper()
 		input.Snapshots = days
 		b := wealthBalances(t, input, p.To)
-		reports, err := buildWealthReportDebt(ctx, input, p, b)
+		reports, err := buildWealthReportDebt(ctx, input, p, b, nil)
 		if err != nil || len(reports) != 2 || len(reports[0].Accounts) != 1 {
 			t.Fatal(reports, err)
 		}

@@ -14,7 +14,7 @@ import (
 
 func reportEventFixture(t *testing.T, input AnalysisInputs, period WealthReportPeriod, balances WealthReportBalances) *WealthReportEvents {
 	t.Helper()
-	got, err := buildWealthReportEvents(t.Context(), input, period, balances)
+	got, err := buildWealthReportEvents(t.Context(), input, period, balances, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestWealthReportEventsUnpricedRankingAndBoundaries(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := buildWealthReportEvents(ctx, input, p, WealthReportBalances{}); !errors.Is(err, context.Canceled) {
+	if _, err := buildWealthReportEvents(ctx, input, p, WealthReportBalances{}, nil); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

@@ -149,7 +149,7 @@ func (top reportEventTop) rows() []WealthReportEvent {
 	return rows
 }
 
-func buildWealthReportEvents(ctx context.Context, input AnalysisInputs, period WealthReportPeriod, balances WealthReportBalances) (*WealthReportEvents, error) {
+func buildWealthReportEvents(ctx context.Context, input AnalysisInputs, period WealthReportPeriod, balances WealthReportBalances, history reportAccountHistory) (*WealthReportEvents, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -161,11 +161,15 @@ func buildWealthReportEvents(ctx context.Context, input AnalysisInputs, period W
 	if h == nil {
 		return nil, &domain.Error{Code: domain.ErrNotFound, Message: "household was not found"}
 	}
-	accounts := make(map[domain.AccountID]string)
+	accounts := make(map[domain.AccountID]domain.Account)
 	for _, r := range input.Portfolio.Accounts {
-		if r.Account.HouseholdID == h.ID && domain.AccountEligibleForNetWorth(r.Account) {
-			accounts[r.Account.ID] = r.Account.Name
+		if r.Account.HouseholdID == h.ID {
+			accounts[r.Account.ID] = r.Account
 		}
+	}
+	eligible := func(id domain.AccountID, at time.Time) bool {
+		a, ok := accounts[id]
+		return ok && history.includes(a, at, domain.AccountEligibleForNetWorth(a))
 	}
 	// Economic corrections are already resolved by the analysis loader.
 	// An ordinary undo only cancels the highlight once its own date closes.
@@ -188,16 +192,16 @@ func buildWealthReportEvents(ctx context.Context, input AnalysisInputs, period W
 			continue
 		}
 		first, second := reportEventLegs(a)
-		if first == nil || accounts[*first.AccountID] == "" || second != nil && accounts[*second.AccountID] == "" {
+		if first == nil || !eligible(*first.AccountID, a.EffectiveAt) || second != nil && !eligible(*second.AccountID, a.EffectiveAt) {
 			continue
 		}
 		excluded[a.ID] = true
 		m := first.Money
 		row := WealthReportEvent{ActivityID: a.ID.String(), Date: date, Kind: a.Kind.String(),
-			AccountID: first.AccountID.String(), Name: accounts[*first.AccountID],
+			AccountID: first.AccountID.String(), Name: accounts[*first.AccountID].Name,
 			Money: domain.MoneyView{Amount: m.CanonicalAmount(), Currency: m.Currency()}}
 		if second != nil {
-			row.OtherAccountID, row.OtherName = second.AccountID.String(), accounts[*second.AccountID]
+			row.OtherAccountID, row.OtherName = second.AccountID.String(), accounts[*second.AccountID].Name
 			row.OtherMoney = &domain.MoneyView{Amount: second.Money.CanonicalAmount(), Currency: second.Money.Currency()}
 		}
 		// Match the attribution kernel's quote preference and event cutoff.

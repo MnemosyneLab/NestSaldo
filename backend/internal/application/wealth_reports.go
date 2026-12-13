@@ -274,11 +274,15 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	if err != nil {
 		return empty, err
 	}
-	debt, err := buildWealthReportDebt(ctx, input, period, balances)
+	history, err := s.reportAccountHistory(ctx, input)
 	if err != nil {
 		return empty, err
 	}
-	events, err := buildWealthReportEvents(ctx, input, period, balances)
+	debt, err := buildWealthReportDebt(ctx, input, period, balances, history)
+	if err != nil {
+		return empty, err
+	}
+	events, err := buildWealthReportEvents(ctx, input, period, balances, history)
 	if err != nil {
 		return empty, err
 	}

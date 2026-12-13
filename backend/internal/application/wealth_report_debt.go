@@ -49,6 +49,7 @@ type WealthReportDebtEvent struct {
 }
 
 type debtLeg struct {
+	included bool
 	date     string
 	activity *domain.Activity
 	original *domain.Activity
@@ -320,14 +321,13 @@ func (d *debtLedger) project(input AnalysisInputs, household bool, missing [2]bo
 	var accountTotals debtTotals
 	for _, leg := range d.legs {
 		a := leg.activity
-		_, included := d.closes[leg.date]
 		err = leg.classify(d.account.AccountType == domain.TypeCreditCard, parts, func(kind string, v wealthValue) error {
 			event := WealthReportDebtEvent{ActivityID: a.ID.String(), Date: leg.date, Kind: kind, Reversal: a.Kind == domain.ActivityReversal}
 			var exact *big.Rat
 			if v.known {
 				event.NativeAmount = &domain.MoneyView{Currency: native, Amount: v.amount.String()}
 				// Preserve the audit link even when scope is uncertain.
-				if included {
+				if leg.included {
 					var err error
 					exact, err = debtEventValue(input, a.EffectiveAt, v.amount, native, code)
 					if err != nil {
@@ -353,7 +353,7 @@ func (d *debtLedger) project(input AnalysisInputs, household bool, missing [2]bo
 	return out, err
 }
 
-func buildWealthReportDebt(ctx context.Context, input AnalysisInputs, period WealthReportPeriod, balances WealthReportBalances) ([]WealthReportDebt, error) {
+func buildWealthReportDebt(ctx context.Context, input AnalysisInputs, period WealthReportPeriod, balances WealthReportBalances, history reportAccountHistory) ([]WealthReportDebt, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -423,7 +423,8 @@ func buildWealthReportDebt(ctx context.Context, input AnalysisInputs, period Wea
 			if d == nil {
 				continue
 			}
-			if _, ok := d.closes[date]; !ok && !gaps[date] {
+			_, closed := d.closes[date]
+			if !history.includes(d.account, a.EffectiveAt, closed || gaps[date]) {
 				continue
 			}
 			if e.Money.Currency() != d.account.DefaultCurrency {
@@ -436,7 +437,7 @@ func buildWealthReportDebt(ctx context.Context, input AnalysisInputs, period Wea
 					return nil, &domain.Error{Code: domain.ErrIntegrity, Message: "missing debt reversal source"}
 				}
 			}
-			d.legs = append(d.legs, debtLeg{date, a, original, e})
+			d.legs = append(d.legs, debtLeg{included: !gaps[date], date: date, activity: a, original: original, effect: e})
 		}
 	}
 	books := []WealthReportDebt{{Currency: balances.Household.Currency, Household: true}}
@@ -448,7 +449,7 @@ func buildWealthReportDebt(ctx context.Context, input AnalysisInputs, period Wea
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if len(d.closes) == 0 && (len(d.legs) == 0 || !domain.AccountEligibleForNetWorth(d.account)) {
+		if len(d.closes) == 0 && (len(d.legs) == 0 || history[d.account.ID] == nil && !domain.AccountEligibleForNetWorth(d.account)) {
 			continue
 		}
 		var parts map[domain.ActivityID]decimal.Decimal
