@@ -368,7 +368,11 @@ func projectWealthReportBalances(ctx context.Context, input AnalysisInputs, quer
 	// date. Present the actual starting point date, never a fictitious close.
 	openingLabel := basis.OpeningDate
 	if basis.OpeningBasis == "starting_point" {
-		openingLabel = input.Origin.StartedAt.In(location).AddDate(0, 0, -1).Format(time.DateOnly)
+		previous, err := analysisPreviousExistingCivilDateLabel(start, location)
+		if err != nil {
+			return result, err
+		}
+		openingLabel = previous.Format(time.DateOnly)
 	}
 	byDate := make(map[string]domain.DailyValuationSnapshot, len(input.Snapshots))
 	for _, snapshot := range input.Snapshots {

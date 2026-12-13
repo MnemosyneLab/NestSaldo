@@ -482,7 +482,13 @@ func (s *AnalysisService) loadInputsWithMaintenance(ctx context.Context, query d
 		// close or a claim that we tracked the day before history began.
 		var batch domain.HistoricalSnapshotBatch
 		var loadErr error
-		openingDate := origin.StartedAt.In(location).AddDate(0, 0, -1).Format(time.DateOnly)
+		// Subtracting a day at the origin's local wall time can land back
+		// on the origin date when a time zone has skipped an entire day.
+		previous, err := analysisPreviousExistingCivilDateLabel(origin.StartedAt.In(location), location)
+		if err != nil {
+			return AnalysisInputs{}, err
+		}
+		openingDate := previous.Format(time.DateOnly)
 		if narrowOpening {
 			priceDescending := query.Scope.Kind != domain.ScopeAccount || query.Scope.ID == ""
 			batch, loadErr = openingEvidenceReader.LoadAnalysisOpeningEvidence(ctx, portfolio, origin.StartedAt, openingDate, priceDescending)

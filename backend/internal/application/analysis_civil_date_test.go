@@ -225,6 +225,41 @@ func TestAnalysisLoadInputsLooksBackToPreviousExistingCivilDate(t *testing.T) {
 	}
 }
 
+func TestAnalysisOriginAfterSkippedDateKeepsOpeningAndCloseDistinct(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, _, owner, now := overviewFixture(t)
+	loc, err := time.LoadLocation("Pacific/Apia")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A wall-clock subtraction from this afternoon normalizes back to
+	// December 31 because December 30 did not exist in this time zone.
+	*now = time.Date(2011, 12, 31, 13, 0, 0, 0, loc)
+	bank := overviewAccount(t, s, owner, "Bank", "bank_account", "asset", "balance", "CNY", "1000").Account
+	origin, err := s.CaptureSyntheticOrigin(ctx, loc.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Hour)
+	if _, err = s.RecordChange(ctx, domain.MoneyAddedInput{HouseholdID: origin.HouseholdID, AccountID: bank.ID,
+		Amount: mustMoney(t, "25", "CNY"), Reason: domain.ReasonIncome, EffectiveAt: *now}); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.AddDate(0, 0, 2)
+	report, err := s.GenerateWealthReport(ctx, "month/2011-12-01/2011-12-31/", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := report.Balances.Household
+	if report.Period.OpeningBasis != "starting_point" || report.Period.OpeningDate != "" ||
+		b.Opening.Date != "2011-12-31" || b.Closing.Date != "2011-12-31" || len(b.Trend) != 1 ||
+		b.Opening.NetWorth.Amount != "1000" || b.Closing.NetWorth.Amount != "1025" || b.Change.NetWorth.Amount != "25" ||
+		report.Analysis.Income == nil || report.Analysis.Income.Amount != "25" {
+		t.Fatalf("incorrect first-day opening, close or cash flow: %+v %+v %+v", report.Period, b, report.Analysis)
+	}
+}
+
 func TestAnalysisRangeIsBoundedAndCancellationIsObserved(t *testing.T) {
 	t.Parallel()
 	query := domain.AnalysisQuery{
