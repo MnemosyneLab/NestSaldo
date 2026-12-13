@@ -39,6 +39,7 @@ struct WealthReportSeries: Decodable, Sendable {
     let currency: String
     let opening, closing, change: WealthReportBalance
     let trend: [WealthReportBalance]
+    let growthRate: String?
 }
 
 struct WealthReportBalanceSource: Decodable, Sendable {
@@ -85,7 +86,29 @@ struct WealthReportDetail: Decodable, Sendable {
     let analysis: WealthReportAnalysis
 }
 
+struct WealthReportComparison: Decodable, Sendable {
+    let fromVersion, toVersion: Int
+    let household: WealthReportSeriesComparison
+    let currencies: [WealthReportSeriesComparison]
+}
+
+struct WealthReportSeriesComparison: Decodable, Sendable {
+    let currency: String
+    let opening, closing, change: WealthReportAmountComparison
+    let fromGrowthRate, toGrowthRate: String?
+}
+
+struct WealthReportAmountComparison: Decodable, Sendable {
+    let before, after: WealthReportAmount?
+    let delta: String?
+    let status: String
+}
+
 enum WealthReportsClient {
+    private struct CompareRequest: Encodable {
+        let id: String
+        let fromVersion, toVersion: Int
+    }
     private struct ListRequest: Encodable { let weekStart: String }
     private struct ReadRequest: Encodable { let id: String; let version: Int }
     private struct GenerateRequest: Encodable { let id: String; let preview: Bool }
@@ -96,6 +119,11 @@ enum WealthReportsClient {
 
     static func read(_ paths: LedgerPaths, _ period: WealthReportPeriod, version: Int = 0) async throws -> WealthReportDetail {
         try await request(paths, ReadRequest(id: period.id, version: version), nestsaldo_wealth_report_read)
+    }
+
+    static func compare(_ paths: LedgerPaths, _ period: WealthReportPeriod, fromVersion: Int, toVersion: Int) async throws -> WealthReportComparison {
+        let comparison = CompareRequest(id: period.id, fromVersion: fromVersion, toVersion: toVersion)
+        return try await request(paths, comparison, nestsaldo_wealth_report_compare)
     }
 
     static func generate(_ paths: LedgerPaths, _ period: WealthReportPeriod) async throws -> WealthReportDetail {

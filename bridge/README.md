@@ -103,7 +103,10 @@ and never creates a version. A mismatched preview flag, including a preview
 that crossed its closing midnight, requires refreshing the list.
 
 For a published period, `nestsaldo_wealth_report_read` takes `id` and `version`.
-Zero reads the current version. A detail contains one household balance sheet,
+Zero reads the current version. To compare two published versions, call
+`nestsaldo_wealth_report_compare` with `id`, a positive `fromVersion` and
+`toVersion` (zero selects the latest). The response identifies the versions
+used and omits deltas between incomparable amounts. A detail contains one household balance sheet,
 separate native-currency series, price and FX references, attribution, paired
 exchanges and independently calculated investment returns including cash.
 Amounts use decimal strings and carry their own currency. A partial change

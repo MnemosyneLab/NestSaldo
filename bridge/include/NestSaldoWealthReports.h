@@ -12,6 +12,7 @@ extern "C" {
  * flag and may rebuild local snapshots. Only closed periods are published. */
 int32_t nestsaldo_wealth_reports_list(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_wealth_report_read(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
+int32_t nestsaldo_wealth_report_compare(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_wealth_report_generate(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 
 #ifdef __cplusplus

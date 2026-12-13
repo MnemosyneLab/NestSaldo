@@ -35,3 +35,13 @@ func (s *Service) GenerateWealthReport(ctx context.Context, req WealthReportGene
 	}
 	return s.app.GenerateWealthReport(ctx, req.ID, *req.Preview)
 }
+
+type WealthReportCompareRequest struct {
+	ID          string `json:"id"`
+	FromVersion int    `json:"fromVersion"`
+	ToVersion   int    `json:"toVersion"`
+}
+
+func (s *Service) CompareWealthReports(ctx context.Context, req WealthReportCompareRequest) (application.WealthReportComparison, error) {
+	return s.app.CompareWealthReports(ctx, req.ID, req.FromVersion, req.ToVersion)
+}

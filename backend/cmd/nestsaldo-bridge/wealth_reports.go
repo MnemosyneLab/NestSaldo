@@ -21,3 +21,8 @@ func nestsaldo_wealth_report_read(handle C.uint64_t, payload C.nestsaldo_text, o
 func nestsaldo_wealth_report_generate(handle C.uint64_t, payload C.nestsaldo_text, out *C.nestsaldo_buffer) C.int32_t {
 	return analysisJSON(handle, payload, out, (*analysis.Service).GenerateWealthReport)
 }
+
+//export nestsaldo_wealth_report_compare
+func nestsaldo_wealth_report_compare(handle C.uint64_t, payload C.nestsaldo_text, out *C.nestsaldo_buffer) C.int32_t {
+	return analysisJSON(handle, payload, out, (*analysis.Service).CompareWealthReports)
+}

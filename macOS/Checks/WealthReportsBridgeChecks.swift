@@ -157,6 +157,14 @@ enum WealthReportsBridgeChecks {
                         "history or summary changed after restart")
             try verify(latest, period: row.period, version: 2)
             try verify(first, period: row.period, version: 1)
+            let diff = try await WealthReportsClient.compare(paths, row.period, fromVersion: 1, toVersion: 0)
+            let carried = row.period.start == "2024-03-01"
+            try require(diff.fromVersion == 1 && diff.toVersion == 2 &&
+                        diff.household.closing.delta == "12.3456" &&
+                        diff.household.change.delta == (carried ? "0" : "12.3456") &&
+                        diff.household.opening.delta == (carried ? "12.3456" : "0") &&
+                        diff.currencies.first(where: { $0.currency == "CNY" })?.closing.delta == "12.3456",
+                        "version comparison disagrees with the historical correction")
         }
         print("Reopened V1 and V2 with exact values across all periods, including the retained Monday rule.")
     }
