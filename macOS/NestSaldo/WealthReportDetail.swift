@@ -1,0 +1,642 @@
+import SwiftUI
+
+struct WealthReportValue: View {
+    let amount: WealthReportAmount?
+    let strings: AppLocalization
+    var change = false
+    var role = FinancialAmountRole.rowMedium
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            FinancialValueText(amount?.money, strings: strings, signed: change, role: role, colorBySign: change)
+                .textSelection(.enabled)
+            if amount?.status == "partial" {
+                Text(change ? strings.wealthReport("comparable") : strings.text(.knownAmount))
+                    .font(.caption).financialValueTone(.warning)
+            } else if amount?.money == nil {
+                Text(strings.text(.unavailable)).font(.caption).foregroundStyle(.secondary)
+            }
+            if amount?.estimated == true {
+                Text(strings.text(.provisional)).font(.caption).financialValueTone(.warning)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private extension WealthReportBalance {
+    func value(_ metric: WealthHistoryMetric) -> WealthReportAmount {
+        switch metric {
+        case .netWorth: netWorth
+        case .assets: assets
+        case .liabilities: liabilities
+        }
+    }
+}
+
+private extension WealthHistoryMetric {
+    var reportTitle: AppText {
+        switch self {
+        case .netWorth: .netWorth
+        case .assets: .assets
+        case .liabilities: .liabilities
+        }
+    }
+}
+
+struct WealthReportReadingView: View {
+    let paths: LedgerPaths
+    let strings: AppLocalization
+    let list: WealthReportList
+    let row: WealthReportRow
+    let weekStart: String
+    @ObservedObject var navigation: WealthReportsNavigation
+    let series: [WealthReportRow]
+    let openHistory: (String, WealthHistoryRange) -> Void
+    let openChanges: (AssetChangesQuery) -> Void
+    let openReturns: (ReturnAnalysisNavigation.Handoff) -> Void
+    let openActivity: (String?, String?, String?) -> Void
+    let openAccount: (String) -> Void
+    let openMaintenance: (MarketTarget?, WealthHistoryRange?) -> Void
+
+    private struct Request: Equatable {
+        let paths: LedgerPaths
+        let period: WealthReportPeriod
+        let version: Int
+    }
+
+    @State private var read = KeyedRead<Request, Int, WealthReportDetail>()
+    @State private var comparison = KeyedRead<Request, Int, WealthReportDetail>()
+
+    private var reading: WealthReportsNavigation.Reading { navigation.reading }
+    private var period: WealthReportPeriod { row.period }
+    private var request: Request {
+        Request(paths: paths, period: period, version: reading.version > 0 ? reading.version : row.version)
+    }
+    private var range: WealthHistoryRange { .init(from: period.from, to: period.to) }
+    private var query: AssetChangesQuery {
+        var value = AssetChangesQuery(from: period.from, to: period.to)
+        if let currency = reading.currency {
+            value.currency = currency
+            value.valuation = "native"
+        }
+        return value
+    }
+
+    var body: some View {
+        let task = ReportReadTask(scope: request, revision: navigation.revision, retry: 0)
+        let result = read.retainedValue(for: request)
+        let failed = read.failed(for: request, revision: navigation.revision)
+        MaintenancePageScroll(offset: $navigation.detailOffset, accessibilityID: "wealth-report-detail") {
+            VStack(alignment: .leading, spacing: 14) {
+                header(result)
+                if !period.available {
+                    PanelEmptyState(title: strings.wealthReport("noClosed"), symbol: "calendar")
+                } else if !period.preview && row.version == 0 {
+                    SectionPanel {
+                        PanelEmptyState(title: strings.wealthReport("missing"), symbol: "doc.badge.plus",
+                                        detail: strings.wealthReport("createHint"))
+                    }
+                } else {
+                    if failed {
+                        InlineErrorBanner(message: strings.wealthReport("loadFailed"), retryTitle: strings.text(.retry)) {
+                            navigation.revision += 1
+                        }
+                    }
+                    if let result {
+                        contents(result)
+                    } else if !failed {
+                        PanelLoadingState(title: strings.text(.ledgerLoading))
+                    }
+                }
+            }
+        }
+        .task(id: task) {
+            guard task.scope.period.available, task.scope.period.preview || task.scope.version > 0 else { return }
+            await task.load($read) {
+                if task.scope.period.preview {
+                    return try await WealthReportsClient.generate(paths, task.scope.period)
+                }
+                return try await WealthReportsClient.read(paths, task.scope.period, version: task.scope.version)
+            }
+        }
+    }
+
+    private func header(_ detail: WealthReportDetail?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ChartHeader(title: strings.wealthReport(period.kind) + " · " + (detail?.householdName ?? list.householdName),
+                        subtitle: strings.reportRange(detail?.period ?? period) + " · " + (detail?.timezone ?? list.timezone)) {
+                periodControls
+            }
+            if period.preview {
+                if period.available {
+                    Text(strings.wealthReport("asOf", strings.civilDate(period.to)))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            } else if row.stale {
+                StatusBadge(label: strings.wealthReport("stale"), symbol: "clock.arrow.circlepath", tone: .warning)
+            }
+            if period.from > period.start {
+                Text(strings.wealthReport("sinceOpening")).font(.caption).foregroundStyle(.secondary)
+            }
+            if let detail {
+                if !detail.generatedAt.isEmpty {
+                    Text(strings.wealthReport("generatedAt", strings.historyTime(detail.generatedAt, timezone: detail.timezone)))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                if !detail.verifiedAt.isEmpty, detail.verifiedAt != detail.generatedAt, detail.version == row.version {
+                    Text(strings.wealthReport("verifiedAt", strings.historyTime(detail.verifiedAt, timezone: detail.timezone)))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                if !period.preview {
+                    versions(detail)
+                }
+            }
+        }
+    }
+
+    private var periodControls: some View {
+        HStack(spacing: 6) {
+            if let index = series.firstIndex(where: { $0.period.id == period.id }) {
+                step(index + 1, previous: true)
+                step(index - 1, previous: false)
+            }
+            if period.available {
+                Button(strings.wealthReport(period.preview ? "refreshPreview" : row.version > 0 ? "regenerate" : "create")) {
+                    if period.preview { navigation.revision += 1 }
+                    else { navigation.generate([period], paths: paths, single: true) }
+                }
+                .disabled(navigation.busy)
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("wealth-report-generate")
+            }
+        }
+    }
+
+    private func step(_ index: Int, previous: Bool) -> some View {
+        let label = strings.catalog(previous ? "catalog.inputPreviousPeriod" : "catalog.inputNextPeriod")
+        return Button {
+            if series.indices.contains(index) { navigation.open(series[index]) }
+        } label: {
+            Label(label, systemImage: previous ? "chevron.backward" : "chevron.forward")
+        }
+        .labelStyle(.iconOnly)
+        .help(label)
+        .disabled(!series.indices.contains(index))
+        .accessibilityIdentifier(previous ? "wealth-report-previous" : "wealth-report-next")
+    }
+
+    private func versions(_ detail: WealthReportDetail) -> some View {
+        let choices = detail.versions.sorted(by: >)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Picker(strings.wealthReport("versions"), selection: Binding(
+                    get: { detail.version },
+                    set: { version in
+                        navigation.reading.version = version
+                        navigation.reading.compare = false
+                        navigation.reading.sourcePage = 0
+                    }
+                )) {
+                    ForEach(choices, id: \.self) { version in
+                        Text(strings.wealthReport("version", strings.count(version))).tag(version)
+                    }
+                }
+                .fixedSize()
+                .accessibilityIdentifier("wealth-report-version")
+                if choices.count > 1 {
+                    Toggle(strings.wealthReport("compare"), isOn: $navigation.reading.compare)
+                        .toggleStyle(.button)
+                        .accessibilityIdentifier("wealth-report-compare")
+                }
+            }
+            if detail.version != row.version {
+                Text(strings.wealthReport("historical")).font(.callout).financialValueTone(.warning)
+            }
+        }
+    }
+
+    private func contents(_ result: WealthReportDetail) -> some View {
+        let balances = result.balances
+        let selected = selectedSeries(in: balances)
+        let exchanges = result.analysis.exchanges.filter { entry in
+            guard let code = reading.currency else { return true }
+            return entry.sold.currency == code || entry.bought.currency == code || entry.fee?.currency == code
+        }
+        return VStack(alignment: .leading, spacing: 14) {
+            currencyMenu(balances)
+            if let selected {
+                summary(selected)
+                if reading.compare { versionComparison(result, selected: selected) }
+                trend(selected)
+                if reading.currency == nil {
+                    if !balances.currencies.isEmpty { currencyList(balances) }
+                    analysis(result.analysis)
+                }
+                if !exchanges.isEmpty { exchangeList(exchanges) }
+                evidence(balances)
+                links
+            } else {
+                PanelEmptyState(title: strings.wealthReport("currencyAbsent"), symbol: "creditcard")
+            }
+        }
+    }
+
+    private func selectedSeries(in balances: WealthReportBalances) -> WealthReportSeries? {
+        guard let code = reading.currency else { return balances.household }
+        return balances.currencies.first { $0.currency == code }
+    }
+
+    private func choose(_ code: String?) {
+        navigation.reading.currency = code
+        navigation.reading.sourcePage = 0
+        navigation.detailOffset = 0
+    }
+
+    private func currencyMenu(_ balances: WealthReportBalances) -> some View {
+        Menu {
+            Button(strings.wealthReport("household", balances.household.currency)) { choose(nil) }
+            Divider()
+            ForEach(balances.currencies, id: \.currency) { item in
+                Button { choose(item.currency) } label: {
+                    Text(strings.wealthReport("only", CurrencyBadge.spokenLabel(item.currency, locale: strings.locale)))
+                }
+            }
+        } label: {
+            HStack {
+                CurrencyBadge(code: reading.currency ?? balances.household.currency)
+                Text(reading.currency.map { strings.wealthReport("only", $0) }
+                     ?? strings.wealthReport("household", balances.household.currency))
+            }
+        }
+        .fixedSize()
+        .accessibilityIdentifier("wealth-report-currency")
+    }
+
+    private func summary(_ item: WealthReportSeries) -> some View {
+        SectionPanel(style: .prominent) {
+            VStack(alignment: .leading, spacing: 12) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 28) {
+                        headline(strings.text(.netWorth), amount: item.closing.netWorth, change: false)
+                        headline(strings.asset("change"), amount: item.change.netWorth, change: true)
+                    }.fixedSize()
+                    VStack(alignment: .leading, spacing: 10) {
+                        headline(strings.text(.netWorth), amount: item.closing.netWorth, change: false)
+                        headline(strings.asset("change"), amount: item.change.netWorth, change: true)
+                    }
+                }
+                Divider()
+                let opening = period.openingBasis == "starting_point" ? strings.asset("startingPoint") : strings.civilDate(period.openingDate)
+                Text(strings.wealthReport("boundaries", opening, strings.civilDate(item.closing.date)))
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(WealthHistoryMetric.allCases) { metric in
+                    balanceRow(strings.text(metric.reportTitle), item: item, metric: metric)
+                }
+            }
+        }
+        .accessibilityIdentifier("wealth-report-summary")
+    }
+
+    private func headline(_ title: String, amount: WealthReportAmount, change: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            WealthReportValue(amount: amount, strings: strings, change: change, role: change ? .title3 : .title2)
+        }
+    }
+
+    private func balanceRow(_ title: String, item: WealthReportSeries, metric: WealthHistoryMetric) -> some View {
+        let opening = item.opening.value(metric)
+        let closing = item.closing.value(metric)
+        let change = item.change.value(metric)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 12) {
+                Text(title).frame(minWidth: 88, alignment: .leading).fixedSize()
+                balanceCell(strings.asset("beginning"), amount: opening)
+                balanceCell(strings.asset("ending"), amount: closing)
+                balanceCell(strings.asset("change"), amount: change, change: true)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).fontWeight(.medium)
+                labeledAmount(strings.asset("beginning"), amount: opening)
+                labeledAmount(strings.asset("ending"), amount: closing)
+                labeledAmount(strings.asset("change"), amount: change, change: true)
+            }
+        }
+    }
+
+    private func balanceCell(_ title: String, amount: WealthReportAmount, change: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            WealthReportValue(amount: amount, strings: strings, change: change)
+        }
+        .fixedSize().frame(minWidth: 112, maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func labeledAmount(_ title: String, amount: WealthReportAmount, change: Bool = false) -> some View {
+        LabeledContent(title) {
+            WealthReportValue(amount: amount, strings: strings, change: change)
+        }
+    }
+
+    private func currencyList(_ balances: WealthReportBalances) -> some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                heading(strings.wealthReport("currencies"))
+                Text(strings.wealthReport("nativeHint")).font(.callout).foregroundStyle(.secondary)
+                ForEach(balances.currencies, id: \.currency) { item in
+                    Button {
+                        choose(item.currency)
+                    } label: {
+                        HStack {
+                            CurrencyBadge(code: item.currency)
+                            balanceRow(item.currency, item: item, metric: .netWorth)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 4)
+                        .interactiveRow(cornerRadius: 8)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .help(CurrencyBadge.spokenLabel(item.currency, locale: strings.locale))
+                    .accessibilityIdentifier("wealth-report-native-" + item.currency)
+                }
+            }
+        }
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+    }
+
+    private func trend(_ item: WealthReportSeries) -> some View {
+        let metric = reading.metric
+        let label = strings.text(metric.reportTitle)
+        let daily = DailyChartPoint.make(item.trend.map { balance in
+            let amount = balance.value(metric)
+            let state: ChartValueState = switch amount.status {
+            case "ok": amount.estimated ? .provisional : .verified
+            case "partial": .knownSubtotal
+            default: .missing
+            }
+            return .init(day: balance.date, amount: amount.money, state: state)
+        })
+        let points = plottedPoints(daily)
+        let interval = period.kind == "year" ? "month" : period.kind == "quarter" ? "week" : "day"
+        let subtitle = item.currency + " · " + strings.asset("interval." + interval)
+        let controls = GlassSegmentedPicker(title: strings.history("trendMetric"), selection: $navigation.reading.metric,
+                                            options: WealthHistoryMetric.allCases, accessibilityID: "wealth-report-metric") {
+            strings.text($0.reportTitle)
+        }
+        return ChartPanel(title: strings.wealthReport("trend"), subtitle: subtitle, rows: daily.map(\.row), strings: strings,
+                          suppliedSelection: $navigation.reading.selectedDay, suppliedDisclosure: $navigation.reading.trendTable,
+                          rowLabel: { strings.civilDate($0.id) }, itemHeading: strings.text(.chartDate), amountHeading: label,
+                          headerControls: AnyView(controls)) { selection in
+            if let first = daily.first?.date, let last = daily.last?.date,
+               points.contains(where: { $0.row.coordinate != nil }) {
+                let end = last > first ? last : ChartCivilDay.calendar.date(byAdding: .day, value: 1, to: last) ?? last
+                DailyTrendChart(points: points, dates: first...end, valueTitle: label,
+                                accessibilityTitle: label + " · " + item.currency, strings: strings,
+                                selection: selection, accessibilityID: "wealth-report-trend",
+                                groupedDates: interval != "day",
+                                connections: DailyChartConnection.make(daily: daily, shown: points))
+            } else {
+                PanelEmptyState(title: strings.asset("trendNoValues"), symbol: "chart.xyaxis.line")
+            }
+            if daily.contains(where: { $0.row.coordinate == nil }) {
+                Text(strings.history("trendMissing")).font(.caption).foregroundStyle(.secondary)
+            }
+            if let selected = selection.wrappedValue {
+                Button(strings.wealthReport("currentDay", strings.civilDate(selected))) { openHistory(selected, range) }
+                    .buttonStyle(.link)
+            }
+        }
+    }
+
+    // Group display points only. The table and gap detection retain every day supplied by Go.
+    private func plottedPoints(_ daily: [DailyChartPoint]) -> [DailyChartPoint] {
+        guard period.kind == "year" || period.kind == "quarter" else { return daily }
+        var calendar = ChartCivilDay.calendar
+        calendar.firstWeekday = weekStart == "sunday" ? 1 : 2
+        let unit: Calendar.Component = period.kind == "year" ? .month : .weekOfYear
+        return daily.enumerated().compactMap { index, point in
+            if index + 1 == daily.count { return point }
+            return calendar.isDate(point.date, equalTo: daily[index + 1].date, toGranularity: unit) ? nil : point
+        }
+    }
+
+    private func analysis(_ value: WealthReportAnalysis) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionPanel {
+                VStack(alignment: .leading, spacing: 10) {
+                    ChartHeader(title: strings.asset("attribution"), subtitle: strings.asset("status." + value.status)) {
+                        Button(strings.wealthReport("viewChanges")) { openChanges(query) }
+                            .buttonStyle(.link)
+                    }
+                    if value.drivers.isEmpty {
+                        Text(strings.asset("noDrivers")).foregroundStyle(.secondary)
+                    }
+                    ForEach(value.drivers, id: \.key) { driver in
+                        let name = strings.assetLabel("driver", driver.key, fallback: driver.key)
+                        moneyRow(name, money: driver.money, signed: true)
+                    }
+                    if value.residualIssueCount > 0 {
+                        Text(strings.asset("residualCount", strings.count(value.residualIssueCount)))
+                            .font(.callout).financialValueTone(.warning)
+                    }
+                }
+            }
+            SectionPanel {
+                VStack(alignment: .leading, spacing: 10) {
+                    heading(strings.wealthReport("cashFlow"))
+                    moneyRow(strings.asset("driver.income"), money: value.income)
+                    moneyRow(strings.asset("driver.spending"), money: value.expenses)
+                    moneyRow(strings.wealthReport("savings"), money: value.savings, signed: true)
+                    Divider()
+                    ChartHeader(title: strings.text(.returnAnalysis), subtitle: strings.asset("cashIncluded")) {
+                        Button(strings.wealthReport("viewReturns")) { openReturns(.init(query: query)) }.buttonStyle(.link)
+                    }
+                    moneyRow(strings.performance("returnAmount"), money: value.investmentReturn, signed: true)
+                    if value.returnStatus != "ok" {
+                        Text(strings.performance("status." + value.returnStatus)).font(.caption).financialValueTone(.warning)
+                    }
+                    LabeledContent(strings.performance("returnRate")) {
+                        FinancialValueText(strings.performanceRate(value.returnRate))
+                    }
+                    Text(strings.performanceCoverage(value.ratedDays, value.totalDays))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func moneyRow(_ label: String, money: Money?, signed: Bool = false) -> some View {
+        LabeledContent(label) {
+            FinancialValueText(money, strings: strings, signed: signed, colorBySign: signed)
+        }
+    }
+
+    private func exchangeList(_ entries: [WealthReportExchange]) -> some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                heading(strings.wealthReport("exchanges"))
+                ForEach(entries, id: \.activityId) { entry in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button(strings.wealthReport("activity", strings.civilDate(entry.date))) {
+                            openActivity(entry.activityId, entry.date, list.timezone)
+                        }
+                        .buttonStyle(.link)
+                        moneyRow(strings.wealthReport("sold"), money: entry.sold)
+                        moneyRow(strings.wealthReport("bought"), money: entry.bought)
+                        if let fee = entry.fee { moneyRow(strings.asset("driver.fee"), money: fee) }
+                    }
+                }
+            }
+        }
+    }
+
+    private var links: some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                heading(strings.wealthReport("live"))
+                Text(strings.wealthReport("liveHint")).font(.callout).foregroundStyle(.secondary)
+                Button(strings.wealthReport("currentDay", strings.civilDate(period.to))) { openHistory(period.to, range) }
+                if !period.openingDate.isEmpty {
+                    Button(strings.wealthReport("currentDay", strings.civilDate(period.openingDate))) {
+                        openHistory(period.openingDate, range)
+                    }
+                }
+                if reading.currency != nil {
+                    Button(strings.wealthReport("viewChanges")) { openChanges(query) }
+                }
+                Button(strings.asset("periodGaps")) { openMaintenance(nil, range) }
+            }
+            .buttonStyle(.link)
+        }
+    }
+
+    @ViewBuilder private func versionComparison(_ detail: WealthReportDetail, selected: WealthReportSeries) -> some View {
+        let previous = detail.versions.filter { $0 != detail.version }.max()
+        if let previous {
+            let other = Request(paths: paths, period: period, version: previous)
+            let task = ReportReadTask(scope: other, revision: navigation.revision, retry: 0)
+            SectionPanel {
+                VStack(alignment: .leading, spacing: 10) {
+                    heading(strings.wealthReport("compare"))
+                    if let value = comparison.retainedValue(for: other) {
+                        if let second = selectedSeries(in: value.balances) {
+                            let before = previous < detail.version
+                            let firstVersion = before ? previous : detail.version
+                            let lastVersion = before ? detail.version : previous
+                            balanceRow(strings.wealthReport("version", strings.count(firstVersion)),
+                                       item: before ? second : selected, metric: .netWorth)
+                            balanceRow(strings.wealthReport("version", strings.count(lastVersion)),
+                                       item: before ? selected : second, metric: .netWorth)
+                        } else {
+                            Text(strings.wealthReport("currencyAbsent")).foregroundStyle(.secondary)
+                        }
+                    } else if comparison.failed(for: other, revision: navigation.revision) {
+                        InlineErrorBanner(message: strings.wealthReport("loadFailed"), retryTitle: strings.text(.retry)) {
+                            navigation.revision += 1
+                        }
+                    } else {
+                        PanelLoadingState(title: strings.text(.ledgerLoading))
+                    }
+                }
+            }
+            .task(id: task) {
+                await task.load($comparison) { try await WealthReportsClient.read(paths, period, version: previous) }
+            }
+        }
+    }
+
+    private func evidence(_ balances: WealthReportBalances) -> some View {
+        let sources = balances.sources.filter { source in
+            reading.currency == nil || source.currency.isEmpty || source.currency == reading.currency
+        }
+        let page = min(reading.sourcePage, max(0, (sources.count - 1) / 15))
+        let issues = sources.filter { !$0.reason.isEmpty }
+        return SectionPanel {
+            DisclosureGroup(isExpanded: $navigation.reading.sourcesOpen) {
+                if sources.isEmpty {
+                    Text(strings.text(.unavailable)).foregroundStyle(.secondary)
+                } else {
+                    let ordered = issues + sources.filter { $0.reason.isEmpty }
+                    ForEach(Array(ordered.enumerated().dropFirst(page * 15).prefix(15)), id: \.offset) { _, item in
+                        source(item, base: balances.household.currency)
+                        Divider().opacity(0.5)
+                    }
+                    if sources.count > 15 {
+                        ChecksPager(strings: strings, previous: page > 0, next: (page + 1) * 15 < sources.count,
+                                    pageNumber: page + 1, moveBack: { navigation.reading.sourcePage = page - 1 },
+                                    moveForward: { navigation.reading.sourcePage = page + 1 })
+                    }
+                }
+            } label: {
+                heading(strings.wealthReport("evidence", strings.count(sources.count), strings.count(issues.count)))
+            }
+            .disclosureIdentifier("wealth-report-evidence")
+        }
+    }
+
+    private func source(_ item: WealthReportBalanceSource, base: String) -> some View {
+        let account = item.accountName.isEmpty ? item.accountId : item.accountName
+        let instrument = item.instrumentName.isEmpty ? item.instrumentId : item.instrumentName
+        let label = [account, instrument].filter { !$0.isEmpty }.joined(separator: " · ")
+        let date = strings.civilDate(item.date)
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(item.opening ? strings.wealthReport("opening", date) : date)
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            if !label.isEmpty { Text(label).fontWeight(.medium) }
+            if !item.role.isEmpty { Text(strings.text(item.role == "liability" ? .liabilities : .assets)).font(.caption) }
+            if !item.currency.isEmpty {
+                let native = item.nativeAmount.isEmpty ? nil : Money(amount: item.nativeAmount, currency: item.currency)
+                moneyRow(strings.wealthReport("only", item.currency), money: native)
+                if item.currency != base {
+                    let translated = item.baseAmount.isEmpty ? nil : Money(amount: item.baseAmount, currency: base)
+                    moneyRow(strings.wealthReport("translated", base), money: translated)
+                }
+            }
+            if !item.priceDate.isEmpty {
+                Text(strings.wealthReport("priceDate", strings.civilDate(item.priceDate))).font(.caption).help(item.priceId)
+            }
+            if !item.fxDate.isEmpty {
+                Text(strings.wealthReport("fxDate", strings.civilDate(item.fxDate))).font(.caption).help(item.fxId)
+            }
+            if item.estimated { Text(strings.text(.provisional)).font(.caption).financialValueTone(.warning) }
+            if !item.reason.isEmpty {
+                Text(reason(item.reason)).financialValueTone(.warning)
+                Button(strings.wealthReport("checkDate", date)) {
+                    openMaintenance(target(item, base: base), .init(from: item.date, to: item.date))
+                }
+                .buttonStyle(.link)
+            }
+            if !item.accountId.isEmpty {
+                Button(strings.wealthReport("viewAccount")) { openAccount(item.accountId) }.buttonStyle(.link)
+            }
+        }
+        .padding(.vertical, 5)
+    }
+
+    private func target(_ item: WealthReportBalanceSource, base: String) -> MarketTarget? {
+        if item.reason == "fx_rate", !item.currency.isEmpty, item.currency != base {
+            return .fx(item.currency, base)
+        }
+        if item.reason == "instrument_price", !item.instrumentId.isEmpty { return .instrument(item.instrumentId) }
+        return nil
+    }
+
+    private func reason(_ code: String) -> String {
+        switch code {
+        case "fx_rate": strings.maintenance("issue.missing_fx_history")
+        case "instrument_price": strings.maintenance("issue.missing_instrument_history")
+        case "account_value": strings.maintenance("issue.missing_account_value")
+        case "snapshot": strings.maintenance("issue.snapshot_missing")
+        case "unknown_currency": strings.wealthReport("unknownCurrency")
+        case "holding_amount": strings.wealthReport("holdingAmount")
+        default: strings.wealthReport("verify")
+        }
+    }
+}

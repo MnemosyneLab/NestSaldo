@@ -246,7 +246,7 @@ enum AppText: String, CaseIterable {
     case collapseSidebar, expandSidebar
     case insights, manage, overview, accounts
     case investmentAssets, tasks, ledgerActivity
-    case wealthHistory, returnAnalysis, assetChanges, directory
+    case wealthReports, wealthHistory, returnAnalysis, assetChanges, directory
     case maintenance, settings, placeholder, language
     case previewDismiss
     case previewAccountName, previewAccountPrompt
