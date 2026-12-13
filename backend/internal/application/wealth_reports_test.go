@@ -91,6 +91,17 @@ func TestWealthReportsRegenerateAfterBackfill(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(prior.WealthReportContent, original.WealthReportContent) {
 		t.Fatal("original version changed", err)
 	}
+	for _, r := range []WealthReportDetail{prior, later} {
+		if len(r.Allocations) != 2 || !r.Allocations[0].Household || r.Allocations[1].Household {
+			t.Fatal("expected household and original CNY allocations")
+		}
+		for _, a := range r.Allocations {
+			if a.Opening != r.Balances.Household.Opening.Assets || len(a.Classes) != 1 ||
+				a.Classes[0].Closing != r.Balances.Household.Closing.Assets || a.Classes[0].Change.Amount != "0" {
+				t.Fatal("allocation does not match the archived balance sheet", r.Version, a)
+			}
+		}
+	}
 	for _, id := range []string{year, quarter, week} {
 		r := generate(id)
 		if r.Version != 2 || r.Balances.Household.Closing.NetWorth.Amount != "15000" {

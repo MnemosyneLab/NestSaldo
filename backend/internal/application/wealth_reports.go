@@ -51,6 +51,7 @@ type wealthReportSummary struct {
 // Only the deterministic facts are archived and compared for versioning.
 // Metadata such as verification time comes from the same repository read.
 type WealthReportContent struct {
+	Allocations       []WealthReportAllocation       `json:"allocations,omitempty"`
 	PeriodComparisons []WealthReportPeriodComparison `json:"periodComparisons,omitempty"`
 	MonthlyHistory    *WealthReportMonthlyHistory    `json:"monthlyHistory,omitempty"`
 	NativeAnalysis    []WealthReportNativeAnalysis   `json:"nativeAnalysis,omitempty"`
@@ -262,7 +263,12 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	if err != nil {
 		return empty, err
 	}
-	balances, err := buildWealthReportBalances(ctx, input, query)
+	var book wealthAllocationBook
+	balances, err := projectWealthReportBalances(ctx, input, query, &book)
+	if err != nil {
+		return empty, err
+	}
+	allocations, err := book.project(input, balances)
 	if err != nil {
 		return empty, err
 	}
@@ -285,6 +291,7 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	body := WealthReportContent{
 		Policy: wealthReportPolicy, Period: period, HouseholdName: input.Portfolio.Household.Name, Timezone: c.Timezone,
 		Balances: balances, Analysis: analysis, Highlights: &highlights, NativeAnalysis: native,
+		Allocations: allocations,
 	}
 	if err := s.reportPeriodHistory(ctx, c, &body); err != nil {
 		return empty, err

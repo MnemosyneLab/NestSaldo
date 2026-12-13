@@ -338,6 +338,12 @@ func wealthBalanceLeaf(item domain.DailyValuationSnapshotItem, evidence snapshot
 }
 
 func buildWealthReportBalances(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery) (WealthReportBalances, error) {
+	return projectWealthReportBalances(ctx, input, query, nil)
+}
+
+// Reference periods only need totals. Collect allocation facts for the
+// reported period from the same leaf values, without reloading evidence.
+func projectWealthReportBalances(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, allocations *wealthAllocationBook) (WealthReportBalances, error) {
 	var result WealthReportBalances
 	if err := ctx.Err(); err != nil {
 		return result, err
@@ -386,6 +392,10 @@ func buildWealthReportBalances(ctx context.Context, input AnalysisInputs, query 
 		}
 		opening := i == 0
 		boundary := opening || i == count
+		end := 0
+		if !opening {
+			end = 1
+		}
 		label := start.AddDate(0, 0, i-1).Format(time.DateOnly)
 		if opening {
 			label = openingLabel
@@ -398,6 +408,9 @@ func buildWealthReportBalances(ctx context.Context, input AnalysisInputs, query 
 		snapshot, found := byDate[label]
 		if !found || (!snapshot.Complete && snapshot.ComponentCount == 0 && len(snapshot.Items) == 0) {
 			day.missing = true
+			if boundary && allocations != nil {
+				allocations.missing[end] = true
+			}
 			result.Sources = append(result.Sources, WealthReportBalanceSource{Date: day.date, Opening: opening, Reason: "snapshot"})
 			continue
 		}
@@ -431,6 +444,9 @@ func buildWealthReportBalances(ctx context.Context, input AnalysisInputs, query 
 			}
 			if boundary {
 				day.positions[key] = p
+				if allocations != nil {
+					allocations.add(end, item, p, evidence)
+				}
 			}
 			if boundary || source.Reason != "" {
 				source.Date, source.Opening = day.date, opening
