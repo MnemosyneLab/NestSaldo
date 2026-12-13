@@ -73,10 +73,13 @@ func positiveAsset(value wealthValue) wealthValue {
 }
 
 func (b *wealthAllocationBook) add(end int, item domain.DailyValuationSnapshotItem, p wealthPosition, evidence snapshotDisplayEvidence) {
-	if p.liability {
+	account := evidence.accounts[item.AccountID]
+	// With neither balance available, a card may have an overpayment.
+	// Do not publish a full denominator by assuming its balance is debt.
+	unknownCard := account.AccountType == domain.TypeCreditCard && !p.base.known && !p.native.known
+	if p.liability && !unknownCard {
 		return
 	}
-	account := evidence.accounts[item.AccountID]
 	instrument, _ := instrumentForItem(item, evidence.instruments)
 	class := itemAssetClass(account, instrument, item)
 	if class == "" {

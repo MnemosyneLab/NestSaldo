@@ -107,6 +107,25 @@ func TestWealthReportAllocationGaps(t *testing.T) {
 	}
 }
 
+func TestWealthReportAllocationUnknownCardBalance(t *testing.T) {
+	h := domain.NewHouseholdID()
+	bank := analysisAccount(h, "CNY", domain.TrackingBalance, domain.RoleAsset)
+	card := analysisAccount(h, "CNY", domain.TrackingBalance, domain.RoleLiability)
+	card.AccountType = domain.TypeCreditCard
+	input := wealthBalanceFixture(t, bank, card)
+	input.Snapshots = []domain.DailyValuationSnapshot{
+		wealthClose("2026-08-01", wealthItem(bank, "CNY", "150", "150"), wealthItem(card, "CNY", "", "")),
+		wealthClose("2026-08-02", wealthItem(bank, "CNY", "150", "150"), wealthItem(card, "CNY", "40", "40")),
+	}
+	for _, scope := range reportAllocations(t, input) {
+		requireWealthAmount(t, scope.Opening, "CNY", "150", "partial", false)
+		if len(scope.Classes) != 2 || scope.Classes[0].OpeningShare != nil ||
+			scope.Classes[0].ShareChange != nil || *scope.Classes[0].ClosingShare != "1" {
+			t.Fatal("unverified credit included in the denominator", scope)
+		}
+	}
+}
+
 func TestWealthReportAllocationPositiveAssetsAndRounding(t *testing.T) {
 	h := domain.NewHouseholdID()
 	a := analysisAccount(h, "CNY", domain.TrackingBalance, domain.RoleAsset)
