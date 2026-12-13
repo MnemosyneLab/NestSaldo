@@ -56,7 +56,7 @@ extension AppLocalization {
                     return wealthReport(key, reportDriver(driver), value)
                 }
                 return wealthReport(key, value)
-            case "incomplete", "gap":
+            case "incomplete", "gap", "scope":
                 return wealthReport(key)
             default:
                 return nil
@@ -237,7 +237,7 @@ struct WealthReportInsights: View {
             day(drawdown.trough, label: "highlights.trough")
             LabeledContent(strings.wealthReport("highlights.decline")) {
                 FinancialValueText(reportAmount: drawdown.change, strings: strings, signed: true, colorBySign: true)
-                FinancialValueText(MoneyText.ratio(drawdown.rate, strings: strings), help: drawdown.rate)
+                FinancialValueText(reportRatio: drawdown.rate, strings: strings)
             }
         }
     }

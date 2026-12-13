@@ -79,7 +79,7 @@ struct WealthReportReadingView: View {
     private var reading: WealthReportsNavigation.Reading { navigation.reading }
     private var period: WealthReportPeriod { row.period }
     private var request: Request {
-        Request(paths: paths, period: period, version: reading.version > 0 ? reading.version : row.version)
+        Request(paths: paths, period: period, version: reading.version(for: row))
     }
     private var displayedPeriod: WealthReportPeriod { read.retainedValue(for: request)?.period ?? period }
     private var range: WealthHistoryRange { .init(from: displayedPeriod.from, to: displayedPeriod.to) }
@@ -110,6 +110,14 @@ struct WealthReportReadingView: View {
                     if failed {
                         InlineErrorBanner(message: strings.wealthReport("loadFailed"), retryTitle: strings.text(.retry)) {
                             navigation.revision += 1
+                        }
+                        if reading.pinnedVersion != nil {
+                            Button(strings.wealthReport("viewLatest")) {
+                                navigation.reading.followLatest()
+                                navigation.revision += 1
+                            }
+                            .buttonStyle(.link)
+                            .accessibilityIdentifier("wealth-report-view-latest")
                         }
                     }
                     if let result {
@@ -217,11 +225,7 @@ struct WealthReportReadingView: View {
             HStack {
                 Picker(strings.wealthReport("versions"), selection: Binding(
                     get: { detail.version },
-                    set: { version in
-                        navigation.reading.version = version
-                        navigation.reading.comparisonVersion = nil
-                        navigation.reading.sourcePage = 0
-                    }
+                    set: { navigation.reading.selectVersion($0, latest: choices.first ?? row.version) }
                 )) {
                     ForEach(choices, id: \.self) { version in
                         Text(strings.wealthReport("version", strings.count(version))).tag(version)
@@ -498,10 +502,12 @@ struct WealthReportReadingView: View {
     }
 
     private func analysis(_ value: WealthReportAnalysis) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let scopeChanged = value.summary?.contains { $0.key == "scope" } == true
+        return VStack(alignment: .leading, spacing: 14) {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 10) {
-                    ChartHeader(title: strings.asset("attribution"), subtitle: strings.asset("status." + value.status)) {
+                    let subtitle = scopeChanged ? strings.wealthReport("scopeChanged") : strings.asset("status." + value.status)
+                    ChartHeader(title: strings.asset("attribution"), subtitle: subtitle) {
                         Button(strings.wealthReport("viewChanges")) { openChanges(query) }
                             .buttonStyle(.link)
                     }
@@ -532,7 +538,7 @@ struct WealthReportReadingView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     heading(strings.wealthReport("cashFlow"))
                     if value.status != "ok" {
-                        Text(strings.wealthReport("partialCashFlow"))
+                        Text(strings.wealthReport(scopeChanged ? "summary.scope" : "partialCashFlow"))
                             .font(.callout).financialValueTone(.warning)
                     }
                     moneyRow(strings.asset("driver.income"), money: value.income)
@@ -551,14 +557,18 @@ struct WealthReportReadingView: View {
                         Button(strings.wealthReport("viewReturns")) { openReturns(.init(query: query)) }.buttonStyle(.link)
                     }
                     moneyRow(strings.performance("returnAmount"), money: value.investmentReturn, signed: true)
-                    if value.returnStatus != "ok" {
+                    if scopeChanged {
+                        Text(strings.wealthReport("scopeChanged")).font(.caption).financialValueTone(.warning)
+                    } else if value.returnStatus != "ok" {
                         Text(strings.performance("status." + value.returnStatus)).font(.caption).financialValueTone(.warning)
                     }
                     LabeledContent(strings.performance("returnRate")) {
                         FinancialValueText(strings.performanceRate(value.returnRate))
                     }
-                    Text(strings.performanceCoverage(value.ratedDays, value.totalDays))
-                        .font(.caption).foregroundStyle(.secondary)
+                    if value.totalDays > 0 {
+                        Text(strings.performanceCoverage(value.ratedDays, value.totalDays))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
         }

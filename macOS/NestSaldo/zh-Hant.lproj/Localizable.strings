@@ -2422,6 +2422,7 @@
 "catalog.wealthReports.lastMonth" = "檢視上月報告";
 "catalog.wealthReports.type" = "報告類型";
 "catalog.wealthReports.week" = "週報";
+"catalog.wealthReports.weekStarting" = "週報 · %1$@起算";
 "catalog.wealthReports.month" = "月報";
 "catalog.wealthReports.quarter" = "季報";
 "catalog.wealthReports.year" = "年報";
@@ -2444,6 +2445,7 @@
 "catalog.wealthReports.noHistory" = "期間結束後，即可在此產生報告。";
 "catalog.wealthReports.noMatches" = "沒有符合條件的期間";
 "catalog.wealthReports.loadFailed" = "無法載入報告，請重新整理以檢視最新資料。";
+"catalog.wealthReports.viewLatest" = "檢視最新版本";
 "catalog.wealthReports.refresh" = "重新整理財富報告";
 "catalog.wealthReports.create" = "產生報告";
 "catalog.wealthReports.createHint" = "從本機帳本產生本期報告，原始帳務記錄保持不變。";
@@ -2468,6 +2470,7 @@
 "catalog.wealthReports.batch.since" = "從指定日起重新計算";
 "catalog.wealthReports.since" = "起始日期";
 "catalog.wealthReports.batchHint" = "日期用於選取相交的完整期間，範圍留空時包含所有歷史。僅處理已結束的期間，每份報告分別儲存。";
+"catalog.wealthReports.batchWeekStart" = "補齊週報時使用目前設定，每週從%1$@開始。";
 "catalog.wealthReports.run" = "產生 %1$@ 份";
 "catalog.wealthReports.progress" = "正在產生報告 · 已處理 %1$@ / %2$@";
 "catalog.wealthReports.result" = "已儲存 %1$@ · 無變化 %2$@ · 失敗 %3$@ · 未處理 %4$@";
@@ -2514,6 +2517,7 @@
 "catalog.wealthReports.difference.estimated" = "含暫估值";
 "catalog.wealthReports.difference.incompatible" = "計算基準不同";
 "catalog.wealthReports.partialCashFlow" = "僅顯示有依據的金額，收入、支出和結餘可能不完整。";
+"catalog.wealthReports.scopeChanged" = "帳戶範圍發生變化";
 "catalog.wealthReports.retention" = "重新產生時，內容有變化才會儲存新版本。每份報告保留最近三個版本。";
 "catalog.wealthReports.reason.activity" = "帳務記錄變更";
 "catalog.wealthReports.reason.valuation" = "餘額或持倉估值變更";
@@ -2530,6 +2534,7 @@
 "catalog.wealthReports.driver.fx_out" = "換匯轉出";
 "catalog.wealthReports.summary.change" = "本期淨資產變動 %1$@。";
 "catalog.wealthReports.summary.incomplete" = "部分估值缺漏或尚未核實。";
+"catalog.wealthReports.summary.scope" = "計入總額的帳戶範圍發生變化，無法可靠核對本期收支和變動歸因。";
 "catalog.wealthReports.summary.savings" = "已記錄的收支結餘為 %1$@。";
 "catalog.wealthReports.summary.driver" = "影響最大的是%1$@（%2$@）。";
 "catalog.wealthReports.summary.driverName" = "影響最大的是%1$@。";

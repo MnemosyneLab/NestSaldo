@@ -2422,6 +2422,7 @@
 "catalog.wealthReports.lastMonth" = "View last month’s report";
 "catalog.wealthReports.type" = "Report type";
 "catalog.wealthReports.week" = "Weekly";
+"catalog.wealthReports.weekStarting" = "Weekly · Starts %1$@";
 "catalog.wealthReports.month" = "Monthly";
 "catalog.wealthReports.quarter" = "Quarterly";
 "catalog.wealthReports.year" = "Annual";
@@ -2444,6 +2445,7 @@
 "catalog.wealthReports.noHistory" = "Past periods will appear here once they end.";
 "catalog.wealthReports.noMatches" = "No matching periods";
 "catalog.wealthReports.loadFailed" = "Couldn’t load the report. Refresh to check the latest data.";
+"catalog.wealthReports.viewLatest" = "View latest version";
 "catalog.wealthReports.refresh" = "Refresh wealth reports";
 "catalog.wealthReports.create" = "Generate report";
 "catalog.wealthReports.createHint" = "Generate a report from the local ledger for this period. Your ledger entries stay unchanged.";
@@ -2468,6 +2470,7 @@
 "catalog.wealthReports.batch.since" = "Regenerate from a date";
 "catalog.wealthReports.since" = "Starting date";
 "catalog.wealthReports.batchHint" = "Dates select entire closed periods, including any part outside the range. Leave the range empty for all history. Each report is saved separately.";
+"catalog.wealthReports.batchWeekStart" = "New weekly reports use the current setting. Weeks start on %1$@.";
 "catalog.wealthReports.run" = "Generate (%1$@)";
 "catalog.wealthReports.progress" = "Generating reports · %1$@ of %2$@ saved or checked";
 "catalog.wealthReports.result" = "Saved %1$@ · Unchanged %2$@ · Failed %3$@ · Skipped %4$@";
@@ -2514,6 +2517,7 @@
 "catalog.wealthReports.difference.estimated" = "Includes estimates";
 "catalog.wealthReports.difference.incompatible" = "Different basis";
 "catalog.wealthReports.partialCashFlow" = "Only amounts supported by available records are shown. Income, spending and savings may be incomplete.";
+"catalog.wealthReports.scopeChanged" = "Accounts included in totals changed";
 "catalog.wealthReports.retention" = "Recalculating saves a new version only when the report changes. The three most recent versions are kept.";
 "catalog.wealthReports.reason.activity" = "Ledger activity";
 "catalog.wealthReports.reason.valuation" = "Balance or holding valuation";
@@ -2530,6 +2534,7 @@
 "catalog.wealthReports.driver.fx_out" = "Currency sold";
 "catalog.wealthReports.summary.change" = "The change in net worth was %1$@.";
 "catalog.wealthReports.summary.incomplete" = "Some valuations are missing or unverified.";
+"catalog.wealthReports.summary.scope" = "The accounts included in totals changed. Income, spending and the breakdown of changes can’t be verified for this period.";
 "catalog.wealthReports.summary.savings" = "Recorded income less spending was %1$@.";
 "catalog.wealthReports.summary.driver" = "The largest change came from %1$@ (%2$@).";
 "catalog.wealthReports.summary.driverName" = "The largest change came from %1$@.";

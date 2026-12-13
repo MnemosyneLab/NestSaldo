@@ -70,7 +70,8 @@ final class WealthReportsNavigation: ObservableObject {
     static let kinds = ["week", "month", "quarter", "year"]
 
     struct Reading {
-        var version = 0
+        // Only an explicit historical selection stays fixed as the list refreshes.
+        private(set) var pinnedVersion: Int?
         var currency: String?
         var metric = WealthHistoryMetric.netWorth
         var selectedDay: String?
@@ -80,6 +81,23 @@ final class WealthReportsNavigation: ObservableObject {
         var sourcePage = 0
         var compare = false
         var comparisonVersion: Int?
+
+        func version(for row: WealthReportRow) -> Int {
+            pinnedVersion ?? row.version
+        }
+
+        mutating func selectVersion(_ version: Int, latest: Int) {
+            pinnedVersion = version == latest ? nil : version
+            comparisonVersion = nil
+            sourcePage = 0
+        }
+
+        mutating func followLatest() {
+            pinnedVersion = nil
+            compare = false
+            comparisonVersion = nil
+            sourcePage = 0
+        }
     }
 
     struct Selection {
@@ -137,9 +155,26 @@ final class WealthReportsNavigation: ObservableObject {
     func open(_ row: WealthReportRow?) {
         selection.periodID = row?.period.id
         selection.lastMonthRequested = false
-        reading = Reading(version: row?.version ?? 0)
+        reading = Reading()
         detailOffset = 0
         if !busy { generation = nil }
+    }
+
+    // Go lists all weeks for the current preference and only saved weeks for
+    // previous preferences. A restored visit may therefore reference a lost rule.
+    func reconcileWeeks(_ rows: [WealthReportRow], weekStart: String) {
+        if selection.kind == "week", let id = selection.periodID {
+            if let row = rows.first(where: { $0.id == id }) {
+                selection.weekRule = row.period.weekStart == weekStart ? nil : row.period.weekStart
+            } else {
+                open(nil)
+            }
+        }
+        guard let rule = selection.weekRule else { return }
+        if !rows.contains(where: { $0.period.kind == "week" && $0.period.weekStart == rule }) {
+            selection.weekRule = nil
+            if selection.kind == "week" { selection.year = "" }
+        }
     }
 
     // A batch commits one report at a time. Stopping does not roll back published versions.
@@ -155,9 +190,7 @@ final class WealthReportsNavigation: ObservableObject {
                     guard let self, self.owner == paths else { return }
                     if result.changed { generation?.changed += 1 } else { generation?.unchanged += 1 }
                     if single, selection.periodID == period.id {
-                        reading.version = result.version
-                        reading.compare = false
-                        reading.comparisonVersion = nil
+                        reading.followLatest()
                     }
                 } catch {
                     guard let self, self.owner == paths else { return }
@@ -231,14 +264,17 @@ struct WealthReportsScreen: View {
                 .task(id: task) {
                     navigation.prepare(scope.paths)
                     await task.load($listRead) { try await WealthReportsClient.list(scope.paths, weekStart: scope.weekStart) }
-                    guard !Task.isCancelled, let list, selection.lastMonthRequested else { return }
+                    guard !Task.isCancelled, let list else { return }
+                    navigation.reconcileWeeks(list.rows, weekStart: scope.weekStart)
+                    guard selection.lastMonthRequested else { return }
                     let row = list.rows.first { $0.period.kind == "month" && !$0.period.preview }
                     noLastMonth = row == nil
                     navigation.open(row)
                 }
                 .sheet(item: $batch) { mode in
                     if let list {
-                        WealthReportBatchSheet(list: list, strings: strings, mode: mode, kind: selection.kind) { periods in
+                        WealthReportBatchSheet(list: list, strings: strings, mode: mode, kind: selection.kind,
+                                               weekStart: scope.weekStart) { periods in
                             batch = nil
                             navigation.generate(periods, paths: scope.paths)
                         }
@@ -506,14 +542,15 @@ struct WealthReportsScreen: View {
     }
 }
 
-private enum ReportBatchMode: String, Identifiable, CaseIterable {
+enum ReportBatchMode: String, Identifiable, CaseIterable {
     case missing, stale, existing, since
     var id: String { rawValue }
 
-    func includes(_ row: WealthReportRow) -> Bool {
+    func includes(_ row: WealthReportRow, weekStart: String) -> Bool {
         guard !row.period.preview, row.period.available else { return false }
         switch self {
-        case .missing: return row.version == 0
+        case .missing:
+            return row.version == 0 && (row.period.kind != "week" || row.period.weekStart == weekStart)
         case .stale: return row.version > 0 && row.stale
         case .existing, .since: return row.version > 0
         }
@@ -523,6 +560,7 @@ private enum ReportBatchMode: String, Identifiable, CaseIterable {
 private struct WealthReportBatchSheet: View {
     let list: WealthReportList
     let strings: AppLocalization
+    let weekStart: String
     let submit: ([WealthReportPeriod]) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var mode: ReportBatchMode
@@ -531,17 +569,18 @@ private struct WealthReportBatchSheet: View {
     @State private var start: Date?
     @State private var excluded: Set<String> = []
 
-    init(list: WealthReportList, strings: AppLocalization, mode: ReportBatchMode, kind: String,
+    init(list: WealthReportList, strings: AppLocalization, mode: ReportBatchMode, kind: String, weekStart: String,
          submit: @escaping ([WealthReportPeriod]) -> Void) {
         self.list = list
         self.strings = strings
+        self.weekStart = weekStart
         self.submit = submit
         _mode = State(initialValue: mode)
         _types = State(initialValue: mode == .missing ? [kind] : Set(WealthReportsNavigation.kinds))
     }
 
     private func matches(_ row: WealthReportRow, dates: LedgerCalendar) -> Bool {
-        guard types.contains(row.period.kind), mode.includes(row) else { return false }
+        guard types.contains(row.period.kind), mode.includes(row, weekStart: weekStart) else { return false }
         if mode == .since {
             guard let start else { return false }
             return row.period.end >= dates.label(start)
@@ -604,6 +643,11 @@ private struct WealthReportBatchSheet: View {
                         }
                     }
                     Text(strings.wealthReport("batchHint")).font(.callout).foregroundStyle(.secondary)
+                    if mode == .missing, types.contains("week") {
+                        Text(strings.wealthReport("batchWeekStart", strings.wealthReport(weekStart)))
+                            .font(.callout)
+                            .accessibilityIdentifier("wealth-batch-week-start")
+                    }
                     if mode != .missing {
                         Text(strings.wealthReport("retention")).font(.callout).foregroundStyle(.secondary)
                     }
@@ -616,7 +660,10 @@ private struct WealthReportBatchSheet: View {
                                 Toggle(isOn: Binding(get: { !excluded.contains(row.period.id) }, set: { enabled in
                                     if enabled { excluded.remove(row.period.id) } else { excluded.insert(row.period.id) }
                                 })) {
-                                    let title = strings.wealthReport(row.period.kind) + " · " + strings.reportRange(row.period)
+                                    let kind = row.period.kind == "week"
+                                        ? strings.wealthReport("weekStarting", strings.wealthReport(row.period.weekStart))
+                                        : strings.wealthReport(row.period.kind)
+                                    let title = kind + " · " + strings.reportRange(row.period)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(title + " · " + strings.wealthReport(row.reportState)).monospacedDigit()
                                         if row.stale {

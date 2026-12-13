@@ -2419,6 +2419,7 @@
 "catalog.wealthReports.lastMonth" = "先月のレポートを表示";
 "catalog.wealthReports.type" = "レポートの種類";
 "catalog.wealthReports.week" = "週次";
+"catalog.wealthReports.weekStarting" = "週次 · %1$@始まり";
 "catalog.wealthReports.month" = "月次";
 "catalog.wealthReports.quarter" = "四半期";
 "catalog.wealthReports.year" = "年次";
@@ -2441,6 +2442,7 @@
 "catalog.wealthReports.noHistory" = "期間が終了すると、ここでレポートを作成できます。";
 "catalog.wealthReports.noMatches" = "該当する期間はありません";
 "catalog.wealthReports.loadFailed" = "レポートを読み込めません。更新して最新のデータを確認してください。";
+"catalog.wealthReports.viewLatest" = "最新版を表示";
 "catalog.wealthReports.refresh" = "資産レポートを更新";
 "catalog.wealthReports.create" = "レポートを作成";
 "catalog.wealthReports.createHint" = "ローカルの帳簿からこの期間のレポートを作成します。帳簿の記録は変更されません。";
@@ -2465,6 +2467,7 @@
 "catalog.wealthReports.batch.since" = "指定日以降を再計算";
 "catalog.wealthReports.since" = "開始日";
 "catalog.wealthReports.batchHint" = "指定範囲と重なる終了済みの期間全体が対象です。範囲を空欄にすると全履歴が対象になります。レポートは個別に保存されます。";
+"catalog.wealthReports.batchWeekStart" = "未作成の週次レポートには現在の設定が適用されます。週の始まりは%1$@です。";
 "catalog.wealthReports.run" = "%1$@ 件を作成";
 "catalog.wealthReports.progress" = "作成中 · %2$@ 件中 %1$@ 件を処理済み";
 "catalog.wealthReports.result" = "保存 %1$@ · 変更なし %2$@ · 失敗 %3$@ · 未処理 %4$@";
@@ -2511,6 +2514,7 @@
 "catalog.wealthReports.difference.estimated" = "推定値を含む";
 "catalog.wealthReports.difference.incompatible" = "算出基準が異なります";
 "catalog.wealthReports.partialCashFlow" = "確認できた金額のみを表示しています。収入、支出、収支の一部が含まれていない可能性があります。";
+"catalog.wealthReports.scopeChanged" = "集計対象の口座が変更されました";
 "catalog.wealthReports.retention" = "再生成時は内容が変わった場合にのみ新しいバージョンを保存します。各レポートの直近 3 バージョンを保持します。";
 "catalog.wealthReports.reason.activity" = "取引の変更";
 "catalog.wealthReports.reason.valuation" = "残高・保有資産の評価額の変更";
@@ -2527,6 +2531,7 @@
 "catalog.wealthReports.driver.fx_out" = "両替による出金";
 "catalog.wealthReports.summary.change" = "今期の純資産の変動額は %1$@ です。";
 "catalog.wealthReports.summary.incomplete" = "一部の評価額が欠落しているか未確認です。";
+"catalog.wealthReports.summary.scope" = "集計対象の口座が変更されたため、今期の収支と変動要因を正確に確認できません。";
 "catalog.wealthReports.summary.savings" = "記録済みの収支は %1$@ です。";
 "catalog.wealthReports.summary.driver" = "変動への影響が最も大きかったのは%1$@（%2$@）です。";
 "catalog.wealthReports.summary.driverName" = "変動への影響が最も大きかったのは%1$@です。";
