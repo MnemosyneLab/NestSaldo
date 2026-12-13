@@ -457,6 +457,16 @@ struct WealthReportReadingView: View {
                         let name = strings.assetLabel("driver", driver.key, fallback: driver.key)
                         moneyRow(name, money: driver.money, signed: true)
                     }
+                    if let total = value.attributedTotal {
+                        Divider()
+                        moneyRow(strings.asset("attributedTotal"), money: total, signed: true)
+                    }
+                    if let gap = value.attributionGap, MoneyText.direction(of: gap.amount) != 0 {
+                        moneyRow(strings.asset("attributionGap"), money: gap, signed: true)
+                            .accessibilityIdentifier("wealth-report-attribution-gap")
+                        Text(strings.asset("attributionGapHint"))
+                            .font(.callout).financialValueTone(.warning)
+                    }
                     if value.residualIssueCount > 0 {
                         Text(strings.asset("residualCount", strings.count(value.residualIssueCount)))
                             .font(.callout).financialValueTone(.warning)

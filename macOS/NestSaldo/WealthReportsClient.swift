@@ -69,6 +69,7 @@ struct WealthReportAnalysis: Decodable, Sendable {
     let status, returnStatus: String
     let drivers: [WealthReportDriver]
     let residualIssueCount: Int
+    let attributedTotal, attributionGap: Money?
     let income, expenses, savings, investmentReturn: Money?
     let returnRate: String?
     let ratedDays, totalDays: Int

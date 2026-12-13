@@ -24,6 +24,7 @@ enum WealthReportsBridgeChecks {
         case "report-update": try await generate(paths, updating: true)
         case "reopen": try await reopen(paths)
         case "asset-changes-balanced": try await balanced(paths)
+        case "asset-changes": try await checkAttribution(paths)
         case "partial": try await partial(paths)
         case "wealth-boundary": try await boundary(paths)
         case "accounts-empty":
@@ -185,6 +186,18 @@ enum WealthReportsBridgeChecks {
                     result.version == 0 && !result.changed && after.rows.allSatisfy { $0.version == 0 },
                     "preview used today's valuation or persisted an official version")
         return result
+    }
+
+    private static func checkAttribution(_ paths: LedgerPaths) async throws {
+        let result = try await preview(paths)
+        let days = result.balances.household.trend.count
+        // The unpaired cross-account transfer is three days before today.
+        // The first two days of a week can exclude that transfer.
+        let expected = days >= 3 ? "-3" : "0"
+        try require(result.analysis.residualIssueCount == 0 &&
+                    result.analysis.attributionGap == Money(amount: expected, currency: "CNY"),
+                    "household-level gap was confused with component residuals")
+        print("Cross-account attribution gap checked over \(days) closed days.")
     }
 
     private static func balanced(_ paths: LedgerPaths) async throws {

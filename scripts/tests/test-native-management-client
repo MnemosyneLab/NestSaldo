@@ -50,7 +50,7 @@ case "$kind" in
     wealth-reports)
         source=WealthReportsBridgeChecks
         clients=("$app/WealthReportsClient.swift" "$app/LedgerClient.swift" "$app/AccountClient.swift" "$app/AccountServices.swift" "$app/DirectoryClient.swift")
-        scenarios=(asset-changes-balanced partial wealth-boundary accounts-empty)
+        scenarios=(asset-changes asset-changes-balanced partial wealth-boundary accounts-empty)
         mutation_scenario=report-history
         cases=(report-setup report-first report-backfill report-update reopen "${scenarios[@]}") ;;
     asset-changes)
