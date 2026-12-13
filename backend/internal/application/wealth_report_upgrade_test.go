@@ -9,6 +9,12 @@ import (
 )
 
 func TestWealthReportOlderPolicyAndBalanceComparison(t *testing.T) {
+	for _, policy := range []string{"household-closed-days/2", "household-closed-days/3"} {
+		t.Run(policy, func(t *testing.T) { checkWealthReportUpgrade(t, policy) })
+	}
+}
+
+func checkWealthReportUpgrade(t *testing.T, prior string) {
 	ctx := t.Context()
 	s, _, owner, now := overviewFixture(t)
 	overviewAccount(t, s, owner, "Synthetic", "bank_account", "asset", "balance", "CNY", "200")
@@ -32,7 +38,6 @@ func TestWealthReportOlderPolicyAndBalanceComparison(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const prior = "household-closed-days/2"
 	archive, err := s.reportArchive()
 	if err != nil {
 		t.Fatal(err)
@@ -56,14 +61,14 @@ func TestWealthReportOlderPolicyAndBalanceComparison(t *testing.T) {
 	}
 	requireReportFreshness(t, s, wantReportFreshness{p.ID, "", "policy"})
 	r := publishFreshnessReport(t, s, p.ID, 2, "200")
-	if r.Highlights == nil || len(r.Analysis.Summary) == 0 || len(r.NativeAnalysis) != 1 {
+	if r.Highlights == nil || len(r.Analysis.Summary) == 0 || len(r.NativeAnalysis) != 1 || len(r.Allocations) != 2 {
 		t.Fatal("new facts missing")
 	}
 	if next := publishFreshnessReport(t, s, p.ID, 2, "200"); next.Changed {
 		t.Fatal("unchanged upgrade added a version")
 	}
 	original, err := s.ReadWealthReport(ctx, p.ID, 1)
-	if err != nil || original.Highlights != nil || original.Policy != prior || len(original.Analysis.Summary) > 0 || original.StaleReason != "history" {
+	if err != nil || original.Highlights != nil || original.Allocations != nil || original.Policy != prior || len(original.Analysis.Summary) > 0 || original.StaleReason != "history" {
 		t.Fatal("prior report content changed", err)
 	}
 	diff, err := s.CompareWealthReports(ctx, p.ID, 1, 2)
