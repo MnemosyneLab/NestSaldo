@@ -3,6 +3,7 @@ package application
 import (
 	"cmp"
 	"context"
+	"math/big"
 	"slices"
 	"time"
 
@@ -62,11 +63,46 @@ type debtLedger struct {
 	legs   []debtLeg
 }
 
-type debtTotals struct {
-	borrowed, paid, charges wealthSum
+// Keep the event-time FX ratio exact through both levels of aggregation.
+// A nil input is missing evidence, distinct from a recorded zero.
+type debtFlowSum struct {
+	value          big.Rat
+	known, missing bool
 }
 
-func (s *debtTotals) add(kind string, amount wealthValue) {
+func (s *debtFlowSum) add(value *big.Rat) {
+	if value == nil {
+		s.missing = true
+		return
+	}
+	s.known = true
+	s.value.Add(&s.value, value)
+}
+
+func (s *debtFlowSum) project(code domain.CurrencyCode) (WealthReportAmount, error) {
+	if err := domain.CheckExactMoneyRange(&s.value); err != nil {
+		return WealthReportAmount{}, err
+	}
+	sum := wealthSum{value: decimalAtMoneyBoundary(&s.value), known: s.known, missing: s.missing}
+	return sum.project(code)
+}
+
+func debtEventValue(input AnalysisInputs, at time.Time, value decimal.Decimal, from, to domain.CurrencyCode) (*big.Rat, error) {
+	if from == to {
+		return rationalFromDecimal(value), nil
+	}
+	q := fxQuoteAt(input.FXQuotes, input.Portfolio.FXPreferences, input.Portfolio.Household.ID, from, to, at)
+	if q == nil {
+		return nil, nil
+	}
+	return domain.ConvertFXAmountExact(value, from, to, *q)
+}
+
+type debtTotals struct {
+	borrowed, paid, charges debtFlowSum
+}
+
+func (s *debtTotals) add(kind string, amount *big.Rat) {
 	switch kind {
 	case "borrow":
 		s.borrowed.add(amount)
@@ -77,7 +113,7 @@ func (s *debtTotals) add(kind string, amount wealthValue) {
 	}
 }
 
-func (s debtTotals) project(code domain.CurrencyCode) (out WealthReportDebtFlows, err error) {
+func (s *debtTotals) project(code domain.CurrencyCode) (out WealthReportDebtFlows, err error) {
 	if out.Borrowed, err = s.borrowed.project(code); err != nil {
 		return out, err
 	}
@@ -250,7 +286,7 @@ func (l debtLeg) classify(card bool, parts map[domain.ActivityID]decimal.Decimal
 	return nil
 }
 
-func (d *debtLedger) project(input AnalysisInputs, period WealthReportPeriod, household bool, missing [2]bool, parts map[domain.ActivityID]decimal.Decimal, totals *debtTotals) (out WealthReportDebtAccount, err error) {
+func (d *debtLedger) project(input AnalysisInputs, household bool, missing [2]bool, parts map[domain.ActivityID]decimal.Decimal, totals *debtTotals) (out WealthReportDebtAccount, err error) {
 	native := d.account.DefaultCurrency
 	code := native
 	if household {
@@ -287,28 +323,26 @@ func (d *debtLedger) project(input AnalysisInputs, period WealthReportPeriod, ho
 		_, included := d.closes[leg.date]
 		err = leg.classify(d.account.AccountType == domain.TypeCreditCard, parts, func(kind string, v wealthValue) error {
 			event := WealthReportDebtEvent{ActivityID: a.ID.String(), Date: leg.date, Kind: kind, Reversal: a.Kind == domain.ActivityReversal}
+			var exact *big.Rat
 			if v.known {
 				event.NativeAmount = &domain.MoneyView{Currency: native, Amount: v.amount.String()}
-				if !included {
-					// A missing inventory leaves scope uncertain, even for an
-					// explicitly recorded native payment. Retain its audit link.
-					v.known = false
-				} else if household && native != code {
+				// Preserve the audit link even when scope is uncertain.
+				if included {
 					var err error
-					v.amount, v.known, err = (analysisUniverse{}).convertValuationAmount(v.amount, native, a.EffectiveAt, input, period.query(), native)
+					exact, err = debtEventValue(input, a.EffectiveAt, v.amount, native, code)
 					if err != nil {
 						return err
 					}
 				}
 			}
-			amount, err := debtAmount(v, code)
+			amount, err := debtAmount(wealthValue{known: exact != nil, amount: decimalAtMoneyBoundary(exact)}, code)
 			if err != nil {
 				return err
 			}
 			event.Amount = amount
 			out.Events = append(out.Events, event)
-			totals.add(kind, v)
-			accountTotals.add(kind, v)
+			totals.add(kind, exact)
+			accountTotals.add(kind, exact)
 			return nil
 		})
 		if err != nil {
@@ -428,7 +462,7 @@ func buildWealthReportDebt(ctx context.Context, input AnalysisInputs, period Wea
 			if i != 0 && books[i].Currency != d.account.DefaultCurrency.String() {
 				continue
 			}
-			row, err := d.project(input, period, i == 0, missing, parts, &totals[i])
+			row, err := d.project(input, i == 0, missing, parts, &totals[i])
 			if err != nil {
 				return nil, err
 			}
