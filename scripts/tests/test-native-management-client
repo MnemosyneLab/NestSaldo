@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd -P)"
-kind="${1:?expected overview, accounts, activity, activity-errors, investments, maintenance, wealth-history, asset-changes, return-analysis, directory, local-data, preferences, themes or external-mcp}"
+kind="${1:?expected overview, accounts, activity, activity-errors, investments, maintenance, wealth-history, wealth-reports, asset-changes, return-analysis, directory, local-data, preferences, themes or external-mcp}"
 app="$root/macOS/NestSaldo"
 asset_change_clients=("$app/AssetChangesClient.swift" "$app/AssetStructureData.swift" "$app/AssetTreemapLayout.swift"
                       "$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift")
@@ -47,6 +47,12 @@ case "$kind" in
         clients=("$app/WealthHistoryClient.swift" "$app/MaintenanceClient.swift" "$app/AccountClient.swift" "$app/DirectoryClient.swift")
         scenarios=(complete partial accounts-empty wealth-boundary maintenance-snapshot)
         cases=("${scenarios[@]}") ;;
+    wealth-reports)
+        source=WealthReportsBridgeChecks
+        clients=("$app/WealthReportsClient.swift" "$app/LedgerClient.swift" "$app/AccountClient.swift" "$app/AccountServices.swift" "$app/DirectoryClient.swift")
+        scenarios=(asset-changes-balanced partial wealth-boundary accounts-empty)
+        mutation_scenario=report-history
+        cases=(report-setup report-first report-backfill report-update reopen "${scenarios[@]}") ;;
     asset-changes)
         source=AssetChangesBridgeChecks
         clients=("${asset_change_clients[@]}")
@@ -105,6 +111,10 @@ with sqlite3.connect(path.as_uri() + mode, uri=True) as connection:
         tables += ("history_snapshot_state", "daily_valuation_snapshots", "daily_valuation_snapshot_items")
     else:
         tables += ("households", "accounts", "instruments", "account_state_observations", "holdings")
+    if sys.argv[2] == "reports":
+        tables += ("members", "institutions", "account_groups", "account_ownership", "account_values",
+                   "account_cash_values", "holding_quantity_values", "history_origins", "history_origin_components",
+                   "activity_trade_details", "activity_dividend_details", "activity_correction_groups", "fx_preferences")
     for table in tables:
         digest.update(table.encode("utf-8") + b"\n")
         for row in connection.execute("SELECT * FROM " + table + " ORDER BY rowid"):
@@ -124,6 +134,9 @@ run_checks() {
     done
     if [[ "$kind" == themes ]]; then
         mv "$run/complete/preferences.json" "$run/complete/seeded-preferences.json"
+    elif [[ "$kind" == wealth-reports ]]; then
+        # Use the real first-launch path to establish a fixed leap-year history.
+        mkdir "$run/$mutation_scenario"
     fi
     archive="${NESTSALDO_BRIDGE_ARCHIVE:-$build/libnestsaldo.a}"
     if [[ -n "${NESTSALDO_BRIDGE_ARCHIVE:-}" ]]; then
@@ -149,14 +162,21 @@ run_checks() {
         case "$check" in
             complete|empty|partial|accounts-empty|maintenance-*|wealth-boundary|asset-changes*) scenario="$check" ;;
         esac
+        evidence="$run/$scenario"
+        if [[ "$kind" == wealth-reports ]]; then
+            evidence="$run/$check"
+            digest_scope=reports
+            # Only these explicit fixture operations may alter financial facts.
+            case "$check" in report-setup|report-backfill) digest_scope="" ;; esac
+        fi
         if [[ -n "$digest_scope" ]]; then
-            ledger_facts_digest "$run/$scenario/ledger.sqlite3" "$digest_scope" > "$run/$scenario-facts-before.sha256"
+            ledger_facts_digest "$run/$scenario/ledger.sqlite3" "$digest_scope" > "$evidence-facts-before.sha256"
         fi
         NESTSALDO_DATABASE_PATH="$run/$scenario/ledger.sqlite3" \
         NESTSALDO_SETTINGS_PATH="$run/$scenario/preferences.json" "$build/checks" "$check"
         if [[ -n "$digest_scope" ]]; then
-            ledger_facts_digest "$run/$scenario/ledger.sqlite3" "$digest_scope" > "$run/$scenario-facts-after.sha256"
-            cmp "$run/$scenario-facts-before.sha256" "$run/$scenario-facts-after.sha256"
+            ledger_facts_digest "$run/$scenario/ledger.sqlite3" "$digest_scope" > "$evidence-facts-after.sha256"
+            cmp "$evidence-facts-before.sha256" "$evidence-facts-after.sha256"
             if [[ "$digest_scope" == all ]]; then
                 echo "$scenario: financial facts, stored snapshots and dirty state unchanged."
             else
