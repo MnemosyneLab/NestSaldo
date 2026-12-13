@@ -554,12 +554,18 @@ outcomes. Provider behavior on the network has separate acceptance.
 Run the report checks on isolated ledgers with the pinned Go toolchain.
 
 ```sh
-(cd backend && go test -mod=readonly -count=1 -run '^TestWealthReport' ./internal/application ./internal/infrastructure/sqlite)
+(cd backend && go test -mod=readonly -count=1 -run '^Test(WealthReport|AnalysisOriginAfterSkippedDate)' ./internal/application ./internal/infrastructure/sqlite)
 scripts/tests/test-native-wealth-reports
 ```
 
 The Go tests cover attribution by currency, incomplete data, comparisons,
-archive rollback and backup restore. The [Swift bridge checks](../../macOS/Checks/WealthReportsBridgeChecks.swift)
+archive rollback and backup restore. They also exercise a same-day account
+archive with offsetting cash flows, a clock rollback into a published period,
+a skipped civil date and a damaged retained version inside a valid backup.
+The latter must fail before a restore replaces the existing ledger.
+The hosted `OverviewTests` suite checks the week filter after a preference
+change, which weeks a batch selects, following the latest version and the
+account-scope warning. The [Swift bridge checks](../../macOS/Checks/WealthReportsBridgeChecks.swift)
 run without a window. The runner compares financial facts before and after
 each case except fixture setup and the explicit backfill.
 

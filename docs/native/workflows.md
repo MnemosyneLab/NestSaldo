@@ -26,6 +26,8 @@ Open **Insights → Wealth reports** for weekly, monthly, quarterly and annual
 periods. Overview also links to last month. A preview covers closed days in
 the ledger time zone and saves no version. Choose **Generate report** for a
 finished period. You can generate a year before generating any of its months.
+Missing weeks use the current first day of the week. Previously saved weeks
+keep their original boundaries when you view or regenerate them.
 
 **Household total** translates balances to the base currency. Choose a
 currency under **Net worth by currency** to see balances and holdings
@@ -42,6 +44,12 @@ totals show spending as a cost and deduct refunds. The recorded savings rate
 requires positive income, traceable cash flows and a reconciled breakdown.
 Links open the current ledger. Asset Changes and Return Analysis may omit
 amounts with missing rates.
+
+If an account was archived or its inclusion in net worth changed, the
+transactions and the balances used for analysis can cover different accounts.
+When the report flags this mismatch, use the verified balances. Cash flows,
+attribution and investment performance are unavailable for the affected
+scope. Other currencies and earlier periods are checked separately.
 
 Below the chart, expand the topics available for the selected scope.
 
@@ -99,6 +107,12 @@ the contents change, use **Compare versions** to inspect revisions to the
 same period's opening net worth, closing net worth and net change for the
 household or a single currency. The ledger keeps the latest three versions
 of each report and includes them in backups.
+
+Reading a report follows the latest saved version after a batch finishes.
+Selecting an older version keeps it open until you switch versions. If that
+version has since been removed, return to the latest version. After quitting
+the app, reopen the batch sheet to select any remaining work. Generation and
+updates are manual.
 
 ## Accounts, Ledger Activity and Investment Assets
 

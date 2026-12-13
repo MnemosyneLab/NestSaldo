@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- [Wealth reports](docs/native/workflows.md#wealth-reports) for weeks, months,
+  quarters and years. Review household and original-currency balances, cash
+  flows, investment returns, allocation changes, repayments and major events.
+- Generate or refresh reports individually or in batches after backdating an
+  entry. Compare retained versions and include them in local ledger backups.
+
 ## [2.0.1 Preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1) · 2026-12-11
 
 Build 2 for Apple silicon, with the standalone NestSaldo Skill 3.0.28.
