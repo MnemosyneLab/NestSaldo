@@ -2432,7 +2432,7 @@
 "catalog.wealthReports.allYears" = "全部年份";
 "catalog.wealthReports.all" = "全部状态";
 "catalog.wealthReports.saved" = "已更新";
-"catalog.wealthReports.stale" = "待更新";
+"catalog.wealthReports.stale" = "待核验";
 "catalog.wealthReports.missing" = "未生成";
 "catalog.wealthReports.preview" = "进行中";
 "catalog.wealthReports.openPreview" = "查看预览";
@@ -2457,13 +2457,13 @@
 "catalog.wealthReports.version" = "V%1$@";
 "catalog.wealthReports.compare" = "对比版本";
 "catalog.wealthReports.historical" = "正在查看历史版本，链接指向当前账本。";
-"catalog.wealthReports.needsUpdate" = "全部周期共 %1$@ 份报告待更新";
-"catalog.wealthReports.review" = "查看影响范围…";
+"catalog.wealthReports.needsUpdate" = "全部周期共 %1$@ 份报告待核验";
+"catalog.wealthReports.review" = "查看待核验报告…";
 "catalog.wealthReports.batch" = "批量生成…";
 "catalog.wealthReports.batchTitle" = "批量生成财富报告";
 "catalog.wealthReports.operation" = "操作";
 "catalog.wealthReports.batch.missing" = "补生成缺失报告";
-"catalog.wealthReports.batch.stale" = "更新受影响的报告";
+"catalog.wealthReports.batch.stale" = "重新生成待核验报告";
 "catalog.wealthReports.batch.existing" = "重新生成已有报告";
 "catalog.wealthReports.batch.since" = "从指定日起重算";
 "catalog.wealthReports.since" = "起始日期";
@@ -2513,3 +2513,5 @@
 "catalog.wealthReports.difference.incomplete" = "数据不完整";
 "catalog.wealthReports.difference.estimated" = "含暂估值";
 "catalog.wealthReports.difference.incompatible" = "口径不同";
+"catalog.wealthReports.partialCashFlow" = "仅显示有依据的金额，收入、支出和结余可能不完整。";
+"catalog.wealthReports.retention" = "重新生成时，内容有变化才会保存新版本。每份报告保留最近三个版本。";

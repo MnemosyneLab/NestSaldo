@@ -218,6 +218,7 @@ struct WealthReportReadingView: View {
                         .accessibilityIdentifier("wealth-report-compare")
                 }
             }
+            Text(strings.wealthReport("retention")).font(.caption).foregroundStyle(.secondary)
             if detail.version != row.version {
                 Text(strings.wealthReport("historical")).font(.callout).financialValueTone(.warning)
             }
@@ -476,6 +477,10 @@ struct WealthReportReadingView: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 10) {
                     heading(strings.wealthReport("cashFlow"))
+                    if value.status != "ok" {
+                        Text(strings.wealthReport("partialCashFlow"))
+                            .font(.callout).financialValueTone(.warning)
+                    }
                     moneyRow(strings.asset("driver.income"), money: value.income)
                     moneyRow(strings.asset("driver.spending"), money: value.expenses)
                     moneyRow(strings.wealthReport("savings"), money: value.savings, signed: true)

@@ -553,6 +553,9 @@ private struct WealthReportBatchSheet: View {
                         }
                     }
                     Text(strings.wealthReport("batchHint")).font(.callout).foregroundStyle(.secondary)
+                    if mode != .missing {
+                        Text(strings.wealthReport("retention")).font(.callout).foregroundStyle(.secondary)
+                    }
                     Divider()
                     if candidates.isEmpty {
                         PanelEmptyState(title: strings.wealthReport("noMatches"), symbol: "calendar")

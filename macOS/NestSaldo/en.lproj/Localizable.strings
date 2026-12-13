@@ -2432,7 +2432,7 @@
 "catalog.wealthReports.allYears" = "All years";
 "catalog.wealthReports.all" = "All statuses";
 "catalog.wealthReports.saved" = "Up to date";
-"catalog.wealthReports.stale" = "Needs update";
+"catalog.wealthReports.stale" = "Needs verification";
 "catalog.wealthReports.missing" = "Not generated";
 "catalog.wealthReports.preview" = "In progress";
 "catalog.wealthReports.openPreview" = "Preview";
@@ -2457,13 +2457,13 @@
 "catalog.wealthReports.version" = "V%1$@";
 "catalog.wealthReports.compare" = "Compare versions";
 "catalog.wealthReports.historical" = "Earlier version · Links open the current ledger.";
-"catalog.wealthReports.needsUpdate" = "Reports to update across all periods · %1$@";
-"catalog.wealthReports.review" = "Review updates…";
+"catalog.wealthReports.needsUpdate" = "%1$@ reports need verification across all periods";
+"catalog.wealthReports.review" = "Review reports…";
 "catalog.wealthReports.batch" = "Generate reports…";
 "catalog.wealthReports.batchTitle" = "Generate wealth reports";
 "catalog.wealthReports.operation" = "Action";
 "catalog.wealthReports.batch.missing" = "Generate missing reports";
-"catalog.wealthReports.batch.stale" = "Update affected reports";
+"catalog.wealthReports.batch.stale" = "Recalculate reports pending verification";
 "catalog.wealthReports.batch.existing" = "Regenerate saved reports";
 "catalog.wealthReports.batch.since" = "Regenerate from a date";
 "catalog.wealthReports.since" = "Starting date";
@@ -2513,3 +2513,5 @@
 "catalog.wealthReports.difference.incomplete" = "Incomplete data";
 "catalog.wealthReports.difference.estimated" = "Includes estimates";
 "catalog.wealthReports.difference.incompatible" = "Different basis";
+"catalog.wealthReports.partialCashFlow" = "Only amounts supported by available records are shown. Income, spending and savings may be incomplete.";
+"catalog.wealthReports.retention" = "Recalculating saves a new version only when the report changes. The three most recent versions are kept.";
