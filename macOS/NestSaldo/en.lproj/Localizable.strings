@@ -2501,3 +2501,15 @@
 "catalog.wealthReports.unknownCurrency" = "Currency needs verification";
 "catalog.wealthReports.holdingAmount" = "Holding value needs verification";
 "catalog.wealthReports.verify" = "Valuation needs verification";
+"catalog.wealthReports.growth" = "Net worth growth %1$@ · Includes cash flows";
+"catalog.wealthReports.compareHint" = "Net worth in the earlier and later versions, with the revision shown separately.";
+"catalog.wealthReports.compareWith" = "Compare with";
+"catalog.wealthReports.delta" = "Version difference";
+"catalog.wealthReports.currencyCompareHint" = "Each amount is the revision to closing net worth in that currency. Select a currency for details.";
+"catalog.wealthReports.absent" = "Not present";
+"catalog.wealthReports.difference.added" = "Currency added";
+"catalog.wealthReports.difference.removed" = "Currency removed";
+"catalog.wealthReports.difference.resolved" = "Now verified";
+"catalog.wealthReports.difference.incomplete" = "Incomplete data";
+"catalog.wealthReports.difference.estimated" = "Includes estimates";
+"catalog.wealthReports.difference.incompatible" = "Different basis";

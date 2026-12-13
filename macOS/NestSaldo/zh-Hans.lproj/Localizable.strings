@@ -2501,3 +2501,15 @@
 "catalog.wealthReports.unknownCurrency" = "币种待核实";
 "catalog.wealthReports.holdingAmount" = "持仓金额待核实";
 "catalog.wealthReports.verify" = "估值依据待核实";
+"catalog.wealthReports.growth" = "净资产增长率 %1$@ · 含资金进出";
+"catalog.wealthReports.compareHint" = "按版本先后列出净资产，另列新版相对旧版的差额。";
+"catalog.wealthReports.compareWith" = "对比版本";
+"catalog.wealthReports.delta" = "版本差额";
+"catalog.wealthReports.currencyCompareHint" = "各行显示该币种期末净资产的版本差额。选择币种查看明细。";
+"catalog.wealthReports.absent" = "本版未涉及";
+"catalog.wealthReports.difference.added" = "新增币种";
+"catalog.wealthReports.difference.removed" = "移除币种";
+"catalog.wealthReports.difference.resolved" = "已补齐";
+"catalog.wealthReports.difference.incomplete" = "数据不完整";
+"catalog.wealthReports.difference.estimated" = "含暂估值";
+"catalog.wealthReports.difference.incompatible" = "口径不同";

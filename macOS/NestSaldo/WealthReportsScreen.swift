@@ -34,6 +34,7 @@ final class WealthReportsNavigation: ObservableObject {
         var sourcesOpen = false
         var sourcePage = 0
         var compare = false
+        var comparisonVersion: Int?
     }
 
     struct Selection {
@@ -111,6 +112,7 @@ final class WealthReportsNavigation: ObservableObject {
                     if single, selection.periodID == period.id {
                         reading.version = result.version
                         reading.compare = false
+                        reading.comparisonVersion = nil
                     }
                 } catch {
                     guard let self, self.owner == paths else { return }

@@ -65,17 +65,24 @@ struct WealthReportReadingView: View {
         let version: Int
     }
 
+    private struct ComparisonRequest: Equatable {
+        let paths: LedgerPaths
+        let period: WealthReportPeriod
+        let from, to: Int
+    }
+
     @State private var read = KeyedRead<Request, Int, WealthReportDetail>()
-    @State private var comparison = KeyedRead<Request, Int, WealthReportDetail>()
+    @State private var comparison = KeyedRead<ComparisonRequest, Int, WealthReportComparison>()
 
     private var reading: WealthReportsNavigation.Reading { navigation.reading }
     private var period: WealthReportPeriod { row.period }
     private var request: Request {
         Request(paths: paths, period: period, version: reading.version > 0 ? reading.version : row.version)
     }
-    private var range: WealthHistoryRange { .init(from: period.from, to: period.to) }
+    private var displayedPeriod: WealthReportPeriod { read.retainedValue(for: request)?.period ?? period }
+    private var range: WealthHistoryRange { .init(from: displayedPeriod.from, to: displayedPeriod.to) }
     private var query: AssetChangesQuery {
-        var value = AssetChangesQuery(from: period.from, to: period.to)
+        var value = AssetChangesQuery(from: range.from, to: range.to)
         if let currency = reading.currency {
             value.currency = currency
             value.valuation = "native"
@@ -111,6 +118,7 @@ struct WealthReportReadingView: View {
                 }
             }
         }
+        .id(result != nil)
         .task(id: task) {
             guard task.scope.period.available, task.scope.period.preview || task.scope.version > 0 else { return }
             await task.load($read) {
@@ -133,7 +141,7 @@ struct WealthReportReadingView: View {
                     Text(strings.wealthReport("asOf", strings.civilDate(period.to)))
                         .font(.callout).foregroundStyle(.secondary)
                 }
-            } else if row.stale {
+            } else if row.stale || (detail?.stale == true && detail?.version == row.version) {
                 StatusBadge(label: strings.wealthReport("stale"), symbol: "clock.arrow.circlepath", tone: .warning)
             }
             if period.from > period.start {
@@ -194,7 +202,7 @@ struct WealthReportReadingView: View {
                     get: { detail.version },
                     set: { version in
                         navigation.reading.version = version
-                        navigation.reading.compare = false
+                        navigation.reading.comparisonVersion = nil
                         navigation.reading.sourcePage = 0
                     }
                 )) {
@@ -227,7 +235,11 @@ struct WealthReportReadingView: View {
             currencyMenu(balances)
             if let selected {
                 summary(selected)
-                if reading.compare { versionComparison(result, selected: selected) }
+            } else {
+                PanelEmptyState(title: strings.wealthReport("currencyAbsent"), symbol: "creditcard")
+            }
+            if reading.compare { versionComparison(result) }
+            if let selected {
                 trend(selected)
                 if reading.currency == nil {
                     if !balances.currencies.isEmpty { currencyList(balances) }
@@ -236,8 +248,6 @@ struct WealthReportReadingView: View {
                 if !exchanges.isEmpty { exchangeList(exchanges) }
                 evidence(balances)
                 links
-            } else {
-                PanelEmptyState(title: strings.wealthReport("currencyAbsent"), symbol: "creditcard")
             }
         }
     }
@@ -286,8 +296,13 @@ struct WealthReportReadingView: View {
                         headline(strings.asset("change"), amount: item.change.netWorth, change: true)
                     }
                 }
+                if let rate = item.growthRate {
+                    Text(strings.wealthReport("growth", strings.performanceRate(rate)))
+                        .font(.callout.monospacedDigit())
+                        .accessibilityIdentifier("wealth-report-growth")
+                }
                 Divider()
-                let opening = period.openingBasis == "starting_point" ? strings.asset("startingPoint") : strings.civilDate(period.openingDate)
+                let opening = displayedPeriod.openingBasis == "starting_point" ? strings.asset("startingPoint") : strings.civilDate(displayedPeriod.openingDate)
                 Text(strings.wealthReport("boundaries", opening, strings.civilDate(item.closing.date)))
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(WealthHistoryMetric.allCases) { metric in
@@ -502,10 +517,10 @@ struct WealthReportReadingView: View {
             VStack(alignment: .leading, spacing: 10) {
                 heading(strings.wealthReport("live"))
                 Text(strings.wealthReport("liveHint")).font(.callout).foregroundStyle(.secondary)
-                Button(strings.wealthReport("currentDay", strings.civilDate(period.to))) { openHistory(period.to, range) }
-                if !period.openingDate.isEmpty {
-                    Button(strings.wealthReport("currentDay", strings.civilDate(period.openingDate))) {
-                        openHistory(period.openingDate, range)
+                Button(strings.wealthReport("currentDay", strings.civilDate(range.to))) { openHistory(range.to, range) }
+                if !displayedPeriod.openingDate.isEmpty {
+                    Button(strings.wealthReport("currentDay", strings.civilDate(displayedPeriod.openingDate))) {
+                        openHistory(displayedPeriod.openingDate, range)
                     }
                 }
                 if reading.currency != nil {
@@ -517,27 +532,31 @@ struct WealthReportReadingView: View {
         }
     }
 
-    @ViewBuilder private func versionComparison(_ detail: WealthReportDetail, selected: WealthReportSeries) -> some View {
-        let previous = detail.versions.filter { $0 != detail.version }.max()
-        if let previous {
-            let other = Request(paths: paths, period: period, version: previous)
-            let task = ReportReadTask(scope: other, revision: navigation.revision, retry: 0)
+    @ViewBuilder private func versionComparison(_ detail: WealthReportDetail) -> some View {
+        let options = detail.versions.filter { $0 != detail.version }.sorted(by: >)
+        let choice = reading.comparisonVersion.flatMap { options.contains($0) ? $0 : nil }
+        if let other = choice ?? options.first {
+            let pair = ComparisonRequest(paths: paths, period: detail.period, from: min(other, detail.version),
+                                         to: max(other, detail.version))
+            let task = ReportReadTask(scope: pair, revision: navigation.revision, retry: 0)
             SectionPanel {
-                VStack(alignment: .leading, spacing: 10) {
-                    heading(strings.wealthReport("compare"))
-                    if let value = comparison.retainedValue(for: other) {
-                        if let second = selectedSeries(in: value.balances) {
-                            let before = previous < detail.version
-                            let firstVersion = before ? previous : detail.version
-                            let lastVersion = before ? detail.version : previous
-                            balanceRow(strings.wealthReport("version", strings.count(firstVersion)),
-                                       item: before ? second : selected, metric: .netWorth)
-                            balanceRow(strings.wealthReport("version", strings.count(lastVersion)),
-                                       item: before ? selected : second, metric: .netWorth)
-                        } else {
-                            Text(strings.wealthReport("currencyAbsent")).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 12) {
+                    ChartHeader(title: strings.wealthReport("compare"), subtitle: strings.wealthReport("compareHint")) {
+                        if options.count > 1 {
+                            Picker(strings.wealthReport("compareWith"), selection: Binding(
+                                get: { other }, set: { navigation.reading.comparisonVersion = $0 }
+                            )) {
+                                ForEach(options, id: \.self) { version in
+                                    Text(strings.wealthReport("version", strings.count(version))).tag(version)
+                                }
+                            }
+                            .fixedSize()
+                            .accessibilityIdentifier("wealth-report-compare-with")
                         }
-                    } else if comparison.failed(for: other, revision: navigation.revision) {
+                    }
+                    if let result = comparison.retainedValue(for: pair) {
+                        comparisonContent(result)
+                    } else if comparison.failed(for: pair, revision: navigation.revision) {
                         InlineErrorBanner(message: strings.wealthReport("loadFailed"), retryTitle: strings.text(.retry)) {
                             navigation.revision += 1
                         }
@@ -546,9 +565,112 @@ struct WealthReportReadingView: View {
                     }
                 }
             }
+            .accessibilityIdentifier("wealth-report-differences")
             .task(id: task) {
-                await task.load($comparison) { try await WealthReportsClient.read(paths, period, version: previous) }
+                await task.load($comparison) {
+                    try await WealthReportsClient.compare(paths, detail.period, fromVersion: pair.from, toVersion: pair.to)
+                }
             }
+        }
+    }
+
+    @ViewBuilder private func comparisonContent(_ result: WealthReportComparison) -> some View {
+        if let code = reading.currency {
+            if let value = result.currencies.first(where: { $0.currency == code }) {
+                comparisonRows(value, result: result)
+            } else {
+                Text(strings.wealthReport("currencyAbsent")).foregroundStyle(.secondary)
+            }
+        } else {
+            comparisonRows(result.household, result: result)
+            if !result.currencies.isEmpty {
+                Divider()
+                heading(strings.wealthReport("currencies"))
+                ForEach(result.currencies, id: \.currency) { value in
+                    Button {
+                        choose(value.currency)
+                    } label: {
+                        HStack {
+                            CurrencyCodeLabel(code: value.currency, locale: strings.locale)
+                            Spacer()
+                            comparisonDelta(value.closing, currency: value.currency)
+                            Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                        }
+                        .padding(6)
+                        .interactiveRow(cornerRadius: 8)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("wealth-report-compare-" + value.currency)
+                }
+                Text(strings.wealthReport("currencyCompareHint")).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func comparisonRows(_ value: WealthReportSeriesComparison, result: WealthReportComparison) -> some View {
+        let old = strings.wealthReport("version", strings.count(result.fromVersion))
+        let new = strings.wealthReport("version", strings.count(result.toVersion))
+        return VStack(alignment: .leading, spacing: 12) {
+            comparisonRow(strings.asset("beginning"), amount: value.opening, before: old, after: new, currency: value.currency)
+            comparisonRow(strings.asset("ending"), amount: value.closing, before: old, after: new, currency: value.currency)
+            comparisonRow(strings.asset("change"), amount: value.change, before: old, after: new, currency: value.currency, change: true)
+            if value.fromGrowthRate != nil || value.toGrowthRate != nil {
+                Text(strings.asset("trendChangeRate")).font(.subheadline.weight(.medium))
+                LabeledContent(old, value: strings.performanceRate(value.fromGrowthRate))
+                LabeledContent(new, value: strings.performanceRate(value.toGrowthRate))
+            }
+        }
+    }
+
+    private func comparisonRow(_ title: String, amount: WealthReportAmountComparison,
+                               before: String, after: String, currency: String, change: Bool = false) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 12) {
+                Text(title).frame(minWidth: 88, alignment: .leading).fixedSize()
+                comparisonCell(before, amount: amount.before, change: change)
+                comparisonCell(after, amount: amount.after, change: change)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(strings.wealthReport("delta")).font(.caption).foregroundStyle(.secondary)
+                    comparisonDelta(amount, currency: currency)
+                }
+                .fixedSize().frame(minWidth: 112, maxWidth: .infinity, alignment: .leading)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).fontWeight(.medium)
+                LabeledContent(before) { comparisonAmount(amount.before, change: change) }
+                LabeledContent(after) { comparisonAmount(amount.after, change: change) }
+                LabeledContent(strings.wealthReport("delta")) { comparisonDelta(amount, currency: currency) }
+            }
+        }
+    }
+
+    private func comparisonCell(_ title: String, amount: WealthReportAmount?, change: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            comparisonAmount(amount, change: change)
+        }
+        .fixedSize().frame(minWidth: 112, maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func comparisonAmount(_ amount: WealthReportAmount?, change: Bool) -> some View {
+        if let amount {
+            WealthReportValue(amount: amount, strings: strings, change: change)
+        } else {
+            Text(strings.wealthReport("absent")).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private func comparisonDelta(_ amount: WealthReportAmountComparison, currency: String) -> some View {
+        if amount.status == "comparable", let delta = amount.delta {
+            FinancialValueText(Money(amount: delta, currency: currency), strings: strings, signed: true, colorBySign: true)
+        } else {
+            let key: String = switch amount.status {
+            case "added", "removed", "resolved", "incomplete", "estimated", "incompatible": amount.status
+            default: "incompatible"
+            }
+            Text(strings.wealthReport("difference." + key))
+                .font(.callout).financialValueTone(key == "resolved" ? .success : .neutral)
         }
     }
 

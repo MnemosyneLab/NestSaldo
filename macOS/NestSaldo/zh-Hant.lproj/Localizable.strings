@@ -2501,3 +2501,15 @@
 "catalog.wealthReports.unknownCurrency" = "幣別待核實";
 "catalog.wealthReports.holdingAmount" = "持倉金額待核實";
 "catalog.wealthReports.verify" = "估值依據待核實";
+"catalog.wealthReports.growth" = "淨資產成長率 %1$@ · 含資金進出";
+"catalog.wealthReports.compareHint" = "按版本先後列出淨資產，另列新版相對舊版的差額。";
+"catalog.wealthReports.compareWith" = "比較對象";
+"catalog.wealthReports.delta" = "版本差額";
+"catalog.wealthReports.currencyCompareHint" = "各列顯示該幣別期末淨資產的版本差額。選擇幣別檢視明細。";
+"catalog.wealthReports.absent" = "此版本未涵蓋";
+"catalog.wealthReports.difference.added" = "新增幣別";
+"catalog.wealthReports.difference.removed" = "移除幣別";
+"catalog.wealthReports.difference.resolved" = "已補齊";
+"catalog.wealthReports.difference.incomplete" = "資料不完整";
+"catalog.wealthReports.difference.estimated" = "含暫估值";
+"catalog.wealthReports.difference.incompatible" = "計算基準不同";

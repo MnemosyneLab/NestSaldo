@@ -2498,3 +2498,15 @@
 "catalog.wealthReports.unknownCurrency" = "通貨の確認が必要です";
 "catalog.wealthReports.holdingAmount" = "保有額の確認が必要です";
 "catalog.wealthReports.verify" = "評価の根拠の確認が必要です";
+"catalog.wealthReports.growth" = "純資産の増減率 %1$@ · 資金の出入りを含む";
+"catalog.wealthReports.compareHint" = "古い順に純資産を並べ、改訂による差額を表示します。";
+"catalog.wealthReports.compareWith" = "比較対象";
+"catalog.wealthReports.delta" = "改訂差額";
+"catalog.wealthReports.currencyCompareHint" = "各通貨の期末純資産の改訂差額です。通貨を選ぶと詳細を確認できます。";
+"catalog.wealthReports.absent" = "対象外";
+"catalog.wealthReports.difference.added" = "通貨を追加";
+"catalog.wealthReports.difference.removed" = "通貨を削除";
+"catalog.wealthReports.difference.resolved" = "確認済みに変更";
+"catalog.wealthReports.difference.incomplete" = "データ不足";
+"catalog.wealthReports.difference.estimated" = "推定値を含む";
+"catalog.wealthReports.difference.incompatible" = "算出基準が異なります";
