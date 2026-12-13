@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
@@ -97,6 +98,22 @@ func (s *Service) reportCalendar(ctx context.Context) (reportCalendar, error) {
 	return newReportCalendar(*origin, s.clock())
 }
 
+// After a clock rollback or a restore, an archived period may be open again
+// or entirely in the future. Keep its formal versions off the current
+// calendar until it closes again. Malformed keys still go through resolve.
+func (c reportCalendar) archivePending(id string) bool {
+	parts := strings.Split(id, "/")
+	if len(parts) != 4 || parts[2] < c.Today || (parts[0] != "week" && parts[3] != "") {
+		return false
+	}
+	day, err := time.Parse(time.DateOnly, parts[1])
+	if err != nil {
+		return false
+	}
+	start, end, err := reportBounds(day, parts[0], parts[3])
+	return err == nil && start.Equal(day) && end.Format(time.DateOnly) == parts[2]
+}
+
 func (s *Service) ListWealthReports(ctx context.Context, weekStart string) (result WealthReportList, err error) {
 	repo, err := s.reportArchive()
 	if err != nil {
@@ -111,6 +128,10 @@ func (s *Service) ListWealthReports(ctx context.Context, weekStart string) (resu
 		if err != nil {
 			return err
 		}
+		result = WealthReportList{Timezone: c.Timezone, Today: c.Today, OriginDate: c.OriginDate, HouseholdName: h.Name, BaseCurrency: h.BaseCurrency.String(), Rows: []WealthReportRow{}}
+		if c.Today < c.OriginDate {
+			return nil
+		}
 		periods, err := c.periods(weekStart)
 		if err != nil {
 			return err
@@ -119,13 +140,15 @@ func (s *Service) ListWealthReports(ctx context.Context, weekStart string) (resu
 		if err != nil {
 			return err
 		}
-		result = WealthReportList{Timezone: c.Timezone, Today: c.Today, OriginDate: c.OriginDate, HouseholdName: h.Name, BaseCurrency: h.BaseCurrency.String()}
 		index := make(map[string]int, len(periods))
 		for _, p := range periods {
 			index[p.ID] = len(result.Rows)
 			result.Rows = append(result.Rows, WealthReportRow{Period: p})
 		}
 		for _, r := range records {
+			if c.archivePending(r.Key) {
+				continue
+			}
 			var summary wealthReportSummary
 			if jsoncodec.Unmarshal(r.Summary, &summary) != nil || summary.Policy == "" {
 				return &domain.Error{Code: domain.ErrIntegrity, Field: "report", Message: "invalid report summary"}
