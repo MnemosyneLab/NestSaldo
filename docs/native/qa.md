@@ -573,9 +573,17 @@ each case except fixture setup and the explicit backfill.
   monthly contributions to Q1 and an annual trend with 366 days, 12 monthly
   contributions and four quarterly contributions.
   Switching to Sunday weeks keeps the saved Monday week readable.
+- A separate `report-topics` ledger records a CNY 1,250 loan, full repayment,
+  CNY 2.50 of interest or fees and an internal transfer of CNY 350.0156.
+  Check the generated and archived annual report for CNY 10,097.50 in
+  positive assets, one paired transfer, independent household and native
+  debt totals, and three milestone dates. Only the setup case writes
+  transactions in this ledger.
 - Weekly previews save no version. `asset-changes-balanced` checks CNY 270
   for the household, CNY 84 and USD 31 in original currencies, both legs of
-  the USD 3 to CNY 15 exchange and quote IDs. `partial` checks the known
+  the USD 3 to CNY 15 exchange, its single appearance in each currency
+  ranking and quote IDs. It also checks USD 31 against its CNY 186
+  allocation. `partial` checks the known
   CNY 115 subtotal, EUR 20 without a rate, USD −1 debt and a missing price
   alongside a genuine zero. Other cases check household attribution gaps,
   local midnight, exclusion of today and the first ledger day.
@@ -601,6 +609,15 @@ and use a fresh synthetic ledger for each case.
    the ledger. Expect V1, V2 and V2 with no pending reports. Use **Compare
    versions** to check the later week's opening balance. Trace the middle
    week's new income to the current ledger.
+4. On another `return-trend-scroll` fixture, use the zero-balance account
+   for a CNY 10,320.10 deposit. Add a CNY loan, draw and repay CNY 1,250
+   with CNY 2.50 of costs, and transfer CNY 350.0156 to a savings account.
+   Use distinct closed days in the same year. In the annual household
+   report, switch between class, institution and currency. Inspect the
+   loan entries, transfer legs and threshold date. The USD view should
+   retain the credit card and omit CNY transfers and household milestones.
+   The native CNY view should retain the transfer and omit USD debt.
+   Repeat with a fresh ledger in a second window size and appearance.
 
 ## Native Wealth History QA
 

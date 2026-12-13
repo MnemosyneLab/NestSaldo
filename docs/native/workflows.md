@@ -43,6 +43,27 @@ requires positive income, traceable cash flows and a reconciled breakdown.
 Links open the current ledger. Asset Changes and Return Analysis may omit
 amounts with missing rates.
 
+Below the chart, expand the topics available for the selected scope.
+
+- **Asset allocation changes** groups positive assets by class or institution.
+  Household totals also group them by original currency. Both dates use the
+  directory captured when the report was generated. Each date has its own
+  denominator. Missing or estimated valuations can hide shares and changes
+  in percentage points.
+- **Debt and repayments** lists balances owed, borrowing, principal repaid
+  and interest or fees. Expand **Account totals and entries** to inspect
+  the records. A card payment in excess of the amount owed can create an
+  asset. A dash indicates insufficient evidence to verify an amount.
+- **Notable transactions** ranks up to three transfers, conversions, buys,
+  sells or cash dividends by size. A transfer has one entry with both legs.
+  The household ranking uses the outgoing amount at the transaction rate.
+  Up to three recent entries with missing rates appear separately.
+- **Annual milestones** in the household view links to the days around a
+  verified change to positive net worth, a new threshold or zero debt.
+  Thresholds start at 10,000 in the household currency and increase tenfold.
+  The report shows the first crossing of the highest new threshold in the
+  observed period. Missing daily evidence suppresses the affected milestone.
+
 Household highlights rank daily changes for weeks and months. Quarterly
 reports show monthly contributions and can show the largest decline from a
 peak, including cash flows. Annual reports show contributions by month and

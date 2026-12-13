@@ -114,7 +114,7 @@ is a comparable subtotal. An empty amount with unavailable status is unknown.
 The caller can repeat generation for each selected period, refreshing the
 index afterwards to check for remaining stale versions.
 
-Reports generated under `household-closed-days/3` can include the following
+Reports generated under `household-closed-days/3` or later can include the following
 fields. Treat missing fields as unavailable, including on earlier versions.
 
 - `analysis` describes the household. Each `nativeAnalysis` entry has a
@@ -138,10 +138,28 @@ fields. Treat missing fields as unavailable, including on earlier versions.
   `rate` requires a positive reference. A shorter preview reference sets
   `comparable` to false and omits differences and growth rates.
 
+Policy `household-closed-days/4` adds three optional fields. For both
+`allocations` and `debt`, match on **both** `household` and `currency`.
+
+- `allocations` gives opening and closing positive assets and rows by
+  class, institution and, for the household, original currency. The
+  decimal strings `openingShare`, `closingShare` and `shareChange` are
+  ratios. A change of `0.01` represents one percentage point. Unverified
+  or zero denominators have no share.
+- `debt` carries borrowed principal, principal paid and combined interest
+  and fees. Accounts also carry balances, overpayments and ledger events.
+  Events can share an activity ID when a payment has several components.
+  Native evidence may survive a missing conversion. Totals are rounded
+  independently from individual entries.
+- `events` contains the top household transactions, recent `unpriced`
+  transactions, ranked lists by currency and annual `milestones`. A paired
+  transfer keeps both original amounts. Each milestone contains dated
+  `before` and `after` points. Only `net_threshold` includes `threshold`.
+
 Reference values come from the ledger at generation time and are saved
 with that version. No prior report needs to exist. A backfill that changes
 only a reference can produce a new version. The version comparison endpoint
-can compare compatible balance sheets across policies 2 and 3.
+can compare compatible balance sheets across policies 2, 3 and 4.
 
 A pending row and its latest detail have `stale: true`. The optional
 `staleReason` is `activity`, `valuation`, `price`, `fx` or `multiple` when the
