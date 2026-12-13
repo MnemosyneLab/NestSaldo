@@ -2512,3 +2512,12 @@
 "catalog.wealthReports.difference.incompatible" = "算出基準が異なります";
 "catalog.wealthReports.partialCashFlow" = "確認できた金額のみを表示しています。収入、支出、収支の一部が含まれていない可能性があります。";
 "catalog.wealthReports.retention" = "再生成時は内容が変わった場合にのみ新しいバージョンを保存します。各レポートの直近 3 バージョンを保持します。";
+"catalog.wealthReports.reason.activity" = "取引の変更";
+"catalog.wealthReports.reason.valuation" = "残高・保有資産の評価額の変更";
+"catalog.wealthReports.reason.price" = "価格の変更";
+"catalog.wealthReports.reason.fx" = "為替レートの変更";
+"catalog.wealthReports.reason.multiple" = "複数の変更";
+"catalog.wealthReports.reason.policy" = "レポートの計算ルールの変更";
+"catalog.wealthReports.reason.unverified" = "影響範囲は未確定";
+"catalog.wealthReports.possibleFrom" = "影響の可能性がある最初の日 %1$@ · %2$@";
+"catalog.wealthReports.recheck" = "%1$@。金額が変わったかどうかは再計算で確認できます。";

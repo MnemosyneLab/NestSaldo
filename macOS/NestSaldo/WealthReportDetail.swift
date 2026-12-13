@@ -141,8 +141,12 @@ struct WealthReportReadingView: View {
                     Text(strings.wealthReport("asOf", strings.civilDate(period.to)))
                         .font(.callout).foregroundStyle(.secondary)
                 }
-            } else if row.stale || (detail?.stale == true && detail?.version == row.version) {
-                StatusBadge(label: strings.wealthReport("stale"), symbol: "clock.arrow.circlepath", tone: .warning)
+            } else if let verification = verification(detail) {
+                Label(strings.wealthReport("stale") + " · " + strings.wealthReport("recheck", verification.label(strings)),
+                      systemImage: "clock.arrow.circlepath")
+                    .font(.callout).financialValueTone(.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("wealth-report-verification")
             }
             if period.from > period.start {
                 Text(strings.wealthReport("sinceOpening")).font(.caption).foregroundStyle(.secondary)
@@ -161,6 +165,17 @@ struct WealthReportReadingView: View {
                 }
             }
         }
+    }
+
+    private func verification(_ detail: WealthReportDetail?) -> WealthReportVerification? {
+        guard request.version == row.version, row.version > 0 else { return nil }
+        if let detail {
+            guard detail.version == row.version, detail.staleReason != "history" else { return nil }
+            if detail.stale {
+                return WealthReportVerification(reason: detail.staleReason, from: detail.staleFrom)
+            }
+        }
+        return row.stale ? row.verification : nil
     }
 
     private var periodControls: some View {
@@ -219,7 +234,7 @@ struct WealthReportReadingView: View {
                 }
             }
             Text(strings.wealthReport("retention")).font(.caption).foregroundStyle(.secondary)
-            if detail.version != row.version {
+            if detail.version != row.version || detail.staleReason == "history" {
                 Text(strings.wealthReport("historical")).font(.callout).financialValueTone(.warning)
             }
         }

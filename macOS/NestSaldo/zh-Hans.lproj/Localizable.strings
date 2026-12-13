@@ -2515,3 +2515,12 @@
 "catalog.wealthReports.difference.incompatible" = "口径不同";
 "catalog.wealthReports.partialCashFlow" = "仅显示有依据的金额，收入、支出和结余可能不完整。";
 "catalog.wealthReports.retention" = "重新生成时，内容有变化才会保存新版本。每份报告保留最近三个版本。";
+"catalog.wealthReports.reason.activity" = "账务记录变更";
+"catalog.wealthReports.reason.valuation" = "余额或持仓估值变更";
+"catalog.wealthReports.reason.price" = "报价变更";
+"catalog.wealthReports.reason.fx" = "汇率变更";
+"catalog.wealthReports.reason.multiple" = "多类变更";
+"catalog.wealthReports.reason.policy" = "报告计算规则变更";
+"catalog.wealthReports.reason.unverified" = "影响范围待确认";
+"catalog.wealthReports.possibleFrom" = "最早可能影响日 %1$@ · %2$@";
+"catalog.wealthReports.recheck" = "%1$@。重算后可确认金额是否变化。";

@@ -14,6 +14,7 @@ struct WealthReportRow: Decodable, Identifiable, Sendable {
     let period: WealthReportPeriod
     let version: Int
     let stale: Bool
+    let staleFrom, staleReason: String?
     let generatedAt: String
     let closing, change: WealthReportAmount?
 
@@ -82,6 +83,7 @@ struct WealthReportDetail: Decodable, Sendable {
     let version: Int
     let versions: [Int]
     let stale, changed: Bool
+    let staleFrom, staleReason: String?
     let generatedAt, verifiedAt: String
     let balances: WealthReportBalances
     let analysis: WealthReportAnalysis

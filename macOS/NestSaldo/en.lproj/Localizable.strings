@@ -2515,3 +2515,12 @@
 "catalog.wealthReports.difference.incompatible" = "Different basis";
 "catalog.wealthReports.partialCashFlow" = "Only amounts supported by available records are shown. Income, spending and savings may be incomplete.";
 "catalog.wealthReports.retention" = "Recalculating saves a new version only when the report changes. The three most recent versions are kept.";
+"catalog.wealthReports.reason.activity" = "Ledger activity";
+"catalog.wealthReports.reason.valuation" = "Balance or holding valuation";
+"catalog.wealthReports.reason.price" = "Market prices";
+"catalog.wealthReports.reason.fx" = "Exchange rates";
+"catalog.wealthReports.reason.multiple" = "Multiple changes";
+"catalog.wealthReports.reason.policy" = "Report calculation rules changed";
+"catalog.wealthReports.reason.unverified" = "Impact period unknown";
+"catalog.wealthReports.possibleFrom" = "Earliest possible impact %1$@ · %2$@";
+"catalog.wealthReports.recheck" = "%1$@. Recalculate to see whether amounts changed.";

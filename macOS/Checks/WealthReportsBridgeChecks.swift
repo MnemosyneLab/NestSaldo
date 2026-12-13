@@ -121,26 +121,57 @@ enum WealthReportsBridgeChecks {
         }
     }
 
+    private static func checkJanuary(_ paths: LedgerPaths, list: WealthReportList, create: Bool = false) async throws {
+        guard let row = list.rows.first(where: { $0.period.kind == "month" && $0.period.start == "2024-01-01" }) else {
+            throw ReportCheckFailure(description: "missing January control period")
+        }
+        let detail: WealthReportDetail
+        if create {
+            detail = try await WealthReportsClient.generate(paths, row.period)
+        } else {
+            try require(!row.stale && row.staleFrom == nil && row.staleReason == nil && row.version == 1,
+                        "backfill flagged the preceding month")
+            detail = try await WealthReportsClient.read(paths, row.period)
+        }
+        try require(detail.version == 1 && !detail.stale && detail.staleFrom == nil && detail.staleReason == nil &&
+                    detail.balances.household.closing.netWorth.money == Money(amount: "0", currency: "CNY"),
+                    "January should stay current without regeneration")
+    }
+
     private static func generate(_ paths: LedgerPaths, updating: Bool) async throws {
         let before = try await WealthReportsClient.list(paths, weekStart: "monday")
         let rows = try targets(before)
         let version = updating ? 2 : 1
         try require(rows.allSatisfy { $0.version == version - 1 && $0.stale == updating },
                     "wrong version or invalidation after historical posting")
+        if updating {
+            try await checkJanuary(paths, list: before)
+            try require(rows.allSatisfy { $0.staleFrom == "2024-02-29" && $0.staleReason == "activity" },
+                        "missing leap-day impact or reason")
+        }
         for (index, row) in rows.enumerated() {
+            if updating {
+                let prior = try await WealthReportsClient.read(paths, row.period)
+                try require(prior.stale && prior.staleFrom == row.staleFrom && prior.staleReason == row.staleReason,
+                            "pending detail disagrees with the report index")
+            }
             let result = try await WealthReportsClient.generate(paths, row.period)
             try verify(result, period: row.period, version: version)
-            try require(result.changed && !result.stale, "new version not published")
+            try require(result.changed && !result.stale && result.staleFrom == nil && result.staleReason == nil,
+                        "new version not published cleanly")
             if updating && index == 0 {
                 let during = try await WealthReportsClient.list(paths, weekStart: "monday")
+                try await checkJanuary(paths, list: during)
                 let current = try targets(during)
                 try require(!current[0].stale && current.dropFirst().allSatisfy(\.stale),
                             "updating one report acknowledged its siblings")
             }
         }
+        if !updating { try await checkJanuary(paths, list: before, create: true) }
         let repeated = try await WealthReportsClient.generate(paths, rows[0].period)
         try require(!repeated.changed && repeated.version == version, "unchanged recheck created a duplicate version")
         let after = try await WealthReportsClient.list(paths, weekStart: "monday")
+        try await checkJanuary(paths, list: after)
         try require(try targets(after).allSatisfy { !$0.stale && $0.version == version && $0.closing == repeated.balances.household.closing.netWorth },
                     "list disagrees with generated balances or reports invalidated each other")
         print("V\(version): independent annual, quarterly, monthly and weekly reports, leap day, carry-forward and deduplication passed.")
@@ -150,10 +181,12 @@ enum WealthReportsBridgeChecks {
         let list = try await WealthReportsClient.list(paths, weekStart: "sunday")
         try require(list.rows.contains { $0.period.weekStart == "sunday" && $0.period.start == "2024-02-25" && $0.version == 0 },
                     "Sunday calendar missing after preference switch")
+        try await checkJanuary(paths, list: list)
         for row in try targets(list) {
             let latest = try await WealthReportsClient.read(paths, row.period)
             let first = try await WealthReportsClient.read(paths, row.period, version: 1)
             try require(latest.versions == [2, 1] && !latest.stale && first.stale && row.version == 2 &&
+                        first.staleReason == "history" && first.staleFrom == nil && latest.staleReason == nil &&
                         latest.generatedAt == row.generatedAt && latest.balances.household.change.netWorth == row.change,
                         "history or summary changed after restart")
             try verify(latest, period: row.period, version: 2)

@@ -19,6 +19,50 @@ extension WealthReportRow {
         if version == 0 { return "missing" }
         return stale ? "stale" : "saved"
     }
+
+    var verification: WealthReportVerification {
+        WealthReportVerification(reason: staleReason, from: staleFrom)
+    }
+}
+
+// A verification date is the possible start of an impact, never a claim
+// that a balance changed. Keep dates as civil labels in the ledger's zone.
+struct WealthReportVerification {
+    let reason: String
+    let from: String?
+
+    init(reason: String?, from: String?) {
+        let code = reason ?? "unverified"
+        switch code {
+        case "activity", "valuation", "price", "fx", "multiple":
+            self.reason = code
+            self.from = from.flatMap { LedgerCalendar(timeZone: .gmt).day($0) == nil ? nil : $0 }
+        case "policy":
+            self.reason = "policy"
+            self.from = nil
+        default:
+            self.reason = "unverified"
+            self.from = nil
+        }
+    }
+
+    func label(_ strings: AppLocalization) -> String {
+        let cause = strings.wealthReport("reason." + reason)
+        guard let from else { return cause }
+        return strings.wealthReport("possibleFrom", strings.civilDate(from), cause)
+    }
+
+    static func summary(_ rows: [WealthReportRow], strings: AppLocalization) -> String {
+        let impacts = rows.map(\.verification)
+        let reasons = Set(impacts.map(\.reason))
+        let dates = impacts.compactMap(\.from)
+        // The earliest known date is unsafe as a lower bound if even one
+        // report has an unknown impact window.
+        let reason = reasons.count == 1 ? reasons.first : (reasons.contains("unverified") ? "unverified" : "multiple")
+        let first = dates.count == impacts.count ? dates.min() : nil
+        let impact = WealthReportVerification(reason: reason, from: first)
+        return strings.wealthReport("recheck", impact.label(strings))
+    }
 }
 
 @MainActor
@@ -258,6 +302,7 @@ struct WealthReportsScreen: View {
                 typeSelector(list)
                 if !stale.isEmpty {
                     SemanticBanner(message: strings.wealthReport("needsUpdate", strings.count(stale.count)),
+                                   detail: WealthReportVerification.summary(stale, strings: strings),
                                    tone: .warning, symbol: "clock.arrow.circlepath",
                                    actionTitle: strings.wealthReport("review"), actionID: "wealth-reports-review") {
                         batch = .stale
@@ -383,6 +428,11 @@ struct WealthReportsScreen: View {
             HStack {
                 Text(strings.wealthReport(row.reportState))
                     .financialValueTone(row.stale ? .warning : .neutral)
+                if row.stale {
+                    let impact = row.verification
+                    Text(strings.wealthReport("reason." + impact.reason)).foregroundStyle(.secondary)
+                        .help(impact.label(strings))
+                }
                 if row.version > 0 { Text(strings.wealthReport("version", strings.count(row.version))) }
                 if row.period.start < row.period.from { Text(strings.wealthReport("sinceOpening")) }
             }
@@ -566,7 +616,12 @@ private struct WealthReportBatchSheet: View {
                                     if enabled { excluded.remove(row.period.id) } else { excluded.insert(row.period.id) }
                                 })) {
                                     let title = strings.wealthReport(row.period.kind) + " · " + strings.reportRange(row.period)
-                                    Text(title + " · " + strings.wealthReport(row.reportState)).monospacedDigit()
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(title + " · " + strings.wealthReport(row.reportState)).monospacedDigit()
+                                        if row.stale {
+                                            Text(row.verification.label(strings)).font(.caption).financialValueTone(.warning)
+                                        }
+                                    }
                                 }
                                 .toggleStyle(.checkbox)
                             }
