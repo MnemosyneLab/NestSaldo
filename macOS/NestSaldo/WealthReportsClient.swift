@@ -69,12 +69,93 @@ struct WealthReportExchange: Decodable, Sendable {
 struct WealthReportAnalysis: Decodable, Sendable {
     let status, returnStatus: String
     let drivers: [WealthReportDriver]
+    let summary: [WealthReportSummaryFact]?
+    let activity: WealthReportActivity?
     let residualIssueCount: Int
     let attributedTotal, attributionGap: Money?
     let income, expenses, savings, investmentReturn: Money?
-    let returnRate: String?
+    let savingsRate, returnRate: String?
     let ratedDays, totalDays: Int
     let exchanges: [WealthReportExchange]
+}
+
+struct WealthReportActivity: Decodable, Sendable {
+    struct Account: Decodable, Sendable {
+        let accountId, name: String
+        let income, expenses: Money?
+    }
+
+    struct Entry: Decodable, Sendable {
+        let activityId, date, accountId, name, kind: String
+        let money: Money
+    }
+
+    let accounts: [Account]
+    let top: [Entry]
+}
+
+struct WealthReportSummaryFact: Decodable, Sendable {
+    let key: String
+    let driver: String?
+    let money: Money?
+}
+
+struct WealthReportNativeAnalysis: Decodable, Sendable {
+    let currency: String
+    let analysis: WealthReportAnalysis
+}
+
+struct WealthReportPoint: Decodable, Sendable {
+    let date: String
+    let money: Money
+}
+
+struct WealthReportContribution: Decodable, Sendable {
+    let from, to: String
+    let comparable: Bool
+    let change: Money?
+}
+
+struct WealthReportDrawdown: Decodable, Sendable {
+    let peak, trough: WealthReportPoint
+    let change: Money
+    let rate: String
+}
+
+struct WealthReportHighlights: Decodable, Sendable {
+    let totalDays, validCloses, comparableDays, comparableMonths: Int
+    let topDays: [WealthReportPoint]
+    let months, quarters: [WealthReportContribution]
+    let highestMonth, lowestMonth: WealthReportContribution?
+    let high, low: WealthReportPoint?
+    let drawdown: WealthReportDrawdown?
+}
+
+struct WealthReportComparisonMetric: Decodable, Sendable {
+    let key: String
+    let current, reference, delta, rate: String?
+}
+
+struct WealthReportPeriodComparison: Decodable, Sendable {
+    struct Currency: Decodable, Sendable {
+        let currency: String
+        let metrics: [WealthReportComparisonMetric]
+    }
+
+    let kind, from, to: String
+    let comparable: Bool
+    let household: [WealthReportComparisonMetric]
+    let currencies: [Currency]
+}
+
+struct WealthReportMonthlyHistory: Decodable, Sendable {
+    struct Month: Decodable, Sendable {
+        let from, to: String
+        let change, savings, investmentReturn: Money?
+    }
+
+    let months: [Month]
+    let averageChange, averageSavings, averageInvestmentReturn: Money?
 }
 
 struct WealthReportDetail: Decodable, Sendable {
@@ -87,6 +168,15 @@ struct WealthReportDetail: Decodable, Sendable {
     let generatedAt, verifiedAt: String
     let balances: WealthReportBalances
     let analysis: WealthReportAnalysis
+    let nativeAnalysis: [WealthReportNativeAnalysis]?
+    let periodComparisons: [WealthReportPeriodComparison]?
+    let highlights: WealthReportHighlights?
+    let monthlyHistory: WealthReportMonthlyHistory?
+
+    func analysis(for nativeCurrency: String?) -> WealthReportAnalysis? {
+        guard let nativeCurrency else { return analysis }
+        return nativeAnalysis?.first { $0.currency == nativeCurrency }?.analysis
+    }
 }
 
 struct WealthReportComparison: Decodable, Sendable {

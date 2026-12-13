@@ -114,7 +114,36 @@ enum WealthReportsBridgeChecks {
                     series.change.netWorth.money == (march ? zero : value) &&
                     detail.analysis.income == (march ? zero : value),
                     "incorrect opening, closing, change or income in \(period.id) V\(version)")
+        let native = detail.analysis(for: "CNY")
+        try require(detail.highlights?.totalDays == series.trend.count && detail.analysis.summary?.first?.key == "change" &&
+                    native?.income == detail.analysis.income && detail.analysis(for: "SGD") == nil,
+                    "missing coverage, summary or independent currency analysis")
+        if march {
+            let previous = detail.periodComparisons?.first
+            let income = previous?.household.first { $0.key == "income" }
+            try require(previous?.kind == "previous" && previous?.from == "2024-02-01" && previous?.to == "2024-02-29" &&
+                        income?.reference == value.amount && income?.current == "0" &&
+                        detail.monthlyHistory?.months.last?.savings == value && detail.monthlyHistory?.averageChange == nil,
+                        "March lost its archived February reference or claimed a six-month average")
+        } else {
+            try require(detail.analysis.savingsRate == "1" && native?.savingsRate == "1" &&
+                        detail.analysis.activity?.top.count == version &&
+                        detail.analysis.activity?.accounts.first?.income == value &&
+                        native?.activity?.top.first?.date == "2024-02-28",
+                        "missing recorded savings or source activity")
+        }
+        if period.kind == "quarter" {
+            try require(detail.highlights?.months.count == 3 && detail.highlights?.months[1].change == value,
+                        "quarter lost monthly contributions")
+        }
+        if period.kind == "week" {
+            try require(detail.highlights?.topDays.first?.date == "2024-02-28" &&
+                        detail.highlights?.topDays.count == version, "weekly ranking changed")
+        }
         if period.kind == "year" {
+            try require(detail.highlights?.quarters.count == 4 && detail.highlights?.months.count == 12 &&
+                        detail.highlights?.highestMonth?.from == "2024-02-01" && detail.highlights?.highestMonth?.change == value,
+                        "yearly contribution table or month ranking changed")
             try require(series.trend.count == 366 && series.trend[59].date == "2024-02-29" &&
                         series.trend[59].netWorth.money == value && series.trend.last?.date == "2024-12-31",
                         "annual report dropped the leap day or last close")
@@ -242,6 +271,11 @@ enum WealthReportsBridgeChecks {
                     cny?.closing.assets.money == Money(amount: "84", currency: "CNY") &&
                     usd?.closing.assets.money == Money(amount: "31", currency: "USD") &&
                     usd?.trend.last?.netWorth == usd?.closing.netWorth, "native currencies were lost or converted twice")
+        let inbound = result.analysis(for: "CNY")?.drivers.first { $0.key == "fx_in" }
+        let outbound = result.analysis(for: "USD")?.drivers.first { $0.key == "fx_out" }
+        try require(inbound?.money == Money(amount: "15", currency: "CNY") &&
+                    outbound?.money == Money(amount: "-3", currency: "USD"),
+                    "native conversions were not split into independently denominated amounts")
         let pair = result.analysis.exchanges.first
         try require(result.analysis.exchanges.count == 1 && pair?.date == result.period.to &&
                     pair?.sold == Money(amount: "3", currency: "USD") && pair?.bought == Money(amount: "15", currency: "CNY") &&
