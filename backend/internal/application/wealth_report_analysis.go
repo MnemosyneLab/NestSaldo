@@ -10,6 +10,8 @@ import (
 )
 
 type WealthReportAnalysis struct {
+	AttributedTotal    *domain.MoneyView      `json:"attributedTotal,omitempty"`
+	AttributionGap     *domain.MoneyView      `json:"attributionGap,omitempty"`
 	Status             domain.Completeness    `json:"status"`
 	Drivers            []WealthReportDriver   `json:"drivers"`
 	ResidualIssueCount int                    `json:"residualIssueCount"`
@@ -45,7 +47,7 @@ func (p WealthReportPeriod) query() domain.AnalysisQuery {
 // Resolve both analysis universes against the very same capture as the
 // balance sheets. A historical account outside today's eligible universe
 // cannot be silently dropped from the attribution.
-func buildWealthReportAnalysis(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery) (WealthReportAnalysis, error) {
+func buildWealthReportAnalysis(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, delta WealthReportAmount) (WealthReportAnalysis, error) {
 	result := WealthReportAnalysis{Status: domain.CompletenessUnavailable, ReturnStatus: domain.CompletenessUnavailable, Drivers: []WealthReportDriver{}, Exchanges: []WealthReportExchange{}}
 	eligible := make(map[domain.AccountID]bool)
 	for _, r := range input.Portfolio.Accounts {
@@ -66,7 +68,10 @@ func buildWealthReportAnalysis(ctx context.Context, input AnalysisInputs, query 
 	if err != nil {
 		return result, err
 	}
-	projectWealthReportAnalysis(&result, assets, returns, input.Portfolio.Household.BaseCurrency)
+	change := projectWealthReportAnalysis(&result, assets, returns, input.Portfolio.Household.BaseCurrency)
+	if err := result.reconcile(change, delta); err != nil {
+		return result, err
+	}
 	result.Exchanges, err = wealthReportExchanges(input, query, eligible)
 	return result, err
 }
@@ -78,7 +83,7 @@ func reportMoney(m *domain.SignedMoney) *domain.MoneyView {
 	return &domain.MoneyView{Amount: m.CanonicalAmount(), Currency: m.Currency()}
 }
 
-func projectWealthReportAnalysis(out *WealthReportAnalysis, assets, returns domain.PeriodAnalysisResult, base domain.CurrencyCode) {
+func projectWealthReportAnalysis(out *WealthReportAnalysis, assets, returns domain.PeriodAnalysisResult, base domain.CurrencyCode) AssetChangeResult {
 	change, buckets := foldAssetChangeAndWaterfall(assets, "", true)
 	out.Status = change.Status
 	out.ResidualIssueCount = change.ResidualIssueCount
@@ -105,6 +110,27 @@ func projectWealthReportAnalysis(out *WealthReportAnalysis, assets, returns doma
 		rate := returns.ReturnRate.String()
 		out.ReturnRate = &rate
 	}
+	return change
+}
+
+// A transfer across accounts can leave a household-level gap even when
+// every component reconciles. Compare with the published balance sheet,
+// and never subtract a partial subtotal or an unconfirmed boundary.
+func (a *WealthReportAnalysis) reconcile(change AssetChangeResult, delta WealthReportAmount) error {
+	if change.Status != domain.CompletenessOK || !change.Available {
+		return nil
+	}
+	complete := delta.Status == string(domain.CompletenessOK) && !delta.Estimated
+	if complete {
+		amount, err := domain.ParseSignedMoney(delta.Amount, domain.CurrencyCode(delta.Currency))
+		if err != nil {
+			return err
+		}
+		change.Summary.Change = &amount
+	}
+	total, gap, _ := assetWaterfallTotals(change, complete)
+	a.AttributedTotal, a.AttributionGap = reportMoney(total), reportMoney(gap)
+	return nil
 }
 
 // Pair only explicitly recorded conversions. A reversal represents the

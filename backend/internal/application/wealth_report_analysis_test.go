@@ -70,8 +70,34 @@ func TestWealthReportExchangeEvidence(t *testing.T) {
 
 func TestWealthReportHistoricalScopeMismatch(t *testing.T) {
 	input := AnalysisInputs{Snapshots: []domain.DailyValuationSnapshot{analysisSnapshot("2026-08-02", analysisItem(t, domain.NewAccountID(), "CNY", "10", "10", nil, nil, "", ""))}}
-	result, err := buildWealthReportAnalysis(context.Background(), input, analysisBaseQuery(domain.ValuationBase))
+	result, err := buildWealthReportAnalysis(context.Background(), input, analysisBaseQuery(domain.ValuationBase), WealthReportAmount{})
 	if err != nil || result.Status != domain.CompletenessUnavailable || result.Income != nil || result.InvestmentReturn != nil {
 		t.Fatal(result, err)
+	}
+}
+
+func TestWealthReportSeparatesHouseholdGapFromComponentResiduals(t *testing.T) {
+	day := analysisTestDay(t, "2026-08-02", domain.NewAccountID(), "200", map[domain.AttributionBucket]string{
+		domain.BucketExternalFlow: "20", domain.BucketPriceChange: "20", domain.BucketFXImpact: "34", domain.BucketFee: "-1",
+	})
+	assets := domain.PeriodAnalysisResult{Query: analysisBaseQuery(domain.ValuationBase), Days: []domain.ComponentDay{day}}
+	for _, tc := range []struct {
+		delta WealthReportAmount
+		gap   string
+	}{
+		{WealthReportAmount{Currency: "USD", Amount: "70", Status: "ok"}, "-3"},
+		{WealthReportAmount{Currency: "USD", Amount: "73", Status: "ok"}, "0"},
+		{WealthReportAmount{Currency: "USD", Amount: "70", Status: "partial"}, ""},
+		{WealthReportAmount{Currency: "USD", Amount: "70", Status: "ok", Estimated: true}, ""},
+	} {
+		var out WealthReportAnalysis
+		change := projectWealthReportAnalysis(&out, assets, domain.PeriodAnalysisResult{}, "USD")
+		if err := out.reconcile(change, tc.delta); err != nil {
+			t.Fatal(err)
+		}
+		if out.ResidualIssueCount != 0 || out.AttributedTotal == nil || out.AttributedTotal.Amount != "73" ||
+			(tc.gap == "") != (out.AttributionGap == nil) || out.AttributionGap != nil && out.AttributionGap.Amount != tc.gap {
+			t.Fatal(tc, out)
+		}
 	}
 }

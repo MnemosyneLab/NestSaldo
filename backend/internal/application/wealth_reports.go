@@ -13,7 +13,7 @@ import (
 
 // Bump for changes in the meaning of published facts. The list can then
 // signal old reports without having to deserialize their daily series.
-const wealthReportPolicy = "household-closed-days/1"
+const wealthReportPolicy = "household-closed-days/2"
 
 type wealthReportArchive interface {
 	WealthReportSource(context.Context) (domain.WealthReportSource, error)
@@ -225,7 +225,7 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	if err != nil {
 		return empty, err
 	}
-	analysis, err := buildWealthReportAnalysis(ctx, input, query)
+	analysis, err := buildWealthReportAnalysis(ctx, input, query, balances.Household.Change.NetWorth)
 	if err != nil {
 		return empty, err
 	}
