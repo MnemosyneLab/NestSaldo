@@ -312,3 +312,52 @@ func TestWealthReportImpactEvidenceAndFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestWealthReportArchiveRejectsDamagedBackupBeforeSwap(t *testing.T) {
+	for _, tc := range []struct{ name, damage string }{
+		{"invalid index", `UPDATE app_configuration SET value='{}' WHERE key GLOB 'wealth.report.v1.index.*'`},
+		{"missing body", `DELETE FROM app_configuration WHERE key GLOB 'wealth.report.v1.body.*.2'`},
+		{"damaged older version", `UPDATE app_configuration SET value='{}' WHERE key GLOB 'wealth.report.v1.body.*.1'`},
+		{"orphan body", `DELETE FROM app_configuration WHERE key GLOB 'wealth.report.v1.index.*'`},
+		{"missing checkpoint", `DELETE FROM app_configuration WHERE key='wealth.report.v1.source'`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			db, r, c := reportLedger(t)
+			publishReport(t, r, c, 1, true)
+			c.Content = []byte(`{"next":true}`)
+			publishReport(t, r, c, 2, true)
+			if err := db.VerifyWealthReportArchive(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.SQL.ExecContext(ctx, tc.damage); err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			snapshot := filepath.Join(dir, "snapshot.db")
+			if err := db.SnapshotTo(ctx, snapshot); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := backup.NewRuntime().InspectDatabase(ctx, snapshot)
+			requireReportCode(t, err, domain.ErrBackupIntegrityFailed)
+			requireReportCode(t, backup.VerifyExtractedDatabase(ctx, snapshot), domain.ErrBackupIntegrityFailed)
+			data, err := os.ReadFile(snapshot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The package digest itself is valid. The archive inside it is not.
+			prefs := []byte("{}")
+			pkg := backup.Package{Database: data, Settings: prefs, Manifest: backup.NewManifest(c.GeneratedAt, data, prefs, sqlite.EntityCounts{Households: 1})}
+			live := filepath.Join(dir, "live.db")
+			original := []byte("preserve this file")
+			if err = os.WriteFile(live, original, 0600); err != nil {
+				t.Fatal(err)
+			}
+			err = backup.InstallRestore(ctx, live, pkg, nil, backup.RestoreClasses{}, c.GeneratedAt)
+			requireReportCode(t, err, domain.ErrBackupIntegrityFailed)
+			if got, err := os.ReadFile(live); err != nil || !bytes.Equal(got, original) {
+				t.Fatalf("existing ledger replaced: %v", err)
+			}
+		})
+	}
+}

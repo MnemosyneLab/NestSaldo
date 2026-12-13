@@ -2,12 +2,12 @@ package backup
 
 import (
 	"context"
-	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
 )
 
 type RestoreClasses struct {
@@ -109,9 +109,23 @@ func InstallRestore(ctx context.Context, liveDBPath string, pkg Package, hooks *
 }
 
 func verifyRestoreCandidate(ctx context.Context, path string) error {
-	db, err := sqlite.OpenReadOnlyForVerifyContext(ctx, path)
+	db, err := openVerifiedBackupDatabase(ctx, path)
 	if err != nil {
 		return err
 	}
 	return db.Close()
+}
+
+// Both backup creation and restore must check retained reports before
+// replacing an existing file. Ordinary read-only sessions skip this scan.
+func openVerifiedBackupDatabase(ctx context.Context, path string) (*sqlite.DB, error) {
+	db, err := sqlite.OpenReadOnlyForVerifyContext(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.VerifyWealthReportArchive(ctx); err != nil {
+		_ = db.Close()
+		return nil, &domain.Error{Code: domain.ErrBackupIntegrityFailed, Field: "report", Message: "wealth report archive failed integrity verification"}
+	}
+	return db, nil
 }

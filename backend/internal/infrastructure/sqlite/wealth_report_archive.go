@@ -194,25 +194,35 @@ func (r *Repository) ListWealthReports(ctx context.Context) ([]domain.WealthRepo
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT key,value FROM app_configuration WHERE key GLOB ? ORDER BY key", reportIndexPrefix(state.Source.HouseholdID)+"*")
+	records := []domain.WealthReportRecord{}
+	err = visitReportIndexes(ctx, tx, state.Source.HouseholdID, reportIndexPrefix(state.Source.HouseholdID), func(index reportIndex) {
+		records = append(records, index.record(state, index.History[0]))
+	})
 	if err != nil {
 		return nil, err
 	}
+	return records, nil
+}
+
+func visitReportIndexes(ctx context.Context, tx *sql.Tx, id domain.HouseholdID, prefix string, visit func(reportIndex)) error {
+	rows, err := tx.QueryContext(ctx, "SELECT key,value FROM app_configuration WHERE key GLOB ? ORDER BY key", prefix+"*")
+	if err != nil {
+		return err
+	}
 	defer rows.Close()
-	records := []domain.WealthReportRecord{}
 	for rows.Next() {
 		var key string
 		var raw []byte
-		if err = rows.Scan(&key, &raw); err != nil {
-			return nil, err
+		if err := rows.Scan(&key, &raw); err != nil {
+			return err
 		}
-		index, err := decodeReportIndex(state.Source.HouseholdID, key, raw)
+		index, err := decodeReportIndex(id, key, raw)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		records = append(records, index.record(state, index.History[0]))
+		visit(index)
 	}
-	return records, rows.Err()
+	return rows.Err()
 }
 
 func reportContent(ctx context.Context, tx *sql.Tx, indexKey string, v reportVersion) ([]byte, error) {
@@ -225,6 +235,52 @@ func reportContent(ctx context.Context, tx *sql.Tx, indexKey string, v reportVer
 		return nil, storedIntegrity("report", "report content failed verification")
 	}
 	return raw, nil
+}
+
+// VerifyWealthReportArchive checks a backup snapshot before it can replace a
+// backup or a ledger. Keep the full body scan off normal opens and list reads.
+// A restore can rotate the tracking epoch, so historical revisions need not
+// match the live ledger's current revision.
+func (db *DB) VerifyWealthReportArchive(ctx context.Context) error {
+	tx, err := db.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var total, anchors int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE key=?)
+		FROM app_configuration WHERE key GLOB ?`, reportAnchorKey, reportPrefix+"*").Scan(&total, &anchors); err != nil || total == 0 {
+		return err
+	}
+	if anchors != 1 {
+		return storedIntegrity("reportSource", "missing report source checkpoint")
+	}
+	state, _, err := reportRevision(ctx, tx)
+	if err != nil {
+		return err
+	}
+	var indexes []reportIndex
+	err = visitReportIndexes(ctx, tx, state.Source.HouseholdID, reportPrefix+"index.", func(index reportIndex) {
+		indexes = append(indexes, index)
+	})
+	if err != nil {
+		return err
+	}
+	// The index cursor is exhausted. Read at most one large body at a time.
+	expected := anchors + len(indexes)
+	for _, index := range indexes {
+		key := reportIndexKey(state.Source.HouseholdID, index.Key)
+		for _, version := range index.History {
+			if _, err := reportContent(ctx, tx, key, version); err != nil {
+				return err
+			}
+			expected++
+		}
+	}
+	if expected != total || len(indexes) == 0 {
+		return storedIntegrity("report", "unexpected report archive entries")
+	}
+	return nil
 }
 
 // Version zero selects the latest version within the same read snapshot.

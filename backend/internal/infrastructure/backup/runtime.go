@@ -60,7 +60,7 @@ func (Runtime) ReadStatus(liveDBPath string) (application.BackupStatus, error) {
 }
 
 func (Runtime) InspectDatabase(ctx context.Context, sqlitePath string) (application.HouseholdPreview, application.EntityCounts, error) {
-	verified, err := sqlite.OpenReadOnlyForVerify(sqlitePath)
+	verified, err := openVerifiedBackupDatabase(ctx, sqlitePath)
 	if err != nil {
 		return application.HouseholdPreview{}, application.EntityCounts{}, err
 	}
