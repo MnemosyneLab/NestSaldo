@@ -33,6 +33,13 @@ func TestWealthReportRecordedSavingsSummary(t *testing.T) {
 		a.Summary[2].Driver != "income" || a.Summary[2].Money.Amount != "123.456" {
 		t.Fatalf("incorrect summary: %+v", a)
 	}
+	for _, view := range []WealthReportAnalysis{a, r.NativeAnalysis[0].Analysis} {
+		if view.Activity == nil || len(view.Activity.Top) != 2 || len(view.Activity.Accounts) != 1 ||
+			view.Activity.Accounts[0].Income.Amount != "123.456" || view.Activity.Accounts[0].Expenses.Amount != "30.864" ||
+			view.Activity.Top[1].Money.Amount != "-30.864" || view.Activity.Top[0].AccountID != bank.Account.ID.String() {
+			t.Fatalf("missing recorded cash flow evidence: %+v", view.Activity)
+		}
+	}
 	older, err := s.ReadWealthReport(ctx, r.Period.ID, 1)
 	if err != nil || !reflect.DeepEqual(older.Analysis, a) {
 		t.Fatalf("read summary: %+v %v", older.Analysis, err)

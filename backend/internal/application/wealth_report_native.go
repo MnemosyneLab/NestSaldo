@@ -131,6 +131,10 @@ func (row *WealthReportNativeAnalysis) analyze(ctx context.Context, input Analys
 	if err := row.Analysis.reconcile(change, delta); err != nil {
 		return err
 	}
+	row.Analysis.Activity, err = buildWealthReportActivity(period, input, row.Analysis)
+	if err != nil {
+		return err
+	}
 	return row.splitExchangeFlows(period.Days)
 }
 

@@ -10,6 +10,7 @@ import (
 )
 
 type WealthReportAnalysis struct {
+	Activity           *WealthReportActivity     `json:"activity,omitempty"`
 	SavingsRate        *string                   `json:"savingsRate,omitempty"`
 	Summary            []WealthReportSummaryFact `json:"summary,omitempty"`
 	AttributedTotal    *domain.MoneyView         `json:"attributedTotal,omitempty"`
@@ -73,6 +74,10 @@ func buildWealthReportAnalysis(ctx context.Context, input AnalysisInputs, query 
 	change := projectWealthReportAnalysis(&result, assets, returns, input.Portfolio.Household.BaseCurrency)
 	if err := result.reconcile(change, delta); err != nil {
 		return result, err
+	}
+	result.Activity, err = buildWealthReportActivity(assets, input, result)
+	if err != nil {
+		return WealthReportAnalysis{}, err
 	}
 	result.Exchanges, err = wealthReportExchanges(input, query, eligible)
 	return result, err
