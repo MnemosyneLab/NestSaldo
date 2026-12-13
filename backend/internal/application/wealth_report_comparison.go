@@ -58,8 +58,17 @@ func (s *Service) CompareWealthReports(ctx context.Context, id string, fromVersi
 	return result, err
 }
 
+// Policy 3 adds analysis and reference periods without changing policy 2's
+// net-worth measurements. This exception applies only to balance comparisons.
+func reportBalancePolicy(policy string) string {
+	if policy == "household-closed-days/3" {
+		return "household-closed-days/2"
+	}
+	return policy
+}
+
 func compareWealthReportVersions(from, to WealthReportDetail) (WealthReportComparison, error) {
-	compatible := from.Policy == to.Policy && from.Timezone == to.Timezone && from.Period == to.Period
+	compatible := reportBalancePolicy(from.Policy) == reportBalancePolicy(to.Policy) && from.Timezone == to.Timezone && from.Period == to.Period
 	household, err := compareWealthSeries(&from.Balances.Household, &to.Balances.Household, compatible)
 	if err != nil {
 		return WealthReportComparison{}, err

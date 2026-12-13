@@ -1,0 +1,75 @@
+package application
+
+import (
+	"testing"
+	"time"
+
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+)
+
+func TestWealthReportOlderPolicyAndBalanceComparison(t *testing.T) {
+	ctx := t.Context()
+	s, _, owner, now := overviewFixture(t)
+	overviewAccount(t, s, owner, "Synthetic", "bank_account", "asset", "balance", "CNY", "200")
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
+	c, err := s.reportCalendar(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := c.resolve(freshnessSeptember)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := s.analysisService().loadInputs(ctx, p.query())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := buildWealthReportBalances(ctx, input, p.query())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const prior = "household-closed-days/2"
+	archive, err := s.reportArchive()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := archive.WealthReportSource(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encode := func(v any) []byte {
+		raw, err := jsoncodec.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	_, err = archive.PublishWealthReport(ctx, domain.WealthReportCandidate{Source: source, Key: p.ID, GeneratedAt: *now,
+		Summary: encode(wealthReportSummary{Policy: prior, Closing: b.Household.Closing.NetWorth, Change: b.Household.Change.NetWorth}),
+		Content: encode(WealthReportContent{Policy: prior, Period: p, HouseholdName: input.Portfolio.Household.Name, Timezone: c.Timezone, Balances: b})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireReportFreshness(t, s, wantReportFreshness{p.ID, "", "policy"})
+	r := publishFreshnessReport(t, s, p.ID, 2, "200")
+	if r.Highlights == nil || len(r.Analysis.Summary) == 0 || len(r.NativeAnalysis) != 1 {
+		t.Fatal("new facts missing")
+	}
+	if next := publishFreshnessReport(t, s, p.ID, 2, "200"); next.Changed {
+		t.Fatal("unchanged upgrade added a version")
+	}
+	original, err := s.ReadWealthReport(ctx, p.ID, 1)
+	if err != nil || original.Highlights != nil || original.Policy != prior || len(original.Analysis.Summary) > 0 || original.StaleReason != "history" {
+		t.Fatal("prior report content changed", err)
+	}
+	diff, err := s.CompareWealthReports(ctx, p.ID, 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireWealthDifference(t, diff.Household.Closing, "comparable", "0")
+	requireWealthDifference(t, diff.Currencies[0].Change, "comparable", "0")
+}
