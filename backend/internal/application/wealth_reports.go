@@ -35,6 +35,8 @@ type WealthReportRow struct {
 	Period      WealthReportPeriod  `json:"period"`
 	Version     int                 `json:"version"`
 	Stale       bool                `json:"stale"`
+	StaleFrom   string              `json:"staleFrom,omitempty"`
+	StaleReason string              `json:"staleReason,omitempty"`
 	GeneratedAt string              `json:"generatedAt"`
 	Closing     *WealthReportAmount `json:"closing,omitempty"`
 	Change      *WealthReportAmount `json:"change,omitempty"`
@@ -65,6 +67,8 @@ type WealthReportDetail struct {
 	VerifiedAt  string `json:"verifiedAt"`
 	Changed     bool   `json:"changed"`
 	Stale       bool   `json:"stale"`
+	StaleFrom   string `json:"staleFrom,omitempty"`
+	StaleReason string `json:"staleReason,omitempty"`
 }
 
 func (s *Service) reportArchive() (wealthReportArchive, error) {
@@ -131,7 +135,7 @@ func (s *Service) ListWealthReports(ctx context.Context, weekStart string) (resu
 			}
 			row := &result.Rows[i]
 			row.Version, row.GeneratedAt = r.Version, r.GeneratedAt.Format(time.RFC3339Nano)
-			row.Stale = r.Stale || summary.Policy != wealthReportPolicy
+			row.Stale, row.StaleFrom, row.StaleReason = reportFreshness(r, summary.Policy, row.Period)
 			row.Closing, row.Change = &summary.Closing, &summary.Change
 		}
 		slices.SortStableFunc(result.Rows, func(a, b WealthReportRow) int { return cmp.Compare(b.Period.Start, a.Period.Start) })
@@ -170,10 +174,43 @@ func (s *Service) ReadWealthReport(ctx context.Context, id string, version int) 
 	return result, err
 }
 
+// A backfill can affect opening balances in every later period. Never use
+// the period start as a cutoff or suppress verification of an older version.
+func reportFreshness(r domain.WealthReportRecord, policy string, period WealthReportPeriod) (bool, string, string) {
+	if len(r.Versions) > 0 && r.Version != r.Versions[0] {
+		return true, "", "history"
+	}
+	if policy != wealthReportPolicy {
+		return true, "", "policy"
+	}
+	if !r.Stale {
+		return false, "", ""
+	}
+	if r.Impact == (domain.WealthReportImpact{}) {
+		return true, "", "unverified"
+	}
+	var from, reason string
+	for _, cause := range []struct{ day, kind string }{
+		{r.Impact.Activity, "activity"}, {r.Impact.Valuation, "valuation"},
+		{r.Impact.Price, "price"}, {r.Impact.FX, "fx"},
+	} {
+		if cause.day == "" || cause.day > period.End {
+			continue
+		}
+		if from == "" {
+			from, reason = cause.day, cause.kind
+		} else {
+			from, reason = min(from, cause.day), "multiple"
+		}
+	}
+	return from != "", from, reason
+}
+
 func reportDetail(body WealthReportContent, r domain.WealthReportRecord) WealthReportDetail {
+	stale, from, reason := reportFreshness(r, body.Policy, body.Period)
 	return WealthReportDetail{WealthReportContent: body, Version: r.Version, Versions: r.Versions,
 		GeneratedAt: r.GeneratedAt.Format(time.RFC3339Nano), VerifiedAt: r.VerifiedAt.Format(time.RFC3339Nano),
-		Changed: r.Changed, Stale: r.Stale || body.Policy != wealthReportPolicy}
+		Changed: r.Changed, Stale: stale, StaleFrom: from, StaleReason: reason}
 }
 
 // GenerateWealthReport is deliberately one period per commit. A batch can

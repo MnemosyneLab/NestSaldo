@@ -242,3 +242,73 @@ func TestWealthReportArchiveNativeBackupRestore(t *testing.T) {
 	}
 	publishReport(t, r, c, 1, false)
 }
+
+func TestWealthReportImpactEvidenceAndFallback(t *testing.T) {
+	// Direct writes exercise both sides of a timestamp change and the same
+	// trigger journal seen by management, batch and MCP writes.
+	const quote = `INSERT INTO fx_quotes(id, household_id,base_currency,quote_currency,rate,source_kind,source_key,quoted_at,created_at)
+	SELECT '00000000-0000-4000-8000-000000004002',id,'SGD','CNY','5','manual','manual','2026-11-09T00:00:00Z','2026-11-09T00:00:00Z' FROM households`
+	for _, tc := range []struct{ name, change, want string }{
+		{"contiguous", "", "2026-11-09"},
+		{"moved later", `UPDATE fx_quotes SET quoted_at='2026-11-10T03:00:00Z'`, "2026-11-09"},
+		{"moved earlier", `UPDATE fx_quotes SET quoted_at='2026-10-29T03:00:00Z'`, "2026-10-29"},
+		{"removed", `DELETE FROM fx_quotes`, "2026-11-09"},
+		{"provider data", `UPDATE fx_quotes SET source_kind='provider'`, ""},
+		{"missing timestamp", `UPDATE financial_source_changes SET new_effective_at=NULL WHERE source_table='fx_quotes'`, ""},
+		{"source gap", `DELETE FROM financial_source_changes WHERE source_table='fx_quotes'; UPDATE fx_quotes SET rate='5.1'`, ""},
+		{"journal floor", `UPDATE financial_source_revision SET journal_floor=revision`, ""},
+		{"configuration", `INSERT INTO app_configuration(key,value) VALUES('synthetic.setting','true')`, ""},
+		{"resolver changed", `UPDATE history_snapshot_state SET resolver_policy_version='next',input_generation=input_generation+1`, ""},
+		{"unpaired rebuild", `UPDATE history_snapshot_state SET input_generation=input_generation+1; UPDATE history_snapshot_state SET input_generation=input_generation+1`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			db, r, c := reportLedger(t)
+			exec := func(stmt string) {
+				t.Helper()
+				if _, err := db.SQL.ExecContext(ctx, stmt); err != nil {
+					t.Fatal(err)
+				}
+			}
+			exec(`INSERT INTO history_snapshot_state(household_id,updated_at,resolver_policy_version) SELECT id,updated_at,'v1' FROM households`)
+			var err error
+			c.Source, err = r.WealthReportSource(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			publishReport(t, r, c, 1, true)
+			sibling := c
+			sibling.Key = "year/2026"
+			publishReport(t, r, sibling, 1, true)
+			exec(quote)
+			if tc.change != "" {
+				exec(tc.change)
+			}
+			check := func() {
+				t.Helper()
+				record, err := r.ReadWealthReport(ctx, sibling.Key, 0)
+				if err != nil || !record.Stale || record.Impact != (domain.WealthReportImpact{FX: tc.want}) {
+					t.Fatalf("stale=%t impact=%+v, want FX %q: %v", record.Stale, record.Impact, tc.want, err)
+				}
+			}
+			check()
+			// Even a later date cannot authorize publishing old inputs.
+			_, err = r.PublishWealthReport(ctx, c)
+			requireReportCode(t, err, domain.ErrConflict)
+			c.Source, err = r.WealthReportSource(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			publishReport(t, r, c, 1, false)
+			check()
+			// Stored impact survives both report-only writes and removal
+			// of journal rows that were already checked at publication.
+			if err := db.PruneFinancialSourceChanges(ctx, c.Source.HouseholdID.String(), c.Source.Revision); err != nil {
+				t.Fatal(err)
+			}
+			check()
+			exec(`UPDATE fx_quotes SET quoted_at='2026-11-30T03:00:00Z'`)
+			check()
+		})
+	}
+}

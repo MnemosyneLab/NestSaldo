@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,39 +30,71 @@ const (
 // run of our own writes may be folded out of the report input revision. All
 // other consumers keep seeing the real source journal, including these writes.
 type reportAnchor struct {
-	Source   domain.WealthReportSource `json:"source"`
-	Physical int64                     `json:"physical"`
+	Source     domain.WealthReportSource `json:"source"`
+	Physical   int64                     `json:"physical"`
+	Generation int64                     `json:"generation"`
+	Resolver   string                    `json:"resolver"`
+	Changes    []reportImpact            `json:"changes,omitempty"`
 }
 
-func reportSource(ctx context.Context, q queryer) (reportAnchor, error) {
-	var state, saved reportAnchor
+// Revision capture and publication always use the full source token. The
+// narrower impact analysis is only for displaying previously saved reports.
+func reportRevision(ctx context.Context, q queryer) (state, saved reportAnchor, err error) {
 	var raw []byte
-	err := q.QueryRowContext(ctx, `SELECT r.household_id, r.tracking_epoch, r.revision,
+	err = q.QueryRowContext(ctx, `SELECT r.household_id, r.tracking_epoch, r.revision,
+		COALESCE(s.input_generation,0), COALESCE(s.resolver_policy_version,''),
 		(SELECT value FROM app_configuration WHERE key=?)
 		FROM financial_source_revision r JOIN households h ON h.id=r.household_id
+		LEFT JOIN history_snapshot_state s ON s.household_id=r.household_id
 		WHERE h.singleton_key=1 AND r.tracking_version=?`, reportAnchorKey, financialTrackingVersion).
-		Scan(&state.Source.HouseholdID, &state.Source.Epoch, &state.Physical, &raw)
+		Scan(&state.Source.HouseholdID, &state.Source.Epoch, &state.Physical, &state.Generation, &state.Resolver, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return state, &domain.Error{Code: domain.ErrUnavailable, Field: "reportSource", Message: "report source is unavailable"}
+		err = &domain.Error{Code: domain.ErrUnavailable, Field: "reportSource", Message: "report source is unavailable"}
 	}
+	if err != nil {
+		return
+	}
+	state.Source.Revision = state.Physical
+	if raw == nil {
+		return
+	}
+	if jsoncodec.Unmarshal(raw, &saved) != nil || saved.Source.Revision < 0 || saved.Source.Revision >= saved.Physical {
+		return state, saved, storedIntegrity("reportSource", "invalid report source checkpoint")
+	}
+	if saved.Source.HouseholdID != state.Source.HouseholdID || saved.Source.Epoch != state.Source.Epoch {
+		return state, reportAnchor{}, nil
+	}
+	if !validReportImpacts(saved) {
+		// A damaged date index cannot establish that an earlier report is
+		// still valid. Retain the full revision guard and drop its dates.
+		saved.Changes = nil
+	}
+	if saved.Physical == state.Physical {
+		state.Source.Revision = saved.Source.Revision
+		state.Changes = saved.Changes
+	}
+	return
+}
+
+func reportSource(ctx context.Context, tx *sql.Tx) (reportAnchor, error) {
+	state, saved, err := reportRevision(ctx, tx)
+	if err != nil || saved.Physical == 0 || saved.Physical >= state.Physical {
+		return state, err
+	}
+	impact, err := readReportImpact(ctx, tx, saved, state)
 	if err != nil {
 		return state, err
 	}
-	state.Source.Revision = state.Physical
-	if raw != nil {
-		if jsoncodec.Unmarshal(raw, &saved) != nil || saved.Source.Revision < 0 || saved.Source.Revision >= saved.Physical {
-			return state, storedIntegrity("reportSource", "invalid report source checkpoint")
-		}
-		if saved.Source.HouseholdID == state.Source.HouseholdID && saved.Source.Epoch == state.Source.Epoch &&
-			saved.Physical == state.Physical {
-			state.Source.Revision = saved.Source.Revision
-		}
+	// Absence of a proven date discards the earlier chain. Only reports
+	// verified at or after this new checkpoint can benefit from future dates.
+	if impact.Days != (domain.WealthReportImpact{}) {
+		state.Changes = appendReportImpact(saved.Changes, impact)
 	}
 	return state, nil
 }
 
 func (r *Repository) WealthReportSource(ctx context.Context) (domain.WealthReportSource, error) {
-	state, err := reportSource(ctx, r.database.SQL)
+	state, _, err := reportRevision(ctx, r.database.SQL)
 	return state.Source, err
 }
 
@@ -134,10 +167,16 @@ func loadReportIndex(ctx context.Context, tx *sql.Tx, id domain.HouseholdID, key
 	return decodeReportIndex(id, indexKey, raw)
 }
 
-func (index reportIndex) record(source domain.WealthReportSource, v reportVersion) domain.WealthReportRecord {
+func (index reportIndex) record(state reportAnchor, v reportVersion) domain.WealthReportRecord {
 	record := domain.WealthReportRecord{
 		Key: index.Key, Version: v.Version, GeneratedAt: v.GeneratedAt, VerifiedAt: v.VerifiedAt,
-		Summary: v.Summary, Stale: v.VerifiedFrom != source || v.Version != index.History[0].Version,
+		Summary: v.Summary,
+	}
+	if v.Version != index.History[0].Version {
+		record.Stale = true
+	} else if v.VerifiedFrom != state.Source {
+		record.Stale = true
+		record.Impact = state.impactSince(v.VerifiedFrom)
 	}
 	for _, item := range index.History {
 		record.Versions = append(record.Versions, item.Version)
@@ -171,7 +210,7 @@ func (r *Repository) ListWealthReports(ctx context.Context) ([]domain.WealthRepo
 		if err != nil {
 			return nil, err
 		}
-		records = append(records, index.record(state.Source, index.History[0]))
+		records = append(records, index.record(state, index.History[0]))
 	}
 	return records, rows.Err()
 }
@@ -206,7 +245,7 @@ func (r *Repository) ReadWealthReport(ctx context.Context, key string, version i
 	}
 	for _, v := range index.History {
 		if version == 0 || version == v.Version {
-			record = index.record(state.Source, v)
+			record = index.record(state, v)
 			record.Content, err = reportContent(ctx, tx, reportIndexKey(state.Source.HouseholdID, key), v)
 			return record, err
 		}
@@ -270,7 +309,7 @@ func (r *Repository) PublishWealthReport(ctx context.Context, c domain.WealthRep
 		}
 		index.History[0].VerifiedFrom = c.Source
 		index.History[0].VerifiedAt = at
-		result = index.record(c.Source, index.History[0])
+		result = index.record(state, index.History[0])
 		result.Content = c.Content
 		result.Changed = changed
 		if !changed && previous.VerifiedFrom == c.Source && previous.VerifiedAt.Equal(at) {
@@ -286,11 +325,13 @@ func (r *Repository) PublishWealthReport(ctx context.Context, c domain.WealthRep
 		if err = saveReportMetadata(ctx, tx, reportAnchorKey, state); err != nil {
 			return err
 		}
-		actual, err := reportSource(ctx, tx)
+		actual, _, err := reportRevision(ctx, tx)
 		if err != nil {
 			return err
 		}
-		if actual != state {
+		if actual.Source != state.Source || actual.Physical != state.Physical ||
+			actual.Generation != state.Generation || actual.Resolver != state.Resolver ||
+			!slices.Equal(actual.Changes, state.Changes) {
 			return storedIntegrity("reportSource", "unexpected revision during report publication")
 		}
 		return nil

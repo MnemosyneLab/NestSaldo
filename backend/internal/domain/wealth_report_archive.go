@@ -22,6 +22,15 @@ type WealthReportCandidate struct {
 	GeneratedAt time.Time
 }
 
+// WealthReportImpact is a lower bound per change type, in ledger civil days.
+// All empty on a stale report means the affected range could not be proven.
+type WealthReportImpact struct {
+	Activity  string `json:"activity,omitempty"`
+	Valuation string `json:"valuation,omitempty"`
+	Price     string `json:"price,omitempty"`
+	FX        string `json:"fx,omitempty"`
+}
+
 // WealthReportRecord omits Content on list reads. Versions is newest first.
 // Changed is only set by publication when it actually created a new version.
 type WealthReportRecord struct {
@@ -31,6 +40,7 @@ type WealthReportRecord struct {
 	GeneratedAt time.Time
 	VerifiedAt  time.Time
 	Stale       bool
+	Impact      WealthReportImpact
 	Changed     bool
 	Summary     []byte
 	Content     []byte
