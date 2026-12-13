@@ -19,11 +19,12 @@ type WealthReportBalances struct {
 }
 
 type WealthReportSeries struct {
-	Currency string                `json:"currency"`
-	Opening  WealthReportBalance   `json:"opening"`
-	Closing  WealthReportBalance   `json:"closing"`
-	Change   WealthReportBalance   `json:"change"`
-	Trend    []WealthReportBalance `json:"trend"`
+	Currency   string                `json:"currency"`
+	Opening    WealthReportBalance   `json:"opening"`
+	Closing    WealthReportBalance   `json:"closing"`
+	Change     WealthReportBalance   `json:"change"`
+	GrowthRate *string               `json:"growthRate,omitempty"`
+	Trend      []WealthReportBalance `json:"trend"`
 }
 
 type WealthReportBalance struct {
@@ -147,7 +148,7 @@ func (d *wealthDay) add(currency domain.CurrencyCode, p wealthPosition) {
 	}
 }
 
-func (d *wealthDay) balance(currency domain.CurrencyCode, household bool) (WealthReportBalance, error) {
+func (d *wealthDay) totals(currency domain.CurrencyCode, household bool) wealthTotals {
 	var totals wealthTotals
 	if d.missing {
 		totals.assets.missing, totals.liabilities.missing, totals.net.missing = true, true, true
@@ -156,7 +157,11 @@ func (d *wealthDay) balance(currency domain.CurrencyCode, household bool) (Wealt
 	} else if values := d.currencies[currency]; values != nil {
 		totals = *values
 	}
-	result := WealthReportBalance{Date: d.date}
+	return totals
+}
+
+func (totals wealthTotals) balance(date string, currency domain.CurrencyCode) (WealthReportBalance, error) {
+	result := WealthReportBalance{Date: date}
 	var err error
 	if result.Assets, err = totals.assets.project(currency); err != nil {
 		return WealthReportBalance{}, err
@@ -166,6 +171,29 @@ func (d *wealthDay) balance(currency domain.CurrencyCode, household bool) (Wealt
 	}
 	result.NetWorth, err = totals.net.project(currency)
 	return result, err
+}
+
+// For a complete pair, the comparable leaves must reconcile before any
+// rounding. Publish the difference of the two aggregate Money values so that
+// separate half-even projections cannot introduce a spurious 0.0001 move.
+// A partial pair instead retains the exact change of just the matched leaves.
+func (s *wealthSum) reconcile(opening, closing wealthSum, currency domain.CurrencyCode) (decimal.Decimal, error) {
+	if s.missing || opening.missing || closing.missing {
+		return decimal.Zero, nil
+	}
+	if !s.value.Equal(closing.value.Sub(opening.value)) {
+		return decimal.Zero, &domain.Error{Code: domain.ErrIntegrity, Message: "report change disagrees with complete endpoints"}
+	}
+	from, err := domain.NewSignedMoney(opening.value, currency)
+	if err != nil {
+		return decimal.Zero, err
+	}
+	to, err := domain.NewSignedMoney(closing.value, currency)
+	if err != nil {
+		return decimal.Zero, err
+	}
+	s.value = to.Amount().Sub(from.Amount())
+	return from.Amount(), nil
 }
 
 // Snapshot admission already reflects inclusion and archive state as of each
@@ -200,17 +228,34 @@ func wealthBalanceChange(opening, closing wealthDay) wealthDay {
 
 func wealthBalanceSeries(currency domain.CurrencyCode, household bool, opening, change wealthDay, days []wealthDay) (WealthReportSeries, error) {
 	series := WealthReportSeries{Currency: currency.String(), Trend: make([]WealthReportBalance, len(days))}
+	from := opening.totals(currency, household)
+	to := days[len(days)-1].totals(currency, household)
+	delta := change.totals(currency, household)
 	var err error
-	if series.Opening, err = opening.balance(currency, household); err != nil {
+	if series.Opening, err = from.balance(opening.date, currency); err != nil {
 		return WealthReportSeries{}, err
 	}
 	for i := range days {
-		if series.Trend[i], err = days[i].balance(currency, household); err != nil {
+		if series.Trend[i], err = days[i].totals(currency, household).balance(days[i].date, currency); err != nil {
 			return WealthReportSeries{}, err
 		}
 	}
 	series.Closing = series.Trend[len(days)-1]
-	series.Change, err = change.balance(currency, household)
+	if _, err := delta.assets.reconcile(from.assets, to.assets, currency); err != nil {
+		return WealthReportSeries{}, err
+	}
+	if _, err := delta.liabilities.reconcile(from.liabilities, to.liabilities, currency); err != nil {
+		return WealthReportSeries{}, err
+	}
+	beginning, err := delta.net.reconcile(from.net, to.net, currency)
+	if err != nil {
+		return WealthReportSeries{}, err
+	}
+	if beginning.IsPositive() && !from.net.estimated && !to.net.estimated && !delta.net.estimated {
+		rate := delta.net.value.Div(beginning).String()
+		series.GrowthRate = &rate
+	}
+	series.Change, err = delta.balance(change.date, currency)
 	return series, err
 }
 
@@ -328,6 +373,7 @@ func buildWealthReportBalances(ctx context.Context, input AnalysisInputs, query 
 	currencies := make(map[domain.CurrencyCode]bool)
 	included := make(map[domain.AccountID]bool)
 	result.Sources = []WealthReportBalanceSource{}
+	seen := make(map[wealthBalanceKey]struct{})
 	days := make([]wealthDay, count+1)
 	for i := range days {
 		if err := ctx.Err(); err != nil {
@@ -359,21 +405,26 @@ func buildWealthReportBalances(ctx context.Context, input AnalysisInputs, query 
 		}
 		evidence.marketDate = label
 		firstSource := len(result.Sources)
+		clear(seen)
 		for _, item := range snapshot.Items {
 			included[item.AccountID] = true
 			p, source, err := wealthBalanceLeaf(item, evidence)
 			if err != nil {
 				return WealthReportBalances{}, err
 			}
+			if item.NativeCurrency == base && item.BaseAmountExact != "" && p.native.known && !p.base.amount.Equal(p.native.amount) {
+				return WealthReportBalances{}, &domain.Error{Code: domain.ErrIntegrity, Message: "inconsistent report amount in household currency"}
+			}
+			key := wealthBalanceKey{item.AccountID, source.HoldingID, item.NativeCurrency}
+			if _, duplicate := seen[key]; duplicate {
+				return WealthReportBalances{}, &domain.Error{Code: domain.ErrIntegrity, Message: "duplicate report snapshot component"}
+			}
+			seen[key] = struct{}{}
 			day.add(item.NativeCurrency, p)
 			if item.NativeCurrency != "" {
 				currencies[item.NativeCurrency] = true
 			}
 			if boundary {
-				key := wealthBalanceKey{item.AccountID, source.HoldingID, item.NativeCurrency}
-				if _, duplicate := day.positions[key]; duplicate {
-					return WealthReportBalances{}, &domain.Error{Code: domain.ErrIntegrity, Message: "duplicate report snapshot component"}
-				}
 				day.positions[key] = p
 			}
 			if boundary || source.Reason != "" {

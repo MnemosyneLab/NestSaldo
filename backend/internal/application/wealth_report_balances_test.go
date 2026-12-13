@@ -77,6 +77,10 @@ func TestWealthReportBalancesNativeAndHousehold(t *testing.T) {
 	requireWealthAmount(t, report.Household.Change.NetWorth, "CNY", "200", "ok", false)
 	requireWealthAmount(t, report.Currencies[0].Change.NetWorth, "CNY", "5000", "ok", false)
 	requireWealthAmount(t, report.Currencies[1].Change.NetWorth, "SGD", "1000", "ok", false)
+	if report.Currencies[0].GrowthRate == nil || *report.Currencies[0].GrowthRate != "0.05" ||
+		report.Currencies[1].GrowthRate == nil || *report.Currencies[1].GrowthRate != "0.02" {
+		t.Fatal("expected separate growth ratios for the two native series")
+	}
 	slices.Reverse(input.Snapshots)
 	slices.Reverse(input.Snapshots[0].Items)
 	if got := wealthBalances(t, input, "2026-08-02"); !reflect.DeepEqual(report, got) {
@@ -132,6 +136,9 @@ func TestWealthReportBalancesPartialUsesComparableLeaves(t *testing.T) {
 	requireWealthAmount(t, report.Household.Closing.NetWorth, "CNY", "160", "ok", false)
 	requireWealthAmount(t, report.Household.Change.NetWorth, "CNY", "10", "partial", false)
 	requireWealthAmount(t, report.Currencies[1].Change.NetWorth, "SGD", "1", "ok", false)
+	if report.Household.GrowthRate != nil || report.Currencies[1].GrowthRate == nil {
+		t.Fatal("a missing exchange rate should suppress only the household growth rate")
+	}
 	if !slices.ContainsFunc(report.Sources, func(s WealthReportBalanceSource) bool {
 		return s.Opening && s.Currency == "SGD" && s.Reason == "fx_rate" && s.NativeAmount == "9" && s.BaseAmount == ""
 	}) {
@@ -185,6 +192,54 @@ func TestWealthReportBalancesDebtNewCurrencyAndMidPeriodExit(t *testing.T) {
 	requireWealthAmount(t, usd.Trend[0].Assets, "USD", "100", "ok", false)
 	requireWealthAmount(t, usd.Closing.Assets, "USD", "0", "ok", false)
 	requireWealthAmount(t, report.Household.Change.NetWorth, "CNY", "180", "ok", false)
+	if cny.GrowthRate != nil || aud.GrowthRate != nil || sgd.GrowthRate != nil || report.Household.GrowthRate != nil {
+		t.Fatal("zero or negative opening net worth must not yield a growth rate")
+	}
+}
+
+func TestWealthReportBalancesReconcilePublishedEndpoints(t *testing.T) {
+	t.Parallel()
+	id := domain.NewHouseholdID()
+	a := analysisAccount(id, "CNY", domain.TrackingHoldings, domain.RoleAsset)
+	b := analysisAccount(id, "CNY", domain.TrackingHoldings, domain.RoleAsset)
+	input := wealthBalanceFixture(t, a, b)
+	// The exact increase 0.00002 rounds to zero. Each 0.00003 fraction
+	// would also round to zero if the two leaves were rounded separately.
+	input.Snapshots = []domain.DailyValuationSnapshot{
+		wealthClose("2026-08-01", wealthItem(a, "CNY", "1.00004", "1.00004")),
+		wealthClose("2026-08-02", wealthItem(a, "CNY", "1.00003", "1.00003"), wealthItem(b, "CNY", "0.00003", "0.00003")),
+	}
+	out := wealthBalances(t, input, "2026-08-02")
+	for _, series := range []WealthReportSeries{out.Household, out.Currencies[0]} {
+		requireWealthAmount(t, series.Opening.NetWorth, "CNY", "1", "ok", false)
+		requireWealthAmount(t, series.Closing.NetWorth, "CNY", "1.0001", "ok", false)
+		requireWealthAmount(t, series.Change.NetWorth, "CNY", "0.0001", "ok", false)
+		requireWealthAmount(t, series.Change.Assets, "CNY", "0.0001", "ok", false)
+		if series.GrowthRate == nil || *series.GrowthRate != "0.0001" {
+			t.Fatal("growth must use the published aggregate change")
+		}
+	}
+	input.Snapshots[1].Items[1].BaseAmountExact = "0.00004"
+	if _, err := buildWealthReportBalances(t.Context(), input, analysisBaseQuery(domain.ValuationBase)); err == nil {
+		t.Fatal("inconsistent same-currency values were accepted")
+	}
+}
+
+func TestWealthReportBalancesGrowthSkipsProvisionalAndAllowsLoss(t *testing.T) {
+	t.Parallel()
+	a := analysisAccount(domain.NewHouseholdID(), "SGD", domain.TrackingBalance, domain.RoleAsset)
+	input := wealthBalanceFixture(t, a)
+	reason := snapshotHistoryCoverageMissingReason
+	provisional := wealthItem(a, "SGD", "15", "75")
+	provisional.Complete, provisional.MissingReason = false, &reason
+	input.Snapshots = []domain.DailyValuationSnapshot{
+		wealthClose("2026-08-01", wealthItem(a, "SGD", "20", "100")),
+		wealthClose("2026-08-03", provisional),
+	}
+	out := wealthBalances(t, input, "2026-08-03")
+	if out.Household.GrowthRate != nil || out.Currencies[0].GrowthRate == nil || *out.Currencies[0].GrowthRate != "-0.25" {
+		t.Fatal("a provisional conversion must not suppress the complete native loss across a missing day")
+	}
 }
 
 func TestWealthReportBalancesPreservePrecisionAndGaps(t *testing.T) {
