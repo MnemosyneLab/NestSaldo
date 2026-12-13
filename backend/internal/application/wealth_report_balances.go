@@ -1,0 +1,445 @@
+package application
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"time"
+
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/shopspring/decimal"
+)
+
+// WealthReportBalances is calculated from the same immutable capture as the
+// period analysis. Currency series contain native values, never converted sums.
+type WealthReportBalances struct {
+	Household  WealthReportSeries          `json:"household"`
+	Currencies []WealthReportSeries        `json:"currencies"`
+	Sources    []WealthReportBalanceSource `json:"sources"`
+}
+
+type WealthReportSeries struct {
+	Currency string                `json:"currency"`
+	Opening  WealthReportBalance   `json:"opening"`
+	Closing  WealthReportBalance   `json:"closing"`
+	Change   WealthReportBalance   `json:"change"`
+	Trend    []WealthReportBalance `json:"trend"`
+}
+
+type WealthReportBalance struct {
+	Date        string             `json:"date"`
+	Assets      WealthReportAmount `json:"assets"`
+	Liabilities WealthReportAmount `json:"liabilities"`
+	NetWorth    WealthReportAmount `json:"netWorth"`
+}
+
+// Status describes completeness independently of price/FX confirmation.
+// An unavailable amount is empty. A confirmed zero is "0".
+type WealthReportAmount struct {
+	Currency  string `json:"currency"`
+	Amount    string `json:"amount"`
+	Status    string `json:"status"`
+	Estimated bool   `json:"estimated"`
+}
+
+// Retain both boundaries plus missing and provisional intermediate evidence.
+// Snapshot row IDs are regenerated during replay. Only stable source references
+// belong in a saved report. The amounts use the projected balance sheet role.
+type WealthReportBalanceSource struct {
+	Date           string `json:"date"`
+	Opening        bool   `json:"opening"`
+	AccountID      string `json:"accountId"`
+	AccountName    string `json:"accountName"`
+	HoldingID      string `json:"holdingId"`
+	InstrumentID   string `json:"instrumentId"`
+	InstrumentName string `json:"instrumentName"`
+	Currency       string `json:"currency"`
+	NativeAmount   string `json:"nativeAmount"`
+	BaseAmount     string `json:"baseAmount"`
+	Role           string `json:"role"`
+	Reason         string `json:"reason"`
+	PriceID        string `json:"priceId"`
+	PriceDate      string `json:"priceDate"`
+	FXID           string `json:"fxId"`
+	FXDate         string `json:"fxDate"`
+	Estimated      bool   `json:"estimated"`
+}
+
+type wealthBalanceKey struct {
+	account  domain.AccountID
+	holding  string
+	currency domain.CurrencyCode
+}
+
+type wealthValue struct {
+	amount    decimal.Decimal
+	known     bool
+	estimated bool
+}
+
+type wealthPosition struct {
+	liability bool
+	native    wealthValue
+	base      wealthValue
+}
+
+type wealthSum struct {
+	value                     decimal.Decimal
+	known, missing, estimated bool
+}
+
+func (s *wealthSum) add(v wealthValue) {
+	if !v.known {
+		s.missing = true
+		return
+	}
+	s.known = true
+	s.estimated = s.estimated || v.estimated
+	s.value = s.value.Add(v.amount)
+}
+
+func (s wealthSum) project(currency domain.CurrencyCode) (WealthReportAmount, error) {
+	result := WealthReportAmount{Currency: currency.String(), Estimated: s.estimated, Status: string(domain.CompletenessOK)}
+	if s.missing {
+		result.Status = string(domain.CompletenessUnavailable)
+		if !s.known {
+			return result, nil
+		}
+		result.Status = string(domain.CompletenessPartial)
+	}
+	amount, err := domain.NewSignedMoney(s.value, currency)
+	if err != nil {
+		return WealthReportAmount{}, err
+	}
+	result.Amount = amount.CanonicalAmount()
+	return result, nil
+}
+
+type wealthTotals struct {
+	assets, liabilities, net wealthSum
+}
+
+func (t *wealthTotals) add(v wealthValue, liability bool) {
+	if liability {
+		t.liabilities.add(v)
+		v.amount = v.amount.Neg()
+	} else {
+		t.assets.add(v)
+	}
+	t.net.add(v)
+}
+
+type wealthDay struct {
+	date       string
+	missing    bool
+	household  wealthTotals
+	currencies map[domain.CurrencyCode]*wealthTotals
+	positions  map[wealthBalanceKey]wealthPosition
+}
+
+func (d *wealthDay) add(currency domain.CurrencyCode, p wealthPosition) {
+	d.household.add(p.base, p.liability)
+	if currency != "" {
+		if d.currencies[currency] == nil {
+			d.currencies[currency] = &wealthTotals{}
+		}
+		d.currencies[currency].add(p.native, p.liability)
+	}
+}
+
+func (d *wealthDay) balance(currency domain.CurrencyCode, household bool) (WealthReportBalance, error) {
+	var totals wealthTotals
+	if d.missing {
+		totals.assets.missing, totals.liabilities.missing, totals.net.missing = true, true, true
+	} else if household {
+		totals = d.household
+	} else if values := d.currencies[currency]; values != nil {
+		totals = *values
+	}
+	result := WealthReportBalance{Date: d.date}
+	var err error
+	if result.Assets, err = totals.assets.project(currency); err != nil {
+		return WealthReportBalance{}, err
+	}
+	if result.Liabilities, err = totals.liabilities.project(currency); err != nil {
+		return WealthReportBalance{}, err
+	}
+	result.NetWorth, err = totals.net.project(currency)
+	return result, err
+}
+
+// Snapshot admission already reflects inclusion and archive state as of each
+// close. An absent leaf in a captured inventory has no exposure at that close.
+// An admitted but unpriced leaf must be excluded from BOTH ends of a delta.
+func wealthBalanceChange(opening, closing wealthDay) wealthDay {
+	change := wealthDay{date: closing.date, missing: opening.missing || closing.missing,
+		currencies: make(map[domain.CurrencyCode]*wealthTotals)}
+	if change.missing {
+		return change
+	}
+	for key, previous := range opening.positions {
+		current, present := closing.positions[key]
+		previous.base.amount = previous.base.amount.Neg()
+		previous.native.amount = previous.native.amount.Neg()
+		if present {
+			// A credit card may move between assets and liabilities.
+			current.native.known = current.native.known && previous.native.known
+			current.base.known = current.base.known && previous.base.known
+			previous.native.known, previous.base.known = current.native.known, current.base.known
+			change.add(key.currency, current)
+		}
+		change.add(key.currency, previous)
+	}
+	for key, current := range closing.positions {
+		if _, existed := opening.positions[key]; !existed {
+			change.add(key.currency, current)
+		}
+	}
+	return change
+}
+
+func wealthBalanceSeries(currency domain.CurrencyCode, household bool, opening, change wealthDay, days []wealthDay) (WealthReportSeries, error) {
+	series := WealthReportSeries{Currency: currency.String(), Trend: make([]WealthReportBalance, len(days))}
+	var err error
+	if series.Opening, err = opening.balance(currency, household); err != nil {
+		return WealthReportSeries{}, err
+	}
+	for i := range days {
+		if series.Trend[i], err = days[i].balance(currency, household); err != nil {
+			return WealthReportSeries{}, err
+		}
+	}
+	series.Closing = series.Trend[len(days)-1]
+	series.Change, err = change.balance(currency, household)
+	return series, err
+}
+
+func wealthPositionValue(account domain.Account, raw string) (wealthValue, error) {
+	if raw == "" {
+		return wealthValue{}, nil
+	}
+	value, err := decimal.NewFromString(raw)
+	if err != nil {
+		return wealthValue{}, &domain.Error{Code: domain.ErrIntegrity, Message: "invalid report snapshot amount"}
+	}
+	return wealthValue{amount: account.ProjectBalance(value).Magnitude, known: true}, nil
+}
+
+func wealthBalanceLeaf(item domain.DailyValuationSnapshotItem, evidence snapshotDisplayEvidence) (wealthPosition, WealthReportBalanceSource, error) {
+	account, ok := evidence.accounts[item.AccountID]
+	if !ok {
+		return wealthPosition{}, WealthReportBalanceSource{}, &domain.Error{Code: domain.ErrIntegrity, Message: "missing report snapshot account"}
+	}
+	component, missing, uncertain := snapshotDisplayItem(item, evidence)
+	role := valuationBalanceRole(account, item.NativeAmount, component.BaseAmountExact)
+	source := WealthReportBalanceSource{
+		AccountID: item.AccountID.String(), AccountName: account.Name, HoldingID: snapshotItemHoldingIDString(item), InstrumentID: snapshotItemInstrumentIDString(item),
+		Currency: item.NativeCurrency.String(), Role: string(role), PriceID: snapshotItemQuoteIDString(item), FXID: snapshotItemFXQuoteIDString(item),
+	}
+	if item.InstrumentID != nil {
+		source.InstrumentName = evidence.instruments[*item.InstrumentID].Name
+	}
+	if component.PriceEvidence != nil {
+		source.PriceDate = valuationEvidenceDate(component.PriceEvidence, evidence.ledgerLocation)
+	}
+	if component.FXEvidence != nil {
+		source.FXDate = valuationEvidenceDate(component.FXEvidence, evidence.ledgerLocation)
+	}
+	p := wealthPosition{liability: role.IsLiability()}
+	var err error
+	if p.native, err = wealthPositionValue(account, item.NativeAmount); err != nil {
+		return p, source, err
+	}
+	if p.base, err = wealthPositionValue(account, component.BaseAmountExact); err != nil {
+		return p, source, err
+	}
+	if p.native.known {
+		source.NativeAmount = p.native.amount.String()
+	}
+	if p.base.known {
+		source.BaseAmount = p.base.amount.String()
+	}
+	// A cash balance has no price to verify. Its unconfirmed historical
+	// exchange rate affects only its translated value. For a holding, retain
+	// uncertain coverage unless the only missing input is the conversion.
+	priceMissing := item.QuoteID != nil && component.PriceEvidence == nil
+	fxMissing := item.FXQuoteID != nil && component.FXEvidence == nil
+	p.native.estimated = p.native.known && (priceMissing || (uncertain && item.InstrumentID != nil))
+	p.base.estimated = p.base.known && (priceMissing || fxMissing || uncertain)
+	for _, issue := range missing {
+		if source.Reason == "" {
+			source.Reason = string(issue.Kind)
+		}
+		if issue.Kind == domain.MissingHistoryCoverage {
+			p.base.estimated = p.base.known
+			p.native.estimated = p.native.known && item.InstrumentID != nil
+		}
+	}
+	source.Estimated = p.base.estimated || p.native.estimated
+	switch {
+	case item.NativeCurrency == "":
+		source.Reason = "unknown_currency"
+	case fundingGapItemReason(item) != "":
+		source.Reason = historicalFundingGapReason
+	case source.Reason == "" && (source.Estimated || !p.native.known || !p.base.known):
+		source.Reason = "evidence_unavailable"
+	}
+	return p, source, nil
+}
+
+func buildWealthReportBalances(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery) (WealthReportBalances, error) {
+	var result WealthReportBalances
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	if input.Portfolio.Household == nil {
+		return result, &domain.Error{Code: domain.ErrNotFound, Message: "household was not found"}
+	}
+	base := input.Portfolio.Household.BaseCurrency
+	start, _, count, err := analysisDateRange(query.From, query.To)
+	if err != nil {
+		return result, err
+	}
+	location, err := displayLedgerLocation(&input.Origin)
+	if err != nil {
+		return result, err
+	}
+	basis, err := assetChangesOpening(input.Origin, query)
+	if err != nil {
+		return result, err
+	}
+	// The analysis loader labels the in-memory origin with the preceding
+	// date. Present the actual starting point date, never a fictitious close.
+	openingLabel := basis.OpeningDate
+	if basis.OpeningBasis == "starting_point" {
+		openingLabel = input.Origin.StartedAt.In(location).AddDate(0, 0, -1).Format(time.DateOnly)
+	}
+	byDate := make(map[string]domain.DailyValuationSnapshot, len(input.Snapshots))
+	for _, snapshot := range input.Snapshots {
+		if _, duplicate := byDate[snapshot.LocalDate]; duplicate {
+			return result, &domain.Error{Code: domain.ErrIntegrity, Message: "duplicate report snapshot date"}
+		}
+		byDate[snapshot.LocalDate] = snapshot
+	}
+	evidence := newSnapshotDisplayEvidence(domain.HistoricalSnapshotBatch{
+		Portfolio: input.Portfolio, InstrumentQuoteFacts: input.InstrumentQuotes, FXQuoteFacts: input.FXQuotes,
+	}, time.Time{}, 12*time.Hour)
+	evidence.ledgerLocation = location
+	currencies := make(map[domain.CurrencyCode]bool)
+	included := make(map[domain.AccountID]bool)
+	result.Sources = []WealthReportBalanceSource{}
+	days := make([]wealthDay, count+1)
+	for i := range days {
+		if err := ctx.Err(); err != nil {
+			return WealthReportBalances{}, err
+		}
+		opening := i == 0
+		boundary := opening || i == count
+		label := start.AddDate(0, 0, i-1).Format(time.DateOnly)
+		if opening {
+			label = openingLabel
+		}
+		day := &days[i]
+		day.date = label
+		if opening && basis.OpeningBasis == "starting_point" {
+			day.date = query.From
+		}
+		snapshot, found := byDate[label]
+		if !found || (!snapshot.Complete && snapshot.ComponentCount == 0 && len(snapshot.Items) == 0) {
+			day.missing = true
+			result.Sources = append(result.Sources, WealthReportBalanceSource{Date: day.date, Opening: opening, Reason: "snapshot"})
+			continue
+		}
+		if snapshot.Currency != base || snapshot.ComponentCount != len(snapshot.Items) {
+			return WealthReportBalances{}, &domain.Error{Code: domain.ErrIntegrity, Message: "inconsistent report snapshot"}
+		}
+		day.currencies = make(map[domain.CurrencyCode]*wealthTotals)
+		if boundary {
+			day.positions = make(map[wealthBalanceKey]wealthPosition)
+		}
+		evidence.marketDate = label
+		firstSource := len(result.Sources)
+		for _, item := range snapshot.Items {
+			included[item.AccountID] = true
+			p, source, err := wealthBalanceLeaf(item, evidence)
+			if err != nil {
+				return WealthReportBalances{}, err
+			}
+			day.add(item.NativeCurrency, p)
+			if item.NativeCurrency != "" {
+				currencies[item.NativeCurrency] = true
+			}
+			if boundary {
+				key := wealthBalanceKey{item.AccountID, source.HoldingID, item.NativeCurrency}
+				if _, duplicate := day.positions[key]; duplicate {
+					return WealthReportBalances{}, &domain.Error{Code: domain.ErrIntegrity, Message: "duplicate report snapshot component"}
+				}
+				day.positions[key] = p
+			}
+			if boundary || source.Reason != "" {
+				source.Date, source.Opening = day.date, opening
+				result.Sources = append(result.Sources, source)
+			}
+		}
+		// SQLite and the in-memory starting point need not enumerate rows
+		// in the same order. Evidence order is part of the saved payload.
+		slices.SortFunc(result.Sources[firstSource:], func(a, b WealthReportBalanceSource) int {
+			return cmp.Or(cmp.Compare(a.AccountID, b.AccountID), cmp.Compare(a.HoldingID, b.HoldingID), cmp.Compare(a.Currency, b.Currency))
+		})
+	}
+	addWealthActivityCurrencies(currencies, included, input, query, evidence)
+	codes := make([]domain.CurrencyCode, 0, len(currencies))
+	for currency := range currencies {
+		codes = append(codes, currency)
+	}
+	slices.SortFunc(codes, func(a, b domain.CurrencyCode) int {
+		if a == base && b != base {
+			return -1
+		}
+		if b == base && a != base {
+			return 1
+		}
+		return cmp.Compare(a, b)
+	})
+	change := wealthBalanceChange(days[0], days[count])
+	result.Household, err = wealthBalanceSeries(base, true, days[0], change, days[1:])
+	if err != nil {
+		return WealthReportBalances{}, err
+	}
+	result.Currencies = make([]WealthReportSeries, len(codes))
+	for i, code := range codes {
+		result.Currencies[i], err = wealthBalanceSeries(code, false, days[0], change, days[1:])
+		if err != nil {
+			return WealthReportBalances{}, err
+		}
+	}
+	return result, nil
+}
+
+// Same-day entry and exit can leave no closing position. Activity identifies
+// additional currencies only. It never replaces a missing snapshot amount.
+func addWealthActivityCurrencies(currencies map[domain.CurrencyCode]bool, included map[domain.AccountID]bool, input AnalysisInputs, query domain.AnalysisQuery, evidence snapshotDisplayEvidence) {
+	holdings := make(map[domain.HoldingID]domain.Holding, len(input.Portfolio.Holdings))
+	for _, h := range input.Portfolio.Holdings {
+		holdings[h.ID] = h
+	}
+	for _, activity := range input.Activities {
+		date := activity.EffectiveAt.In(evidence.ledgerLocation).Format(time.DateOnly)
+		if date < query.From || date > query.To {
+			continue
+		}
+		for _, effect := range activity.Effects {
+			if effect.Money == nil && effect.Quantity == nil {
+				continue
+			}
+			component, ok := componentForEffect(effect, evidence.accounts, holdings, evidence.instruments)
+			if !ok || component.Currency == "" {
+				continue
+			}
+			account := evidence.accounts[component.AccountID]
+			if included[account.ID] || (account.TrackingMode == domain.TrackingHoldings && domain.AccountEligibleForNetWorth(account)) {
+				currencies[component.Currency] = true
+			}
+		}
+	}
+}
