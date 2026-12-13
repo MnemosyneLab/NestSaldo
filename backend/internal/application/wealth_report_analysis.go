@@ -10,20 +10,22 @@ import (
 )
 
 type WealthReportAnalysis struct {
-	AttributedTotal    *domain.MoneyView      `json:"attributedTotal,omitempty"`
-	AttributionGap     *domain.MoneyView      `json:"attributionGap,omitempty"`
-	Status             domain.Completeness    `json:"status"`
-	Drivers            []WealthReportDriver   `json:"drivers"`
-	ResidualIssueCount int                    `json:"residualIssueCount"`
-	Income             *domain.MoneyView      `json:"income,omitempty"`
-	Expenses           *domain.MoneyView      `json:"expenses,omitempty"`
-	Savings            *domain.MoneyView      `json:"savings,omitempty"`
-	InvestmentReturn   *domain.MoneyView      `json:"investmentReturn,omitempty"`
-	ReturnStatus       domain.Completeness    `json:"returnStatus"`
-	ReturnRate         *string                `json:"returnRate,omitempty"`
-	RatedDays          int                    `json:"ratedDays"`
-	TotalDays          int                    `json:"totalDays"`
-	Exchanges          []WealthReportExchange `json:"exchanges"`
+	SavingsRate        *string                   `json:"savingsRate,omitempty"`
+	Summary            []WealthReportSummaryFact `json:"summary,omitempty"`
+	AttributedTotal    *domain.MoneyView         `json:"attributedTotal,omitempty"`
+	AttributionGap     *domain.MoneyView         `json:"attributionGap,omitempty"`
+	Status             domain.Completeness       `json:"status"`
+	Drivers            []WealthReportDriver      `json:"drivers"`
+	ResidualIssueCount int                       `json:"residualIssueCount"`
+	Income             *domain.MoneyView         `json:"income,omitempty"`
+	Expenses           *domain.MoneyView         `json:"expenses,omitempty"`
+	Savings            *domain.MoneyView         `json:"savings,omitempty"`
+	InvestmentReturn   *domain.MoneyView         `json:"investmentReturn,omitempty"`
+	ReturnStatus       domain.Completeness       `json:"returnStatus"`
+	ReturnRate         *string                   `json:"returnRate,omitempty"`
+	RatedDays          int                       `json:"ratedDays"`
+	TotalDays          int                       `json:"totalDays"`
+	Exchanges          []WealthReportExchange    `json:"exchanges"`
 }
 
 type WealthReportDriver struct {
@@ -101,7 +103,11 @@ func projectWealthReportAnalysis(out *WealthReportAnalysis, assets, returns doma
 		out.Expenses = &domain.MoneyView{Amount: spending.Neg().String(), Currency: base}
 	}
 	if out.Income != nil && out.Expenses != nil {
-		out.Savings = &domain.MoneyView{Amount: income.Add(spending).String(), Currency: base}
+		savings := income.Add(spending)
+		out.Savings = &domain.MoneyView{Amount: savings.String(), Currency: base}
+		if income.IsPositive() && out.Status == domain.CompletenessOK && recordedCashFlowsComparable(assets.Days) {
+			out.SavingsRate = new(savings.Div(income).String())
+		}
 	}
 	out.ReturnStatus = returnAvailability(returns, "").Status
 	out.InvestmentReturn = reportMoney(returns.ReturnAmount)
@@ -118,6 +124,7 @@ func projectWealthReportAnalysis(out *WealthReportAnalysis, assets, returns doma
 // and never subtract a partial subtotal or an unconfirmed boundary.
 func (a *WealthReportAnalysis) reconcile(change AssetChangeResult, delta WealthReportAmount) error {
 	if change.Status != domain.CompletenessOK || !change.Available {
+		a.SavingsRate = nil
 		return nil
 	}
 	complete := delta.Status == string(domain.CompletenessOK) && !delta.Estimated
@@ -130,6 +137,9 @@ func (a *WealthReportAnalysis) reconcile(change AssetChangeResult, delta WealthR
 	}
 	total, gap, _ := assetWaterfallTotals(change, complete)
 	a.AttributedTotal, a.AttributionGap = reportMoney(total), reportMoney(gap)
+	if gap == nil || !gap.Amount().IsZero() {
+		a.SavingsRate = nil
+	}
 	return nil
 }
 

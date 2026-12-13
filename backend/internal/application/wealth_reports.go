@@ -266,6 +266,7 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	if err != nil {
 		return empty, err
 	}
+	analysis.Summary = wealthReportSummaryFacts(balances.Household, analysis)
 	after, err := repo.WealthReportSource(ctx)
 	if err != nil {
 		return empty, err
