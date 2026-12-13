@@ -5,10 +5,12 @@ struct WealthReportValue: View {
     let strings: AppLocalization
     var change = false
     var role = FinancialAmountRole.rowMedium
+    var colorBySign = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            FinancialValueText(reportAmount: amount?.money, strings: strings, signed: change, role: role, colorBySign: change)
+            FinancialValueText(reportAmount: amount?.money, strings: strings, signed: change, role: role,
+                               colorBySign: change && colorBySign)
                 .textSelection(.enabled)
             if amount?.status == "partial" {
                 Text(change ? strings.wealthReport("comparable") : strings.text(.knownAmount))
@@ -263,13 +265,12 @@ struct WealthReportReadingView: View {
                                                   native: reading.currency != nil, comparisons: comparisons)
                 }
                 trend(selected)
-                if reading.currency == nil {
-                    if result.highlights != nil || result.monthlyHistory != nil {
-                        WealthReportInsights(strings: strings, period: result.period, highlights: result.highlights,
-                                             monthlyHistory: result.monthlyHistory, openDay: { openHistory($0, range) })
-                    }
-                    if !balances.currencies.isEmpty { currencyList(balances) }
+                if reading.currency == nil, result.highlights != nil || result.monthlyHistory != nil {
+                    WealthReportInsights(strings: strings, period: result.period, highlights: result.highlights,
+                                         monthlyHistory: result.monthlyHistory, openDay: { openHistory($0, range) })
                 }
+                topics(result, currency: selected.currency)
+                if reading.currency == nil, !balances.currencies.isEmpty { currencyList(balances) }
                 if let selectedAnalysis {
                     if let code = reading.currency, balances.sources.contains(where: {
                         $0.currency == code && $0.reason == "fx_rate"
@@ -288,6 +289,15 @@ struct WealthReportReadingView: View {
                 links
             }
         }
+    }
+
+    private func topics(_ result: WealthReportDetail, currency: String) -> some View {
+        WealthReportTopics(strings: strings, detail: result, currency: currency, household: reading.currency == nil,
+                           state: $navigation.reading.topics, activityLink: activityLink, openAccount: openAccount,
+                           openDay: { openHistory($0, range) }, openChanges: { openChanges(query) },
+                           checkFX: { code, day in
+                               openMaintenance(.fx(code, list.baseCurrency), .init(from: day, to: day))
+                           })
     }
 
     private func selectedSeries(in balances: WealthReportBalances) -> WealthReportSeries? {

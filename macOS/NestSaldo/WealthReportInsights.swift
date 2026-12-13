@@ -9,6 +9,24 @@ extension FinancialValueText {
         self.init(amount ?? strings.text(.notAvailableMark), role: role,
                   tone: colorBySign ? MoneyText.changeTone(money) : nil, help: money?.exactDescription)
     }
+
+    init(reportRatio decimal: String?, strings: AppLocalization, signed: Bool = false, points: Bool = false,
+         role: FinancialAmountRole = .row) {
+        guard let decimal else {
+            self.init(strings.text(.notAvailableMark), role: role)
+            return
+        }
+        func label(_ percent: String) -> String {
+            points && percent.hasSuffix("%")
+                ? strings.history("percentagePoints", String(percent.dropLast())) : percent
+        }
+        let formatted = MoneyText.ratio(decimal, strings: strings, signed: signed)
+        let exact = MoneyText.ratio(decimal, strings: strings, signed: signed, preservesPrecision: true)
+        // Tiny share movements can otherwise be presented as +0.00 pp.
+        let belowPrecision = MoneyText.direction(of: decimal) != 0 && formatted.hasSuffix("%")
+            && !formatted.contains(where: { ($0.wholeNumberValue ?? 0) > 0 })
+        self.init(label(belowPrecision ? exact : formatted), role: role, help: label(exact))
+    }
 }
 
 extension AppLocalization {
@@ -161,24 +179,16 @@ struct WealthReportPeriodComparisons: View {
         }
         let isRatio = metric.key == "savingsRate" || metric.key == "returnRate"
         func value(_ decimal: String?, delta: Bool = false) -> FinancialValueText {
-            if isRatio { return ratio(decimal, signed: delta, points: delta) }
+            if isRatio { return FinancialValueText(reportRatio: decimal, strings: strings, signed: delta, points: delta) }
             let money = decimal.map { Money(amount: $0, currency: currency) }
             return FinancialValueText(reportAmount: money, strings: strings, signed: delta)
         }
         var cells = [value(metric.current), value(metric.reference)]
         if comparable {
             cells.append(value(metric.delta, delta: true))
-            cells.append(ratio(metric.rate, signed: true))
+            cells.append(FinancialValueText(reportRatio: metric.rate, strings: strings, signed: true))
         }
         return .init(title: title, cells: cells)
-    }
-
-    private func ratio(_ decimal: String?, signed: Bool, points: Bool = false) -> FinancialValueText {
-        guard let decimal else { return FinancialValueText(strings.text(.notAvailableMark)) }
-        let formatted = MoneyText.ratio(decimal, strings: strings, signed: signed)
-        let result = points && formatted.hasSuffix("%")
-            ? strings.history("percentagePoints", String(formatted.dropLast())) : formatted
-        return FinancialValueText(result, help: decimal)
     }
 }
 

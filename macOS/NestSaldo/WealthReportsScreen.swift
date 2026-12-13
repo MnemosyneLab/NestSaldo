@@ -75,6 +75,7 @@ final class WealthReportsNavigation: ObservableObject {
         var metric = WealthHistoryMetric.netWorth
         var selectedDay: String?
         var trendTable = false
+        var topics = WealthReportTopicState()
         var sourcesOpen = false
         var sourcePage = 0
         var compare = false
