@@ -77,9 +77,14 @@ func computeAnalysisForValuationUniverseContext(ctx context.Context, input Analy
 		byDate[snapshot.LocalDate] = snapshot
 	}
 	result := domain.PeriodAnalysisResult{Query: query, AnalysisDayTimezone: input.Origin.Timezone, Days: make([]domain.ComponentDay, 0, totalDays*len(valuationComponents)), Coverage: domain.RateCoverage{TotalDays: totalDays}, Status: domain.CompletenessOK}
-	activitiesByDate := make(map[string][]domain.Activity, len(input.Activities))
+	// An input capture can cover several report periods. Keep prior events
+	// in the universe for reversals, but index only the dates visited here.
+	activitiesByDate := make(map[string][]domain.Activity, min(totalDays, len(input.Activities)))
 	for _, activity := range input.Activities {
-		localDate := activityLocalDate(activity, input.Origin.Timezone)
+		localDate := activity.EffectiveAt.In(location).Format(time.DateOnly)
+		if localDate < query.From || localDate > query.To {
+			continue
+		}
 		activitiesByDate[localDate] = append(activitiesByDate[localDate], activity)
 	}
 	previousItems := make(map[string]domain.DailyValuationSnapshotItem)
