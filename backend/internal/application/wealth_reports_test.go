@@ -107,6 +107,16 @@ func TestWealthReportsRegenerateAfterBackfill(t *testing.T) {
 		if r.Version != 2 || r.Balances.Household.Closing.NetWorth.Amount != "15000" {
 			t.Fatal(id, r.Version, r.Balances.Household.Closing)
 		}
+		if id == year {
+			if r.Events == nil || len(r.Events.Milestones) != 1 || r.Events.Milestones[0].Kind != "net_threshold" ||
+				r.Events.Milestones[0].After.Date != "2026-08-15" || r.Events.Milestones[0].Threshold.Amount != "10000" {
+				t.Fatal("backfill did not create the annual threshold crossing", r.Events)
+			}
+			before, err := s.ReadWealthReport(ctx, year, 1)
+			if err != nil || before.Events != nil {
+				t.Fatal("milestone leaked into the old report", before.Events, err)
+			}
+		}
 	}
 	latest, err := s.ReadWealthReport(ctx, september, 0)
 	if err != nil || latest.Version != 2 || latest.Stale || !reflect.DeepEqual(latest.Versions, []int{2, 1}) {

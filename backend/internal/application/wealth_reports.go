@@ -53,6 +53,7 @@ type wealthReportSummary struct {
 type WealthReportContent struct {
 	Allocations       []WealthReportAllocation       `json:"allocations,omitempty"`
 	Debt              []WealthReportDebt             `json:"debt,omitempty"`
+	Events            *WealthReportEvents            `json:"events,omitempty"`
 	PeriodComparisons []WealthReportPeriodComparison `json:"periodComparisons,omitempty"`
 	MonthlyHistory    *WealthReportMonthlyHistory    `json:"monthlyHistory,omitempty"`
 	NativeAnalysis    []WealthReportNativeAnalysis   `json:"nativeAnalysis,omitempty"`
@@ -277,6 +278,10 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	if err != nil {
 		return empty, err
 	}
+	events, err := buildWealthReportEvents(ctx, input, period, balances)
+	if err != nil {
+		return empty, err
+	}
 	analysis, err := buildWealthReportAnalysis(ctx, input, query, balances.Household.Change.NetWorth)
 	if err != nil {
 		return empty, err
@@ -296,7 +301,7 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	body := WealthReportContent{
 		Policy: wealthReportPolicy, Period: period, HouseholdName: input.Portfolio.Household.Name, Timezone: c.Timezone,
 		Balances: balances, Analysis: analysis, Highlights: &highlights, NativeAnalysis: native,
-		Allocations: allocations, Debt: debt,
+		Allocations: allocations, Debt: debt, Events: events,
 	}
 	if err := s.reportPeriodHistory(ctx, c, &body); err != nil {
 		return empty, err
