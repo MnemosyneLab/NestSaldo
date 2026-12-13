@@ -8,17 +8,22 @@ import (
 // A complete valuation alone says nothing about how cash flows were
 // classified. Require recorded income and reject unexplained movements
 // before aggregation, even if opposite adjustments cancel for the period.
-func recordedCashFlowsComparable(days []domain.ComponentDay) bool {
+func recordedCashFlowsComparable(days []domain.ComponentDay, exchanges []WealthReportExchange) bool {
+	paired := make(map[string]bool, len(exchanges))
+	for _, pair := range exchanges {
+		paired[pair.ActivityID] = true
+	}
 	income := false
 	for _, day := range days {
 		if day.Status != domain.CompletenessOK {
 			return false
 		}
-		for _, key := range []domain.AttributionBucket{domain.BucketAdjustment, domain.BucketResidual, domain.BucketExternalFlow} {
+		for _, key := range []domain.AttributionBucket{domain.BucketAdjustment, domain.BucketResidual} {
 			if amount, _, ok := assetBucketAmount(day, key); ok && !amount.IsZero() {
 				return false
 			}
 		}
+		external, _, _ := assetBucketAmount(day, domain.BucketExternalFlow)
 		for _, effect := range day.AttributedEffects {
 			if effect.AssetBucket == nil {
 				continue
@@ -29,9 +34,19 @@ func recordedCashFlowsComparable(days []domain.ComponentDay) bool {
 					return false
 				}
 				income = income || *effect.AssetBucket == domain.BucketIncome
-			case domain.BucketAdjustment, domain.BucketResidual, domain.BucketExternalFlow:
+			case domain.BucketExternalFlow:
+				// Within one currency, paired exchange principal crosses the
+				// analysis boundary without creating income or spending.
+				if effect.SourceEffect.Classification != domain.ClassificationInternalTransfer || !paired[effect.SourceEffect.ActivityID.String()] {
+					return false
+				}
+				external = external.Sub(effect.Amount.Amount())
+			case domain.BucketAdjustment, domain.BucketResidual:
 				return false
 			}
+		}
+		if !external.IsZero() {
+			return false
 		}
 	}
 	return income

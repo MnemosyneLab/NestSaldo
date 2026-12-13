@@ -51,13 +51,14 @@ type wealthReportSummary struct {
 // Only the deterministic facts are archived and compared for versioning.
 // Metadata such as verification time comes from the same repository read.
 type WealthReportContent struct {
-	Highlights    *WealthReportHighlights `json:"highlights,omitempty"`
-	Policy        string                  `json:"policy"`
-	Period        WealthReportPeriod      `json:"period"`
-	HouseholdName string                  `json:"householdName"`
-	Timezone      string                  `json:"timezone"`
-	Balances      WealthReportBalances    `json:"balances"`
-	Analysis      WealthReportAnalysis    `json:"analysis"`
+	NativeAnalysis []WealthReportNativeAnalysis `json:"nativeAnalysis,omitempty"`
+	Highlights     *WealthReportHighlights      `json:"highlights,omitempty"`
+	Policy         string                       `json:"policy"`
+	Period         WealthReportPeriod           `json:"period"`
+	HouseholdName  string                       `json:"householdName"`
+	Timezone       string                       `json:"timezone"`
+	Balances       WealthReportBalances         `json:"balances"`
+	Analysis       WealthReportAnalysis         `json:"analysis"`
 }
 
 type WealthReportDetail struct {
@@ -272,6 +273,13 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	if err != nil {
 		return empty, err
 	}
+	native, err := buildWealthReportNative(ctx, input, query, balances)
+	if err != nil {
+		return empty, err
+	}
+	for i := range native {
+		native[i].Analysis.Summary = wealthReportSummaryFacts(balances.Currencies[i], native[i].Analysis)
+	}
 	after, err := repo.WealthReportSource(ctx)
 	if err != nil {
 		return empty, err
@@ -280,7 +288,7 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	if after != before || input.Origin.HouseholdID != before.HouseholdID || now.In(c.location).Format(time.DateOnly) != c.Today {
 		return empty, &domain.Error{Code: domain.ErrConflict, Field: "reportSource", Message: "ledger changed during report calculation"}
 	}
-	body := WealthReportContent{Policy: wealthReportPolicy, Period: period, HouseholdName: input.Portfolio.Household.Name, Timezone: c.Timezone, Balances: balances, Analysis: analysis, Highlights: &highlights}
+	body := WealthReportContent{Policy: wealthReportPolicy, Period: period, HouseholdName: input.Portfolio.Household.Name, Timezone: c.Timezone, Balances: balances, Analysis: analysis, Highlights: &highlights, NativeAnalysis: native}
 	if period.Preview {
 		return reportDetail(body, domain.WealthReportRecord{GeneratedAt: now, VerifiedAt: now, Versions: []int{}}), nil
 	}

@@ -105,7 +105,7 @@ func projectWealthReportAnalysis(out *WealthReportAnalysis, assets, returns doma
 	if out.Income != nil && out.Expenses != nil {
 		savings := income.Add(spending)
 		out.Savings = &domain.MoneyView{Amount: savings.String(), Currency: base}
-		if income.IsPositive() && out.Status == domain.CompletenessOK && recordedCashFlowsComparable(assets.Days) {
+		if income.IsPositive() && out.Status == domain.CompletenessOK && recordedCashFlowsComparable(assets.Days, out.Exchanges) {
 			out.SavingsRate = new(savings.Div(income).String())
 		}
 	}
