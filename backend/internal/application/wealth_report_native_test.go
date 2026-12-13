@@ -20,7 +20,16 @@ func nativeWealthCapture(t *testing.T, s *Service, q domain.AnalysisQuery) []Wea
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := buildWealthReportNative(t.Context(), input, q, balances)
+	history, err := s.reportAccountHistory(t.Context(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc, err := displayLedgerLocation(&input.Origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := history.analysisScope(input, WealthReportPeriod{From: q.From, To: q.To}, loc)
+	out, err := buildWealthReportNative(t.Context(), input, q, balances, scope)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +219,9 @@ func TestWealthReportNativeSavingsAndGapsStayWithinCurrency(t *testing.T) {
 	capture := func() []WealthReportNativeAnalysis {
 		t.Helper()
 		balances := wealthBalances(t, input, "2026-08-02")
-		rows, err := buildWealthReportNative(t.Context(), input, analysisBaseQuery(domain.ValuationBase), balances)
+		q := analysisBaseQuery(domain.ValuationBase)
+		scope := reportAccountHistory(nil).analysisScope(input, WealthReportPeriod{From: q.From, To: q.To}, time.UTC)
+		rows, err := buildWealthReportNative(t.Context(), input, q, balances, scope)
 		if err != nil || len(rows) != 3 {
 			t.Fatal(rows, err)
 		}
@@ -239,13 +250,13 @@ func TestWealthReportNativeSavingsAndGapsStayWithinCurrency(t *testing.T) {
 }
 
 func TestWealthReportNativeNoExposureOrCancelled(t *testing.T) {
-	out, err := buildWealthReportNative(t.Context(), AnalysisInputs{}, analysisBaseQuery(domain.ValuationBase), WealthReportBalances{})
+	out, err := buildWealthReportNative(t.Context(), AnalysisInputs{}, analysisBaseQuery(domain.ValuationBase), WealthReportBalances{}, reportAnalysisScope{})
 	if err != nil || out == nil || len(out) != 0 {
 		t.Fatal(out, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := buildWealthReportNative(ctx, AnalysisInputs{}, analysisBaseQuery(domain.ValuationBase), WealthReportBalances{}); !errors.Is(err, context.Canceled) {
+	if _, err := buildWealthReportNative(ctx, AnalysisInputs{}, analysisBaseQuery(domain.ValuationBase), WealthReportBalances{}, reportAnalysisScope{}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

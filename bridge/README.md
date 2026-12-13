@@ -156,10 +156,17 @@ Policy `household-closed-days/4` adds three optional fields. For both
   transfer keeps both original amounts. Each milestone contains dated
   `before` and `after` points. Only `net_threshold` includes `threshold`.
 
+Policy `household-closed-days/5` checks account eligibility at transaction
+time against the accounts included in the analysis. A `scope` summary fact
+means these differ. Attribution, recorded cash flows and investment returns
+are unavailable for the affected scope, even when omitted transactions
+would cancel. Verified balances and unaffected currencies remain available.
+Reference periods are checked independently.
+
 Reference values come from the ledger at generation time and are saved
 with that version. No prior report needs to exist. A backfill that changes
 only a reference can produce a new version. The version comparison endpoint
-can compare compatible balance sheets across policies 2, 3 and 4.
+can compare compatible balance sheets across policies 2 through 5.
 
 A pending row and its latest detail have `stale: true`. The optional
 `staleReason` is `activity`, `valuation`, `price`, `fx` or `multiple` when the

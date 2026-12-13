@@ -9,7 +9,7 @@ import (
 )
 
 func TestWealthReportOlderPolicyAndBalanceComparison(t *testing.T) {
-	for _, policy := range []string{"household-closed-days/2", "household-closed-days/3"} {
+	for _, policy := range []string{"household-closed-days/2", "household-closed-days/3", "household-closed-days/4"} {
 		t.Run(policy, func(t *testing.T) { checkWealthReportUpgrade(t, policy) })
 	}
 }

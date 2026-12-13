@@ -14,7 +14,7 @@ import (
 
 // Bump for changes in the meaning of published facts. The list can then
 // signal old reports without having to deserialize their daily series.
-const wealthReportPolicy = "household-closed-days/4"
+const wealthReportPolicy = "household-closed-days/5"
 
 type wealthReportArchive interface {
 	WealthReportSource(context.Context) (domain.WealthReportSource, error)
@@ -309,28 +309,30 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	if err != nil {
 		return empty, err
 	}
-	analysis, err := buildWealthReportAnalysis(ctx, input, query, balances.Household.Change.NetWorth)
+	scope := history.analysisScope(input, period, c.location)
+	analysis, err := buildWealthReportAnalysis(ctx, input, query, balances.Household.Change.NetWorth, scope)
 	if err != nil {
 		return empty, err
 	}
-	analysis.Summary = wealthReportSummaryFacts(balances.Household, analysis)
+	analysis.Summary = wealthReportSummaryFacts(balances.Household, analysis, len(scope.mismatch) > 0)
 	highlights, err := buildWealthReportHighlights(ctx, input, period, balances, analysis)
 	if err != nil {
 		return empty, err
 	}
-	native, err := buildWealthReportNative(ctx, input, query, balances)
+	native, err := buildWealthReportNative(ctx, input, query, balances, scope)
 	if err != nil {
 		return empty, err
 	}
 	for i := range native {
-		native[i].Analysis.Summary = wealthReportSummaryFacts(balances.Currencies[i], native[i].Analysis)
+		mismatch := scope.mismatch[domain.CurrencyCode(native[i].Currency)]
+		native[i].Analysis.Summary = wealthReportSummaryFacts(balances.Currencies[i], native[i].Analysis, mismatch)
 	}
 	body := WealthReportContent{
 		Policy: wealthReportPolicy, Period: period, HouseholdName: input.Portfolio.Household.Name, Timezone: c.Timezone,
 		Balances: balances, Analysis: analysis, Highlights: &highlights, NativeAnalysis: native,
 		Allocations: allocations, Debt: debt, Events: events,
 	}
-	if err := s.reportPeriodHistory(ctx, c, &body); err != nil {
+	if err := s.reportPeriodHistory(ctx, c, &body, history); err != nil {
 		return empty, err
 	}
 	after, err := repo.WealthReportSource(ctx)

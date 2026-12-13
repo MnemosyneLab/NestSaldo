@@ -17,7 +17,7 @@ type WealthReportNativeAnalysis struct {
 // Each currency is its own physical universe. Keep every activity intact:
 // the classifier needs both endpoints to distinguish internal movements,
 // transfers across the selected boundary and a reversal of an earlier trade.
-func buildWealthReportNative(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, balances WealthReportBalances) ([]WealthReportNativeAnalysis, error) {
+func buildWealthReportNative(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, balances WealthReportBalances, scope reportAnalysisScope) ([]WealthReportNativeAnalysis, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -25,11 +25,7 @@ func buildWealthReportNative(ctx context.Context, input AnalysisInputs, query do
 	if len(balances.Currencies) == 0 {
 		return out, nil
 	}
-	eligible := make(map[domain.AccountID]bool, len(input.Portfolio.Accounts))
-	for _, r := range input.Portfolio.Accounts {
-		eligible[r.Account.ID] = domain.AccountEligibleForNetWorth(r.Account)
-	}
-	pairs, err := wealthReportExchanges(input, query, eligible)
+	pairs, err := wealthReportExchanges(input, query, scope.eligible)
 	if err != nil {
 		return nil, err
 	}
@@ -47,15 +43,15 @@ func buildWealthReportNative(ctx context.Context, input AnalysisInputs, query do
 		currency := domain.CurrencyCode(series.Currency)
 		query.Scope = domain.AnalysisScope{Kind: domain.ScopeCurrency, ID: series.Currency}
 		query.Valuation = domain.ValuationNative
-		native, supported, err := nativeReportInputs(input, currency, eligible, evidence)
-		if err != nil {
-			return nil, err
-		}
 		row := WealthReportNativeAnalysis{Currency: series.Currency, Analysis: WealthReportAnalysis{
 			Status: domain.CompletenessUnavailable, ReturnStatus: domain.CompletenessUnavailable,
 			Drivers: []WealthReportDriver{}, Exchanges: []WealthReportExchange{},
 		}}
-		if supported {
+		if !scope.mismatch[currency] {
+			native, err := nativeReportInputs(input, currency, evidence)
+			if err != nil {
+				return nil, err
+			}
 			for _, pair := range pairs {
 				if pair.Sold.Currency == currency || pair.Bought.Currency == currency {
 					row.Analysis.Exchanges = append(row.Analysis.Exchanges, pair)
@@ -74,7 +70,7 @@ func buildWealthReportNative(ctx context.Context, input AnalysisInputs, query do
 // Re-evaluate that flag on a private copy, using the same native evidence as
 // the balance sheet. A missing conversion must not hide a priced holding or
 // a cash flow. Unconfirmed prices and missing cash remain incomplete.
-func nativeReportInputs(input AnalysisInputs, currency domain.CurrencyCode, eligible map[domain.AccountID]bool, evidence snapshotDisplayEvidence) (AnalysisInputs, bool, error) {
+func nativeReportInputs(input AnalysisInputs, currency domain.CurrencyCode, evidence snapshotDisplayEvidence) (AnalysisInputs, error) {
 	native := input
 	native.FXQuotes = nil
 	native.Snapshots = make([]domain.DailyValuationSnapshot, 0, len(input.Snapshots))
@@ -89,14 +85,10 @@ func nativeReportInputs(input AnalysisInputs, currency domain.CurrencyCode, elig
 			if item.NativeCurrency != currency {
 				continue
 			}
-			// Historical archive or inclusion drift is local to this currency.
-			if !eligible[item.AccountID] {
-				return AnalysisInputs{}, false, nil
-			}
 			if !item.Complete || item.QuoteID != nil {
 				value, _, err := wealthBalanceLeaf(item, evidence)
 				if err != nil {
-					return AnalysisInputs{}, false, err
+					return AnalysisInputs{}, err
 				}
 				item.Complete = value.native.known && !value.native.estimated && fundingGapItemReason(item) == ""
 			}
@@ -111,7 +103,7 @@ func nativeReportInputs(input AnalysisInputs, currency domain.CurrencyCode, elig
 		day.ComponentCount, day.Complete = len(day.Items), day.MissingCount == 0
 		native.Snapshots = append(native.Snapshots, day)
 	}
-	return native, true, nil
+	return native, nil
 }
 
 func (row *WealthReportNativeAnalysis) analyze(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, delta WealthReportAmount) error {

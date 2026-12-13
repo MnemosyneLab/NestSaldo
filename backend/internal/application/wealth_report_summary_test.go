@@ -59,16 +59,19 @@ func TestWealthReportSummaryLimits(t *testing.T) {
 	series := WealthReportSeries{Opening: point, Closing: point, Change: point, Currency: "CNY"}
 	a := WealthReportAnalysis{Status: domain.CompletenessOK, AttributionGap: &domain.MoneyView{Amount: "0", Currency: "CNY"},
 		Drivers: []WealthReportDriver{{Key: "spending", Money: &domain.MoneyView{Amount: "-125.3456", Currency: "CNY"}}, {Key: "income", Money: &domain.MoneyView{Amount: "125.3456", Currency: "CNY"}}}}
-	facts := wealthReportSummaryFacts(series, a)
+	facts := wealthReportSummaryFacts(series, a, false)
 	if len(facts) != 2 || facts[1].Driver != "spending" || facts[1].Money.Amount != "-125.3456" {
 		t.Fatal(facts)
 	}
 	a.ResidualIssueCount = 2
-	if facts = wealthReportSummaryFacts(series, a); len(facts) != 2 || facts[1].Key != "gap" {
+	if facts = wealthReportSummaryFacts(series, a, false); len(facts) != 2 || facts[1].Key != "gap" {
 		t.Fatal(facts)
 	}
 	series.Opening.NetWorth.Estimated = true
-	if facts = wealthReportSummaryFacts(series, a); len(facts) != 1 || facts[0].Key != "incomplete" || facts[0].Money != nil {
+	if facts = wealthReportSummaryFacts(series, a, false); len(facts) != 1 || facts[0].Key != "incomplete" || facts[0].Money != nil {
+		t.Fatal(facts)
+	}
+	if facts = wealthReportSummaryFacts(series, a, true); len(facts) != 2 || facts[0].Key != "incomplete" || facts[1].Key != "scope" {
 		t.Fatal(facts)
 	}
 }

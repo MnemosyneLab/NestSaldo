@@ -50,18 +50,10 @@ func (p WealthReportPeriod) query() domain.AnalysisQuery {
 // Resolve both analysis universes against the very same capture as the
 // balance sheets. A historical account outside today's eligible universe
 // cannot be silently dropped from the attribution.
-func buildWealthReportAnalysis(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, delta WealthReportAmount) (WealthReportAnalysis, error) {
+func buildWealthReportAnalysis(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, delta WealthReportAmount, scope reportAnalysisScope) (WealthReportAnalysis, error) {
 	result := WealthReportAnalysis{Status: domain.CompletenessUnavailable, ReturnStatus: domain.CompletenessUnavailable, Drivers: []WealthReportDriver{}, Exchanges: []WealthReportExchange{}}
-	eligible := make(map[domain.AccountID]bool)
-	for _, r := range input.Portfolio.Accounts {
-		eligible[r.Account.ID] = domain.AccountEligibleForNetWorth(r.Account)
-	}
-	for _, s := range input.Snapshots {
-		for _, item := range s.Items {
-			if !eligible[item.AccountID] {
-				return result, nil
-			}
-		}
+	if len(scope.mismatch) > 0 {
+		return result, nil
 	}
 	assets, err := computeAnalysisForValuationUniverseContext(ctx, input, query, false)
 	if err != nil {
@@ -79,7 +71,7 @@ func buildWealthReportAnalysis(ctx context.Context, input AnalysisInputs, query 
 	if err != nil {
 		return WealthReportAnalysis{}, err
 	}
-	result.Exchanges, err = wealthReportExchanges(input, query, eligible)
+	result.Exchanges, err = wealthReportExchanges(input, query, scope.eligible)
 	return result, err
 }
 

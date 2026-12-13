@@ -64,12 +64,18 @@ func verifiedReportAmount(amount WealthReportAmount) bool {
 	return amount.Status == string(domain.CompletenessOK) && !amount.Estimated && amount.Amount != ""
 }
 
-func wealthReportSummaryFacts(series WealthReportSeries, a WealthReportAnalysis) []WealthReportSummaryFact {
+func wealthReportSummaryFacts(series WealthReportSeries, a WealthReportAnalysis, scopeMismatch bool) []WealthReportSummaryFact {
 	delta := series.Change.NetWorth
-	if !verifiedReportAmount(series.Opening.NetWorth) || !verifiedReportAmount(series.Closing.NetWorth) || !verifiedReportAmount(delta) {
-		return []WealthReportSummaryFact{{Key: "incomplete"}}
+	facts := []WealthReportSummaryFact{{Key: "incomplete"}}
+	if verifiedReportAmount(series.Opening.NetWorth) && verifiedReportAmount(series.Closing.NetWorth) && verifiedReportAmount(delta) {
+		facts[0] = WealthReportSummaryFact{Key: "change", Money: &domain.MoneyView{Currency: domain.CurrencyCode(series.Currency), Amount: delta.Amount}}
 	}
-	facts := []WealthReportSummaryFact{{Key: "change", Money: &domain.MoneyView{Currency: domain.CurrencyCode(series.Currency), Amount: delta.Amount}}}
+	if scopeMismatch {
+		return append(facts, WealthReportSummaryFact{Key: "scope"})
+	}
+	if facts[0].Key == "incomplete" {
+		return facts
+	}
 	if a.Status != domain.CompletenessOK || a.ResidualIssueCount > 0 || a.AttributionGap == nil || a.AttributionGap.Amount != "0" {
 		return append(facts, WealthReportSummaryFact{Key: "gap"})
 	}

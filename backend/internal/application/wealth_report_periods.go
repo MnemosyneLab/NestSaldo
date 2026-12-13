@@ -298,19 +298,19 @@ func periodWindow(input AnalysisInputs, p WealthReportPeriod, loc *time.Location
 	return window
 }
 
-func referenceValues(ctx context.Context, input AnalysisInputs, p WealthReportPeriod, native bool) (reportPeriodValues, error) {
+func referenceValues(ctx context.Context, input AnalysisInputs, p WealthReportPeriod, native bool, scope reportAnalysisScope) (reportPeriodValues, error) {
 	q := p.query()
 	b, err := buildWealthReportBalances(ctx, input, q)
 	if err != nil {
 		return reportPeriodValues{}, err
 	}
-	a, err := buildWealthReportAnalysis(ctx, input, q, b.Household.Change.NetWorth)
+	a, err := buildWealthReportAnalysis(ctx, input, q, b.Household.Change.NetWorth, scope)
 	if err != nil {
 		return reportPeriodValues{}, err
 	}
 	var rows []WealthReportNativeAnalysis
 	if native {
-		rows, err = buildWealthReportNative(ctx, input, q, b)
+		rows, err = buildWealthReportNative(ctx, input, q, b, scope)
 		if err != nil {
 			return reportPeriodValues{}, err
 		}
@@ -320,13 +320,25 @@ func referenceValues(ctx context.Context, input AnalysisInputs, p WealthReportPe
 
 // Generation keeps the same source guard around all reference calculations.
 // It neither opens saved comparison reports nor publishes implicit versions.
-func (s *Service) reportPeriodHistory(ctx context.Context, c reportCalendar, body *WealthReportContent) error {
+func (s *Service) reportPeriodHistory(ctx context.Context, c reportCalendar, body *WealthReportContent, accounts reportAccountHistory) error {
 	refs, months, err := c.references(body.Period, body.Highlights.TotalDays)
 	if err != nil || len(refs) == 0 {
 		return err
 	}
 	current := reportValues(body.Balances, body.Analysis, body.NativeAnalysis)
 	analysis := s.analysisService()
+	// An inactive current period may not have loaded account history.
+	// Share the observations but check only the effects in each window.
+	reference := func(input AnalysisInputs, p WealthReportPeriod, native bool) (reportPeriodValues, error) {
+		if accounts == nil && len(input.Activities) > 0 {
+			history, err := s.reportAccountHistory(ctx, input)
+			if err != nil {
+				return reportPeriodValues{}, err
+			}
+			accounts = history
+		}
+		return referenceValues(ctx, input, p, native, accounts.analysisScope(input, p, c.location))
+	}
 	var history AnalysisInputs
 	cache := map[string]reportPeriodValues{}
 	if len(months) > 0 {
@@ -340,7 +352,7 @@ func (s *Service) reportPeriodHistory(ctx context.Context, c reportCalendar, bod
 		base := domain.CurrencyCode(body.Balances.Household.Currency)
 		for i, month := range months {
 			fullRef := !body.Period.Preview && (i == len(months)-1 || len(months) == 12 && i == 0)
-			values, err := referenceValues(ctx, periodWindow(history, month, c.location), month, fullRef)
+			values, err := reference(periodWindow(history, month, c.location), month, fullRef)
 			if err != nil {
 				return err
 			}
@@ -368,7 +380,7 @@ func (s *Service) reportPeriodHistory(ctx context.Context, c reportCalendar, bod
 					return err
 				}
 			}
-			prior, err = referenceValues(ctx, input, ref.period, true)
+			prior, err = reference(input, ref.period, true)
 			if err != nil {
 				return err
 			}

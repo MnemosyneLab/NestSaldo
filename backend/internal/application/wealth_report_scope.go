@@ -67,3 +67,62 @@ func (history reportAccountHistory) includes(a domain.Account, at time.Time, fal
 	}
 	return domain.AccountEligibleForNetWorth(a)
 }
+
+// The analysis kernel resolves its universe from today's eligible accounts
+// present in at least one inventory. A same-day archive can leave no such
+// evidence. Even offsetting income and spending can then disappear without
+// changing the net worth reconciliation. Check both directions of that
+// mismatch before publishing a household or per-currency attribution.
+type reportAnalysisScope struct {
+	eligible map[domain.AccountID]bool
+	mismatch map[domain.CurrencyCode]bool
+}
+
+func (history reportAccountHistory) analysisScope(input AnalysisInputs, p WealthReportPeriod, loc *time.Location) reportAnalysisScope {
+	scope := reportAnalysisScope{eligible: make(map[domain.AccountID]bool), mismatch: make(map[domain.CurrencyCode]bool)}
+	accounts := make(map[domain.AccountID]domain.Account, len(input.Portfolio.Accounts))
+	for _, r := range input.Portfolio.Accounts {
+		accounts[r.Account.ID] = r.Account
+		scope.eligible[r.Account.ID] = domain.AccountEligibleForNetWorth(r.Account)
+	}
+	present := make(map[domain.AccountID]bool)
+	for _, snapshot := range input.Snapshots {
+		for _, item := range snapshot.Items {
+			present[item.AccountID] = true
+			if !scope.eligible[item.AccountID] {
+				scope.mismatch[item.NativeCurrency] = true
+			}
+		}
+	}
+	if len(input.Activities) == 0 {
+		return scope
+	}
+	holdings := make(map[domain.HoldingID]domain.Holding, len(input.Portfolio.Holdings))
+	for _, h := range input.Portfolio.Holdings {
+		holdings[h.ID] = h
+	}
+	instruments := make(map[domain.InstrumentID]domain.Instrument, len(input.Portfolio.Instruments))
+	for _, i := range input.Portfolio.Instruments {
+		instruments[i.ID] = i
+	}
+	for _, a := range input.Activities {
+		// Earlier activity can be retained to classify a reversal. Only
+		// effects in the period being calculated belong in this check.
+		date := a.EffectiveAt.In(loc).Format(time.DateOnly)
+		if date < p.From || date > p.To {
+			continue
+		}
+		for _, effect := range a.Effects {
+			component, ok := componentForEffect(effect, accounts, holdings, instruments)
+			if !ok {
+				continue
+			}
+			id := component.AccountID
+			inKernel := scope.eligible[id] && present[id]
+			if history.includes(accounts[id], a.EffectiveAt, scope.eligible[id]) != inKernel {
+				scope.mismatch[component.Currency] = true
+			}
+		}
+	}
+	return scope
+}
