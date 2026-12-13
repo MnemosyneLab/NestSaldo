@@ -30,11 +30,17 @@ and individual currencies to inspect balances without translating them.
 A partial change includes only comparable items. Income, spending and
 investment returns use the household view. Links open the current ledger.
 
-After backdating a record, choose **Generate reports… → Regenerate from a date**
-and select the earliest effective date involved. This includes the period
-containing that date and later saved reports. Check the selected periods
-before running the batch. A ledger change can flag every report for
-verification. You can also recalculate the entire pending set.
+After backdating a record, choose **Review reports…** to see the saved
+periods that need verification. A dated change flags the period containing
+that ledger day and later periods, including any later opening balances.
+The list, detail and batch preview show the earliest possible day and the
+reason when known. A correction follows the original transaction date.
+An ordinary reversal uses the day it takes effect.
+
+Changes to the portfolio directory or market coverage can affect earlier
+reports. If the history is incomplete or the scope is unknown, review the
+whole pending set. To choose a date yourself, use **Generate reports… →
+Regenerate from a date**. You can adjust the periods before recalculating.
 
 Each report is committed separately. Stopping a batch keeps completed
 reports. If the underlying facts are unchanged, regeneration updates the

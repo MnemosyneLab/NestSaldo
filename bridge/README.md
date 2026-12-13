@@ -114,6 +114,15 @@ is a comparable subtotal. An empty amount with unavailable status is unknown.
 The caller can repeat generation for each selected period, refreshing the
 index afterwards to check for remaining stale versions.
 
+A pending row and its latest detail have `stale: true`. The optional
+`staleReason` is `activity`, `valuation`, `price`, `fx` or `multiple` when the
+earliest possible `staleFrom` ledger day is known. That date may precede
+the period because opening balances can change. A rule change (`policy`),
+uncertain scope (`unverified`) or a superseded version (`history`) has no
+date. These fields describe verification status and do not change the
+stored report body. Clients should still offer verification when the reason
+is missing or unfamiliar.
+
 ### Backup destination and platform support
 
 A new backup requires an unused filename. To replace an existing backup, the

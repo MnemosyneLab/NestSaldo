@@ -559,11 +559,14 @@ scripts/tests/test-native-wealth-reports
 ```
 
 The bridge check creates a synthetic history starting in 2024. It generates
-the annual report first, then shorter periods. It posts a leap-day correction
-through the normal ledger preview and confirmation flow, verifies both
-versions after reopening, compares the March opening and closing changes
-and checks that March's net change stays flat. Only fixture setup and the
-explicit deposit steps may change ledger facts. Other fixtures exercise
+the annual report first, then shorter periods. It posts a leap-day deposit
+through the normal ledger preview and confirmation flow. January must
+remain current at V1. The affected week, February, March, Q1 and the year
+must identify 29 February as the first possible impact day. The check
+updates one report at a time, reopens both versions and verifies that
+March's opening and closing balances change while its net change stays flat.
+Only fixture setup and the explicit deposit steps may change ledger facts.
+Other fixtures exercise
 multi-currency valuation, missing rates, attribution gaps, previews and dates.
 
 For a window check, follow the shared QA process and isolation instructions
@@ -575,8 +578,15 @@ the saved count against the selected rows. Repeat generation to check that
 unchanged reports stay on the same version. Check the other three period
 tabs, trend tables and their date ranges in a narrow window. For a new
 ledger with no closed day, confirm that generation is unavailable.
-Check version comparison, navigation to the current ledger, and VoiceOver
-separately on a desktop host.
+
+For a targeted verification check, start another fresh `return-trend-scroll`
+fixture. Save three consecutive closed weeks. Record income in the middle
+week on the existing Zero balance account. Confirm that the list, detail
+and **Review reports…** preview identify the posting date and ledger
+activity. Only the middle and last weeks should be pending. Run the batch and
+reopen the ledger. The three weeks should now show V1, V2 and V2 with
+no pending reports. Check version comparison, navigation to the current
+ledger, and VoiceOver separately on a desktop host.
 
 ## Native Wealth History QA
 
