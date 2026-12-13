@@ -1,0 +1,257 @@
+package application
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+)
+
+// Bump for changes in the meaning of published facts. The list can then
+// signal old reports without having to deserialize their daily series.
+const wealthReportPolicy = "household-closed-days/1"
+
+type wealthReportArchive interface {
+	WealthReportSource(context.Context) (domain.WealthReportSource, error)
+	ListWealthReports(context.Context) ([]domain.WealthReportRecord, error)
+	ReadWealthReport(context.Context, string, int) (domain.WealthReportRecord, error)
+	PublishWealthReport(context.Context, domain.WealthReportCandidate) (domain.WealthReportRecord, error)
+}
+
+type WealthReportList struct {
+	Timezone      string            `json:"timezone"`
+	Today         string            `json:"today"`
+	OriginDate    string            `json:"originDate"`
+	HouseholdName string            `json:"householdName"`
+	BaseCurrency  string            `json:"baseCurrency"`
+	Rows          []WealthReportRow `json:"rows"`
+}
+
+type WealthReportRow struct {
+	Period      WealthReportPeriod  `json:"period"`
+	Version     int                 `json:"version"`
+	Stale       bool                `json:"stale"`
+	GeneratedAt string              `json:"generatedAt"`
+	Closing     *WealthReportAmount `json:"closing,omitempty"`
+	Change      *WealthReportAmount `json:"change,omitempty"`
+}
+
+type wealthReportSummary struct {
+	Policy  string             `json:"policy"`
+	Closing WealthReportAmount `json:"closing"`
+	Change  WealthReportAmount `json:"change"`
+}
+
+// Only the deterministic facts are archived and compared for versioning.
+// Metadata such as verification time comes from the same repository read.
+type WealthReportContent struct {
+	Policy        string               `json:"policy"`
+	Period        WealthReportPeriod   `json:"period"`
+	HouseholdName string               `json:"householdName"`
+	Timezone      string               `json:"timezone"`
+	Balances      WealthReportBalances `json:"balances"`
+	Analysis      WealthReportAnalysis `json:"analysis"`
+}
+
+type WealthReportDetail struct {
+	WealthReportContent
+	Version     int    `json:"version"`
+	Versions    []int  `json:"versions"`
+	GeneratedAt string `json:"generatedAt"`
+	VerifiedAt  string `json:"verifiedAt"`
+	Changed     bool   `json:"changed"`
+	Stale       bool   `json:"stale"`
+}
+
+func (s *Service) reportArchive() (wealthReportArchive, error) {
+	repo, ok := s.repository.(wealthReportArchive)
+	if !ok {
+		return nil, &domain.Error{Code: domain.ErrUnavailable, Field: "report", Message: "wealth reports are unavailable"}
+	}
+	return repo, nil
+}
+
+func (s *Service) reportCalendar(ctx context.Context) (reportCalendar, error) {
+	origin, err := s.HistoryOrigin(ctx)
+	if err != nil {
+		return reportCalendar{}, err
+	}
+	if origin == nil {
+		return reportCalendar{}, missingHistoryOrigin()
+	}
+	return newReportCalendar(*origin, s.clock())
+}
+
+func (s *Service) ListWealthReports(ctx context.Context, weekStart string) (result WealthReportList, err error) {
+	repo, err := s.reportArchive()
+	if err != nil {
+		return result, err
+	}
+	err = s.WithRead(ctx, func(ctx context.Context) error {
+		h, err := s.requireHousehold(ctx)
+		if err != nil {
+			return err
+		}
+		c, err := s.reportCalendar(ctx)
+		if err != nil {
+			return err
+		}
+		periods, err := c.periods(weekStart)
+		if err != nil {
+			return err
+		}
+		records, err := repo.ListWealthReports(ctx)
+		if err != nil {
+			return err
+		}
+		result = WealthReportList{Timezone: c.Timezone, Today: c.Today, OriginDate: c.OriginDate, HouseholdName: h.Name, BaseCurrency: h.BaseCurrency.String()}
+		index := make(map[string]int, len(periods))
+		for _, p := range periods {
+			index[p.ID] = len(result.Rows)
+			result.Rows = append(result.Rows, WealthReportRow{Period: p})
+		}
+		for _, r := range records {
+			var summary wealthReportSummary
+			if jsoncodec.Unmarshal(r.Summary, &summary) != nil || summary.Policy == "" {
+				return &domain.Error{Code: domain.ErrIntegrity, Field: "report", Message: "invalid report summary"}
+			}
+			i, ok := index[r.Key]
+			if !ok {
+				// A retained week can use the previous first-day preference.
+				p, err := c.resolve(r.Key)
+				if err != nil {
+					return err
+				}
+				i = len(result.Rows)
+				result.Rows = append(result.Rows, WealthReportRow{Period: p})
+			}
+			row := &result.Rows[i]
+			row.Version, row.GeneratedAt = r.Version, r.GeneratedAt.Format(time.RFC3339Nano)
+			row.Stale = r.Stale || summary.Policy != wealthReportPolicy
+			row.Closing, row.Change = &summary.Closing, &summary.Change
+		}
+		slices.SortStableFunc(result.Rows, func(a, b WealthReportRow) int { return cmp.Compare(b.Period.Start, a.Period.Start) })
+		return nil
+	})
+	return result, err
+}
+
+func (s *Service) ReadWealthReport(ctx context.Context, id string, version int) (result WealthReportDetail, err error) {
+	if version < 0 {
+		return result, &domain.Error{Code: domain.ErrValidation, Field: "version", Message: "invalid report version"}
+	}
+	repo, err := s.reportArchive()
+	if err != nil {
+		return result, err
+	}
+	err = s.WithRead(ctx, func(ctx context.Context) error {
+		c, err := s.reportCalendar(ctx)
+		if err != nil {
+			return err
+		}
+		if _, err = c.resolve(id); err != nil {
+			return err
+		}
+		record, err := repo.ReadWealthReport(ctx, id, version)
+		if err != nil {
+			return err
+		}
+		var body WealthReportContent
+		if jsoncodec.Unmarshal(record.Content, &body) != nil || body.Period.ID != id || body.Period.Preview || body.Policy == "" {
+			return &domain.Error{Code: domain.ErrIntegrity, Field: "report", Message: "invalid report content"}
+		}
+		result = reportDetail(body, record)
+		return nil
+	})
+	return result, err
+}
+
+func reportDetail(body WealthReportContent, r domain.WealthReportRecord) WealthReportDetail {
+	return WealthReportDetail{WealthReportContent: body, Version: r.Version, Versions: r.Versions,
+		GeneratedAt: r.GeneratedAt.Format(time.RFC3339Nano), VerifiedAt: r.VerifiedAt.Format(time.RFC3339Nano),
+		Changed: r.Changed, Stale: r.Stale || body.Policy != wealthReportPolicy}
+}
+
+// GenerateWealthReport is deliberately one period per commit. A batch can
+// release the coordinator between periods and resume from the refreshed list.
+func (s *Service) GenerateWealthReport(ctx context.Context, id string, preview bool) (result WealthReportDetail, err error) {
+	repo, err := s.reportArchive()
+	if err != nil {
+		return result, err
+	}
+	err = s.WithPrivateConfiguration(ctx, func(ctx context.Context) error {
+		for range 3 {
+			result, err = s.generateWealthReport(ctx, repo, id, preview)
+			var problem *domain.Error
+			if !errors.As(err, &problem) || problem.Code != domain.ErrConflict || problem.Field != "reportSource" {
+				return err
+			}
+		}
+		return err
+	})
+	return result, err
+}
+
+func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArchive, id string, preview bool) (WealthReportDetail, error) {
+	var empty WealthReportDetail
+	before, err := repo.WealthReportSource(ctx)
+	if err != nil {
+		return empty, err
+	}
+	c, err := s.reportCalendar(ctx)
+	if err != nil {
+		return empty, err
+	}
+	period, err := c.resolve(id)
+	if err != nil {
+		return empty, err
+	}
+	if preview != period.Preview {
+		return empty, &domain.Error{Code: domain.ErrConflict, Field: "period", Message: "report period has changed, refresh the list"}
+	}
+	if !period.Available {
+		return empty, &domain.Error{Code: domain.ErrUnavailable, Field: "period", Message: "no closed day in this period"}
+	}
+	query := period.query()
+	input, err := s.analysisService().loadInputs(ctx, query)
+	if err != nil {
+		return empty, err
+	}
+	balances, err := buildWealthReportBalances(ctx, input, query)
+	if err != nil {
+		return empty, err
+	}
+	analysis, err := buildWealthReportAnalysis(ctx, input, query)
+	if err != nil {
+		return empty, err
+	}
+	after, err := repo.WealthReportSource(ctx)
+	if err != nil {
+		return empty, err
+	}
+	now := s.clock().UTC()
+	if after != before || input.Origin.HouseholdID != before.HouseholdID || now.In(c.location).Format(time.DateOnly) != c.Today {
+		return empty, &domain.Error{Code: domain.ErrConflict, Field: "reportSource", Message: "ledger changed during report calculation"}
+	}
+	body := WealthReportContent{Policy: wealthReportPolicy, Period: period, HouseholdName: input.Portfolio.Household.Name, Timezone: c.Timezone, Balances: balances, Analysis: analysis}
+	if period.Preview {
+		return reportDetail(body, domain.WealthReportRecord{GeneratedAt: now, VerifiedAt: now, Versions: []int{}}), nil
+	}
+	content, err := jsoncodec.Marshal(body)
+	if err != nil {
+		return empty, err
+	}
+	summary, err := jsoncodec.Marshal(wealthReportSummary{Policy: body.Policy, Closing: balances.Household.Closing.NetWorth, Change: balances.Household.Change.NetWorth})
+	if err != nil {
+		return empty, err
+	}
+	record, err := repo.PublishWealthReport(ctx, domain.WealthReportCandidate{Source: before, Key: id, Content: content, Summary: summary, GeneratedAt: now})
+	if err != nil {
+		return empty, err
+	}
+	return reportDetail(body, record), nil
+}
