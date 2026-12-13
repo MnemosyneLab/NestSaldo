@@ -93,6 +93,24 @@ zero rate. When there is no supported return amount, the amount is absent
 and the cumulative trend has a gap. Periods can retain a linked rate on
 the eligible days when the existing rate-coverage threshold is met.
 
+### Wealth reports
+
+A management session can call `nestsaldo_wealth_reports_list` with `weekStart`
+(`monday` or `sunday`) to discover periods, including earlier saved week rules.
+Pass the opaque `id` and an explicit `preview` boolean to
+`nestsaldo_wealth_report_generate`. A preview uses only closed ledger days
+and never creates a version. A mismatched preview flag, including a preview
+that crossed its closing midnight, requires refreshing the list.
+
+For a published period, `nestsaldo_wealth_report_read` takes `id` and `version`.
+Zero reads the current version. A detail contains one household balance sheet,
+separate native-currency series, price and FX references, attribution, paired
+exchanges and independently calculated investment returns including cash.
+Amounts use decimal strings and carry their own currency. A partial change
+is a comparable subtotal. An empty amount with unavailable status is unknown.
+The caller can repeat generation for each selected period, refreshing the
+index afterwards to check for remaining stale versions.
+
 ### Backup destination and platform support
 
 A new backup requires an unused filename. To replace an existing backup, the
