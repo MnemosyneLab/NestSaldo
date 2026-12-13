@@ -23,12 +23,42 @@ asset category or by individual assets, including cash.
 ## Wealth reports
 
 Open **Insights → Wealth reports** for weekly, monthly, quarterly and annual
-periods. Overview also links to last month. A preview runs through the latest
-closed day in the ledger time zone. Select a finished period and choose
-**Generate report** to save it. Switch between the household in its base currency
-and individual currencies to inspect balances without translating them.
-A partial change includes only comparable items. Income, spending and
-investment returns use the household view. Links open the current ledger.
+periods. Overview also links to last month. A preview covers closed days in
+the ledger time zone and saves no version. Choose **Generate report** for a
+finished period. You can generate a year before generating any of its months.
+
+**Household total** translates balances to the base currency. Choose a
+currency under **Net worth by currency** to see balances and holdings
+in that currency, including their changes, recorded cash flows
+and investment returns. Exchange records show both legs. Exchanging money
+does not count as income or spending. A missing rate can leave the household
+total incomplete while the original currency amount remains available.
+Check **Valuation sources** for missing prices, rates and estimates. A partial
+change covers only comparable items.
+
+Expand **Largest entries and totals by account** to trace up to three large
+income or spending entries. Entries show their signed contribution. Account
+totals show spending as a cost and deduct refunds. The recorded savings rate
+requires positive income, traceable cash flows and a reconciled breakdown.
+Links open the current ledger. Asset Changes and Return Analysis may omit
+amounts with missing rates.
+
+Household highlights rank daily changes for weeks and months. Quarterly
+reports show monthly contributions and can show the largest decline from a
+peak, including cash flows. Annual reports show contributions by month and
+quarter and rank complete, comparable months. A monthly report can show up to
+12 preceding months. Each average needs six consecutive comparable months.
+
+**Compare with earlier periods** uses the ledger facts captured with the
+report. It shows the previous period when available. Monthly and quarterly
+reports can also compare the same period a year earlier. Preview comparisons
+use the same number of closed days where possible. A shorter reference shows
+the values side by side without a calculated difference.
+
+After an upgrade, earlier reports can be marked for review. Regenerate them
+to include the new analysis. Each version keeps its original comparisons.
+A backdated entry can change last year's figures and create a new version
+even if this year's closing net worth stays the same.
 
 After backdating a record, choose **Review reports…** to see the saved
 periods that need verification. A dated change flags the period containing
@@ -42,11 +72,12 @@ reports. If the history is incomplete or the scope is unknown, review the
 whole pending set. To choose a date yourself, use **Generate reports… →
 Regenerate from a date**. You can adjust the periods before recalculating.
 
-Each report is committed separately. Stopping a batch keeps completed
-reports. If the underlying facts are unchanged, regeneration updates the
-verification time. When they change, use **Compare versions** to check
-opening and closing net worth and changes by currency. The ledger keeps
-the latest three versions of each report and includes them in backups.
+Each report is saved separately. **Stop after this report** keeps completed
+work. Rechecking an unchanged report updates its verification time. When
+the contents change, use **Compare versions** to inspect revisions to the
+same period's opening net worth, closing net worth and net change for the
+household or a single currency. The ledger keeps the latest three versions
+of each report and includes them in backups.
 
 ## Accounts, Ledger Activity and Investment Assets
 

@@ -558,35 +558,49 @@ Run the report checks on isolated ledgers with the pinned Go toolchain.
 scripts/tests/test-native-wealth-reports
 ```
 
-The bridge check creates a synthetic history starting in 2024. It generates
-the annual report first, then shorter periods. It posts a leap-day deposit
-through the normal ledger preview and confirmation flow. January must
-remain current at V1. The affected week, February, March, Q1 and the year
-must identify 29 February as the first possible impact day. The check
-updates one report at a time, reopens both versions and verifies that
-March's opening and closing balances change while its net change stays flat.
-Only fixture setup and the explicit deposit steps may change ledger facts.
-Other fixtures exercise
-multi-currency valuation, missing rates, attribution gaps, previews and dates.
+The Go tests cover attribution by currency, incomplete data, comparisons,
+archive rollback and backup restore. The [Swift bridge checks](../../macOS/Checks/WealthReportsBridgeChecks.swift)
+run without a window. The runner compares financial facts before and after
+each case except fixture setup and the explicit backfill.
 
-For a window check, follow the shared QA process and isolation instructions
-in [local development](../development.md#build-the-debug-qa-app). Use a fresh
-`return-trend-scroll` fixture. Open Wealth reports, generate a closed weekly
-report and inspect USD from the native-currency rows. Return to the list,
-open Generate reports, inspect the missing weeks and run the batch. Verify
-the saved count against the selected rows. Repeat generation to check that
-unchanged reports stay on the same version. Check the other three period
-tabs, trend tables and their date ranges in a narrow window. For a new
-ledger with no closed day, confirm that generation is unavailable.
+- The 2024 case generates the year first. Posting CNY 12.3456 on 29 February
+  leaves January at V1 and flags the affected week, February, March, Q1 and
+  the year from that date. Updating one report leaves the others pending.
+  Repeating an unchanged report keeps its version. After reopening, March V2
+  has CNY 12.3456 more at both boundaries and zero net change. Each version
+  retains its own February comparison. Neither claims a six-month average.
+- Assertions cover recorded savings rates, income by account, weekly rankings,
+  monthly contributions to Q1 and an annual trend with 366 days, 12 monthly
+  contributions and four quarterly contributions.
+  Switching to Sunday weeks keeps the saved Monday week readable.
+- Weekly previews save no version. `asset-changes-balanced` checks CNY 270
+  for the household, CNY 84 and USD 31 in original currencies, both legs of
+  the USD 3 to CNY 15 exchange and quote IDs. `partial` checks the known
+  CNY 115 subtotal, EUR 20 without a rate, USD −1 debt and a missing price
+  alongside a genuine zero. Other cases check household attribution gaps,
+  local midnight, exclusion of today and the first ledger day.
 
-For a targeted verification check, start another fresh `return-trend-scroll`
-fixture. Save three consecutive closed weeks. Record income in the middle
-week on the existing Zero balance account. Confirm that the list, detail
-and **Review reports…** preview identify the posting date and ledger
-activity. Only the middle and last weeks should be pending. Run the batch and
-reopen the ledger. The three weeks should now show V1, V2 and V2 with
-no pending reports. Check version comparison, navigation to the current
-ledger, and VoiceOver separately on a desktop host.
+Run the following window checks separately on a logged-in Mac. Follow the
+[QA process and isolation instructions](../development.md#build-the-debug-qa-app)
+and use a fresh synthetic ledger for each case.
+
+1. Open **Wealth reports** for the week containing yesterday on
+   `asset-changes-balanced`. Switch between **Household total** and USD,
+   inspect both exchange legs and check **Valuation sources**. On `partial`,
+   verify that EUR remains visible and the household total is marked partial.
+   On `accounts-empty`, verify that generation is unavailable.
+2. On `return-trend-scroll`, save a closed week. Under **Generate reports…**,
+   select missing weeks, stop after a report and resume. Check the saved
+   count against the selection and repeat generation to verify that versions
+   stay unchanged. Check the monthly, quarterly and annual tabs, trend
+   tables, comparison dates and VoiceOver labels in a narrow window.
+3. On a fresh `return-trend-scroll`, save three consecutive closed weeks.
+   Record income on **Zero balance** in the middle week. Check the posting
+   date and reason in the list, detail and **Review reports…** preview.
+   Only the middle and last weeks should be pending. Recalculate and reopen
+   the ledger. Expect V1, V2 and V2 with no pending reports. Use **Compare
+   versions** to check the later week's opening balance. Trace the middle
+   week's new income to the current ledger.
 
 ## Native Wealth History QA
 

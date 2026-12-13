@@ -114,6 +114,35 @@ is a comparable subtotal. An empty amount with unavailable status is unknown.
 The caller can repeat generation for each selected period, refreshing the
 index afterwards to check for remaining stale versions.
 
+Reports generated under `household-closed-days/3` can include the following
+fields. Treat missing fields as unavailable, including on earlier versions.
+
+- `analysis` describes the household. Each `nativeAnalysis` entry has a
+  `currency` and its own `analysis`. Select it by code, even when that code
+  matches the household base currency. A missing conversion rate can leave
+  the household partial while a native amount is known. Native drivers
+  `fx_in` and `fx_out` separate exchange principal from other flows.
+- Each analysis can carry ordered `summary` facts for localization, a
+  `savingsRate` ratio and `activity` containing account totals and up to three
+  ranked entries. Entry amounts are signed contributions. Account expenses
+  are costs net of refunds. Omit the rate when the evidence is insufficient
+  or recorded income is nonpositive.
+- `highlights` and `monthlyHistory` use household net worth. Daily and
+  subperiod changes include cash flows. Monthly history also carries recorded
+  savings and investment returns. Each average requires six consecutive
+  reliable values for that metric immediately before the reported month.
+- `periodComparisons` compares the current period with `previous` and, for
+  months and quarters, `yearAgo` when available. Monetary metrics use the
+  currency of their series. `savingsRate` and `returnRate` are ratios. A
+  `delta` of `0.01` for either is one percentage point. A monetary growth
+  `rate` requires a positive reference. A shorter preview reference sets
+  `comparable` to false and omits differences and growth rates.
+
+Reference values come from the ledger at generation time and are saved
+with that version. No prior report needs to exist. A backfill that changes
+only a reference can produce a new version. The version comparison endpoint
+can compare compatible balance sheets across policies 2 and 3.
+
 A pending row and its latest detail have `stale: true`. The optional
 `staleReason` is `activity`, `valuation`, `price`, `fx` or `multiple` when the
 earliest possible `staleFrom` ledger day is known. That date may precede
