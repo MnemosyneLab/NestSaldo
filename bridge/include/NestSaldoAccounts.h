@@ -20,6 +20,7 @@ int32_t nestsaldo_account_cash_history(uint64_t session, nestsaldo_text id, nest
 /* The same newest-first history, with a positive maximum row count. */
 int32_t nestsaldo_account_recent_cash_history(uint64_t session, nestsaldo_text id, int32_t limit, nestsaldo_buffer *response);
 int32_t nestsaldo_account_options(uint64_t session, nestsaldo_buffer *response);
+int32_t nestsaldo_account_preview_ownership(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_account_create(uint64_t session, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_account_update(uint64_t session, nestsaldo_text id, nestsaldo_text request, nestsaldo_buffer *response);
 int32_t nestsaldo_account_set_archived(uint64_t session, nestsaldo_text id, uint8_t archived, nestsaldo_buffer *response);

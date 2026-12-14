@@ -1523,8 +1523,7 @@ func (s *Service) overviewAtWithOptions(ctx context.Context, filter domain.Accou
 			continue
 		}
 		for _, share := range valuation.Ownership.Shares() {
-			memberAmount := value.Mul(decimal.NewFromInt(int64(share.ShareBPS))).Div(decimal.NewFromInt(domain.TotalOwnershipBPS))
-			member.add(share.MemberID.String(), memberAmount, coverage)
+			member.add(share.MemberID.String(), ownershipAmount(value, share), coverage)
 		}
 		institutionKey := "unassigned"
 		if valuation.Account.InstitutionID != nil {

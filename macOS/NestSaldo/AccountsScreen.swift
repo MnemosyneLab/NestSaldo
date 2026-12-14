@@ -6,6 +6,21 @@ extension AppLocalization {
     }
 }
 
+extension LedgerAccountRow {
+    func memberShare(for id: String?, ownerName: (String) -> String?, strings: AppLocalization) -> (label: String, amount: Money?)? {
+        guard let id, !account.archived, let share = ownership.first(where: { $0.memberId == id }) else { return nil }
+        let percentage = MoneyText.basisPoints(share.shareBps, strings: strings)
+        let label = strings.account("memberShare", ownerName(id) ?? strings.account("member"), percentage)
+        return (label, memberBaseValue)
+    }
+
+    func listValuationStatus(memberFiltered: Bool, strings: AppLocalization) -> String? {
+        guard !account.archived, !complete else { return nil }
+        guard displayValue?.value != nil || baseValue != nil else { return strings.text(.unavailable) }
+        return memberFiltered ? strings.account("incompleteValuation") : strings.text(.partial)
+    }
+}
+
 @MainActor
 final class AccountsNavigation: ObservableObject {
     func captureVisit() -> NavigationVisit {
@@ -155,7 +170,8 @@ struct AccountsScreen: View {
                 }
                 .sheet(item: $editor) { request in
                     if let options {
-                        AccountEditor(paths: paths, options: options, record: request.record, strings: strings) {
+                        AccountEditor(paths: paths, options: options, record: request.record, strings: strings,
+                                      referenceAdded: { self.options?.include($0, kind: $1) }) {
                             editor = nil
                             navigation.open($0.account.id, directly: true)
                             revision += 1
@@ -357,12 +373,15 @@ struct AccountsScreen: View {
         return Button {
             selectAccount(row.id, row.account.name)
         } label: {
-            HStack(spacing: 8) {
-                EntityIcon(artwork: artwork)
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    accountName(row).frame(maxWidth: .infinity, alignment: .leading)
-                    accountAmount(row)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    EntityIcon(artwork: artwork)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        accountName(row).frame(maxWidth: .infinity, alignment: .leading)
+                        accountAmount(row)
+                    }
                 }
+                memberShare(row)
             }
             .padding(.horizontal, 8).padding(.vertical, 6.5)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -375,6 +394,22 @@ struct AccountsScreen: View {
         .accessibilityIdentifier("account-row-" + row.id)
     }
 
+    @ViewBuilder private func memberShare(_ row: LedgerAccountRow) -> some View {
+        if let share = row.memberShare(for: navigation.filter.memberId, ownerName: ownerName, strings: strings) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(share.label)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                FinancialValueText(share.amount, strings: strings, role: .rowMedium,
+                                   colorBySign: row.account.liability, unavailable: strings.text(.unavailable))
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("account-member-share-" + row.id)
+        }
+    }
+
     private func accountName(_ row: LedgerAccountRow) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(row.account.name).font(.callout.weight(.medium))
@@ -383,6 +418,9 @@ struct AccountsScreen: View {
             let type = strings.account("type." + row.account.accountType)
             Text(navigation.groupByInstitution ? type : (row.institutionName ?? type))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if navigation.filter.memberId != nil && !row.account.includeInNetWorth && !row.account.archived {
+                Text(strings.account("excluded")).font(.caption2).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -395,6 +433,9 @@ struct AccountsScreen: View {
                 let native = row.displayValue?.value?.signedAccountValue(liability: liability)
                 let base = row.baseValue?.signedAccountValue(liability: liability)
                 let headline = native ?? base
+                if navigation.filter.memberId != nil {
+                    Text(strings.account("fullAmount")).font(.caption2).foregroundStyle(.secondary)
+                }
                 FinancialValueText(headline, strings: strings, role: .rowMedium,
                                    colorBySign: liability)
                 if row.account.accountType == "credit_card", let headline {
@@ -404,8 +445,8 @@ struct AccountsScreen: View {
                 if let base, let native, base.currency != native.currency {
                     FinancialValueText(base, strings: strings, role: .captionRegular, tone: .neutral)
                 }
-                if !row.complete {
-                    Text(strings.text(headline == nil ? .unavailable : .partial))
+                if let status = row.listValuationStatus(memberFiltered: navigation.filter.memberId != nil, strings: strings) {
+                    Text(status)
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
@@ -751,6 +792,11 @@ struct AccountsScreen: View {
                 .accessibilityIdentifier("account-native-value")
                 .help(mainAmount?.exactDescription ?? strings.text(.unavailable))
 
+                if navigation.filter.memberId != nil, !account.archived,
+                   let row = listRead.value(for: navigation.filter, revision: revision)?.rows.first(where: { $0.id == account.id }) {
+                    memberShare(row)
+                }
+
                 if let valuation {
                     if !valuation.complete || valuation.displayValue?.complete == false {
                         StatusBadge(label: strings.text(mainAmount == nil && valuation.baseValue == nil ? .unavailable : .partial),
@@ -808,7 +854,8 @@ struct AccountsScreen: View {
                 let actions = LedgerPostingAction.available(in: postingOptions, accountID: account.id)
                 if !actions.isEmpty {
                     Menu {
-                        LedgerPostingMenu(actions: actions, strings: strings, identifierPrefix: "account-post-") {
+                        LedgerPostingMenu(actions: actions, strings: strings, identifierPrefix: "account-post-",
+                                          cardPaymentOnly: LedgerPostingAction.cardPaymentOnly(in: postingOptions, accountID: account.id)) {
                             posting = LedgerPostingRequest(accountID: account.id, action: $0)
                         }
                     } label: {

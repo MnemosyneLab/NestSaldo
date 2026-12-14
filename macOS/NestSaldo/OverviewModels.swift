@@ -246,6 +246,19 @@ struct Overview: Decodable, Sendable {
         guard let dates = trendPresets?.first(where: { $0.key == preset }), dates.from <= dates.to else { return nil }
         return dates.from...dates.to
     }
+
+    // Ledger dates are already civil labels. Keep the shortcut independent
+    // of the Mac's current day and allow a partial first month of history.
+    static func previousReportMonth(valuationDay: String?, origin: String?, lastClosed: String?) -> Date? {
+        let civil = LedgerCalendar(timeZone: .gmt)
+        guard let valuationDay, let today = civil.day(valuationDay),
+              let origin, let first = civil.day(origin),
+              let lastClosed, let last = civil.day(lastClosed), first <= last,
+              let month = civil.calendar.dateInterval(of: .month, for: today),
+              let previous = civil.calendar.date(byAdding: .month, value: -1, to: month.start),
+              first < month.start, last >= previous else { return nil }
+        return previous
+    }
 }
 
 struct NetWorthTrend: Decodable, Sendable {
@@ -306,6 +319,10 @@ struct OverviewOperatingSummary: Decodable, Sendable {
     struct Upcoming: Decodable, Sendable {
         let attention, dataChecks, scheduled: Int
         let completeness, windowStartOn, windowEndOn: String
+
+        var isClear: Bool {
+            completeness == "complete" && attention == 0 && dataChecks == 0 && scheduled == 0
+        }
     }
 
     let upcoming: Upcoming

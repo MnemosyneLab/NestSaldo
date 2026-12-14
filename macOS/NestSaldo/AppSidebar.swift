@@ -80,7 +80,7 @@ struct AppSidebar: View {
         .onChange(of: settingsRequest) {
             navigate(.settings)
         }
-        .navigationTitle(strings.text(selection.title))
+        .navigationTitle(strings.text(selection.sidebarTitle))
         .toolbar(removing: .title)
     }
 
@@ -156,7 +156,7 @@ struct AppSidebar: View {
                 sidebarCollapsed.toggle()
             }
         }
-        let header = MainPageHeader(title: strings.text(selection.title),
+        let header = MainPageHeader(title: strings.text(selection.sidebarTitle),
                                     contentLeading: reservedWidth + gutter + MainPageLayout.inset,
                                     windowWidth: windowWidth, sidebar: sidebar,
                                     back: historyButton(backward: true), forward: historyButton(backward: false))
@@ -212,9 +212,8 @@ struct AppSidebar: View {
                             .onHover { inside in
                                 if inside { clearHoveredPage() }
                             }
-                        rows([.overview, .accounts, .investments], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
-                        group(.activity, pages: [.reviews, .transactions], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
-                        group(.insights, pages: [.wealthReports, .assetHistory, .returns, .assetChanges], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
+                        group(.activity, pages: [.overview, .transactions, .accounts, .investments, .reviews], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
+                        group(.insights, pages: [.wealthReports, .assetHistory, .assetChanges], labelOpacity: labelOpacity, badgeOpacity: badgeOpacity)
 
                         Spacer(minLength: 6)
                             .contentShape(Rectangle())
@@ -260,7 +259,7 @@ struct AppSidebar: View {
     }
 
     private var activeGlassPage: SidebarPage {
-        drag?.source ?? (windowPreferences.interactionBusy ? nil : hoveredPage) ?? selection
+        drag?.source ?? (windowPreferences.interactionBusy ? nil : hoveredPage) ?? selection.sidebarItem
     }
 
     private func selectionGlass(in frame: CGRect, target: SidebarPage) -> some View {
@@ -269,7 +268,7 @@ struct AppSidebar: View {
         let pressed = !lifted && pressedPage == target
         let expanded = lifted || pressed
         let translation = drag?.translation ?? .zero
-        let fill = reduceTransparency ? (target == selection ? 0.16 : 0.10) : (hovering ? 0.12 : 0.08)
+        let fill = reduceTransparency ? (target == selection.sidebarItem ? 0.16 : 0.10) : (hovering ? 0.12 : 0.08)
         let settle: Animation? = reduceMotion || lifted ? nil : .spring(duration: 0.24, bounce: 0.20)
         let isCompact = frame.width < 60
         let scaleX: CGFloat = reduceMotion ? 1 : expanded ? (isCompact ? 1.08 : 1.025) : (hovering ? (isCompact ? 1.06 : 1.02) : 1)
@@ -315,7 +314,7 @@ struct AppSidebar: View {
             .onEnded { value in
                 guard visibleNavigation.contains(value.location),
                       let target = rowFrames.first(where: { $0.value.contains(value.location) }) else { return }
-                navigate(target.key)
+                chooseSidebarItem(target.key)
             }
     }
 
@@ -325,7 +324,10 @@ struct AppSidebar: View {
         case .overview:
             OverviewScreen(paths: paths, strings: strings, navigation: overviewNavigation,
                            openAccount: openAccount, openAccounts: openOverviewAccounts, openInvestments: openInvestments,
-                           openLastMonthReport: { navigate(.wealthReports) { router.reportsNavigation.openLastMonth() } },
+                           openLastMonthReport: { start in
+                               guard let paths else { return }
+                               navigate(.wealthReports) { router.reportsNavigation.openMonth(start, paths: paths) }
+                           },
                            openWealthHistory: openOverviewHistory, openMaintenance: openOverviewMaintenance,
                            openLedger: openOverviewLedger, checks: checksNavigation, openChecks: openChecks)
         case .accounts:
@@ -354,10 +356,16 @@ struct AppSidebar: View {
             AssetChangesScreen(paths: paths, strings: strings, navigation: assetChangesNavigation,
                                 openLedger: openAssetChangesLedger, openWealthHistory: openWealthHistoryFromChanges,
                                 openMaintenance: openAssetChangesMaintenance,
-                                openReturns: openReturnsFromChanges)
+                                openReturns: { handoff in
+                                    if let handoff { openReturnsFromChanges(handoff) }
+                                    else { navigate(.returns) }
+                                })
         case .returns:
             ReturnAnalysisScreen(paths: paths, strings: strings, weekStart: windowPreferences.saved?.weekStart ?? "monday",
-                                 navigation: returnNavigation, openAssetChanges: openChangesFromReturns,
+                                 navigation: returnNavigation, openAssetChanges: { query in
+                                     if let query { openChangesFromReturns(query) }
+                                     else { navigate(.assetChanges) }
+                                 },
                                  openLedger: openReturnsLedger,
                                  openMaintenance: openAssetChangesMaintenance)
         case .maintenance:
@@ -390,7 +398,7 @@ struct AppSidebar: View {
     }
 
     private func openChangesFromReturns(_ query: AssetChangesQuery) {
-        navigate(.assetChanges) { assetChangesNavigation.openFromReturns(query) }
+        navigate(.assetChanges) { assetChangesNavigation.openLinkedQuery(query) }
     }
 
     private func openReturnsLedger(_ hint: ReturnAnalysisContributionItem.HistoryHint) {
@@ -530,8 +538,7 @@ struct AppSidebar: View {
 
     private func openChecks(_ route: ChecksRoute) {
         navigate(.reviews) {
-            if route.section != checksNavigation.route.section { checksNavigation.reviewSelection = nil }
-            checksNavigation.route = route
+            checksNavigation.open(route)
         }
     }
 
@@ -578,6 +585,12 @@ struct AppSidebar: View {
 
     private func openInstrumentLedger(_ id: String, activityID: String?) {
         navigate(.transactions) { ledgerNavigation.open(instrument: id, activityID: activityID) }
+    }
+
+    private func chooseSidebarItem(_ item: SidebarPage) {
+        navigate(router.sidebarDestination(item)) {
+            if item == .reviews { checksNavigation.prepareSidebarVisit() }
+        }
     }
 
     private func navigate(_ page: SidebarPage, configure: () -> Void = {}) {
@@ -645,12 +658,12 @@ struct AppSidebar: View {
     private func rows(_ pages: [SidebarPage], labelOpacity: Double, badgeOpacity: Double) -> some View {
         VStack(spacing: 2) {
             ForEach(pages, id: \.self) { page in
-                let title = strings.text(page.title)
+                let title = strings.text(page.sidebarTitle)
                 let count = page == .reviews ? (checksNavigation.sidebarCount ?? 0) : 0
-                let selected = selection == page
+                let selected = selection.sidebarItem == page
                 let rowShape = Capsule()
                 Button {
-                    navigate(page)
+                    chooseSidebarItem(page)
                 } label: {
                     Label {
                         HStack(spacing: 6) {
@@ -720,7 +733,7 @@ struct AppSidebar: View {
                 .help(title)
                 .accessibilityLabel(count > 0 ? strings.checks("withCount", title, strings.count(count)) : title)
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
-                .accessibilityIdentifier("sidebar-\(page.rawValue)")
+                .accessibilityIdentifier(page == .assetChanges ? "sidebar-analysis" : "sidebar-\(page.rawValue)")
             }
         }
     }
@@ -876,6 +889,9 @@ enum SidebarPage: String {
     case wealthReports, assetHistory, returns, assetChanges
     case directory, maintenance, settings
 
+    var sidebarItem: Self { self == .returns ? .assetChanges : self }
+    var sidebarTitle: AppText { sidebarItem == .assetChanges ? .analysis : title }
+
     var observesLedger: Bool { self != .settings }
 
     var title: AppText {
@@ -905,7 +921,7 @@ enum SidebarPage: String {
         case .wealthReports: "doc.text"
         case .assetHistory: "calendar"
         case .returns: "chart.xyaxis.line"
-        case .assetChanges: "arrow.left.arrow.right"
+        case .assetChanges: "chart.xyaxis.line"
         case .directory: "person.2"
         case .maintenance: "arrow.clockwise"
         case .settings: "gearshape"

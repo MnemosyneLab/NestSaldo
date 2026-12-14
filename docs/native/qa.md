@@ -625,6 +625,31 @@ and use a fresh synthetic ledger for each case.
    The native CNY view should retain the transfer and omit USD debt.
    Repeat with a fresh ledger in a second window size and appearance.
 
+### Household workflow regression checks
+
+Use a fresh synthetic ledger for each case and close the QA process between runs.
+
+- Create two members and open the first account directly from Overview. With an
+  opening balance of CNY 100,000 split evenly, check both CNY 50,000 amounts
+  before confirming. Follow a member from Overview and verify their CNY 50,000
+  share and the CNY 100,000 account total. Check a custom split and a sole
+  owner. A first-day ledger has no previous month link.
+- In `return-trend-scroll`, use Bank B to record CNY 8,000 of income five days
+  before the previous month ends. Confirm the preview classification and the
+  saved monthly income. Compare the last day with the day four days earlier
+  in both orders. Asset Changes should exclude the income and show zero
+  change. Switch to Investment return and check the same range.
+- Repeat with Other selected, save the report and correct the reason to Income.
+  Return to the middle of the report and update from its verification banner.
+  Check CNY 8,000 more income and unchanged closing net worth. Choose USD and
+  a different chart metric, then step to the next period and back.
+- Save a report, preview reconciliation for Bank B and cancel. Refresh and
+  check that the version remains verified. Start a session, return to the
+  list and check one open row. Select All to include it in history.
+- On `partial`, open the repair plan and follow a manual input action. Check
+  the instrument and date before cancelling. Confirm that full rebuilding
+  has a separate review step.
+
 ## Native Wealth History QA
 
 Run the production Swift/C/Go checks with the small synthetic ledgers:
@@ -792,7 +817,7 @@ scripts/qa/native-accounts-qa run \
   Data to read the exact fee (`-1234.56 CNY`) or flow (`1230512.02 CNY`).
   In Trend, compare Net worth with External flows. Check the selected period,
   available category totals, and a driver detail.
-- **Return Analysis**. Follow View Investment Returns from Asset Changes to
+- **Return Analysis**. Switch from Asset Changes to Investment return in In-depth analysis to
   carry over the range. Expect `+CN¥ 4.40B` for the return amount and
   `CN¥ 24,401,229,284.46` under Opening and closing invested value. Hover the
   return amount for `4400000007 CNY`. Check the cumulative and daily trend

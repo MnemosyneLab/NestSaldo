@@ -26,9 +26,9 @@ const (
 	reportRetention = 3
 )
 
-// app_configuration is itself a tracked source. Only a verified, contiguous
-// run of our own writes may be folded out of the report input revision. All
-// other consumers keep seeing the real source journal, including these writes.
+// app_configuration is itself a tracked source. Only verified, contiguous
+// archive or reconciliation preview writes are folded out of the report
+// input revision. All other consumers keep seeing the real source journal.
 type reportAnchor struct {
 	Source     domain.WealthReportSource `json:"source"`
 	Physical   int64                     `json:"physical"`
@@ -78,8 +78,15 @@ func reportRevision(ctx context.Context, q queryer) (state, saved reportAnchor, 
 
 func reportSource(ctx context.Context, tx *sql.Tx) (reportAnchor, error) {
 	state, saved, err := reportRevision(ctx, tx)
-	if err != nil || saved.Physical == 0 || saved.Physical >= state.Physical {
+	if err != nil {
 		return state, err
+	}
+	return withReportImpact(ctx, tx, state, saved)
+}
+
+func withReportImpact(ctx context.Context, tx *sql.Tx, state, saved reportAnchor) (reportAnchor, error) {
+	if saved.Physical == 0 || saved.Physical >= state.Physical {
+		return state, nil
 	}
 	impact, err := readReportImpact(ctx, tx, saved, state)
 	if err != nil {
@@ -319,6 +326,26 @@ func saveReportMetadata(ctx context.Context, tx *sql.Tx, key string, value any) 
 	return err
 }
 
+// Account for exactly one metadata write (the report index or a durable
+// preview) and this checkpoint. Unexpected writes or a broken trigger
+// contract must roll back both rows rather than mask a financial change.
+func advanceReportAnchor(ctx context.Context, tx *sql.Tx, state reportAnchor) error {
+	state.Physical += 2
+	if err := saveReportMetadata(ctx, tx, reportAnchorKey, state); err != nil {
+		return err
+	}
+	actual, _, err := reportRevision(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if actual.Source != state.Source || actual.Physical != state.Physical ||
+		actual.Generation != state.Generation || actual.Resolver != state.Resolver ||
+		!slices.Equal(actual.Changes, state.Changes) {
+		return storedIntegrity("reportSource", "unexpected revision during report checkpoint")
+	}
+	return nil
+}
+
 func (r *Repository) PublishWealthReport(ctx context.Context, c domain.WealthReportCandidate) (domain.WealthReportRecord, error) {
 	var result domain.WealthReportRecord
 	if strings.TrimSpace(c.Key) == "" || !utf8.ValidString(c.Key) || c.GeneratedAt.IsZero() || !reportObject(c.Summary) || !reportObject(c.Content) {
@@ -374,23 +401,7 @@ func (r *Repository) PublishWealthReport(ctx context.Context, c domain.WealthRep
 		if err = saveReportMetadata(ctx, tx, indexKey, index); err != nil {
 			return err
 		}
-		// One source increment for the updated index and one for the anchor.
-		// Refuse to mask concurrent or unexpected writes, missing triggers, or
-		// a changed trigger contract. The whole publication rolls back on error.
-		state.Physical += 2
-		if err = saveReportMetadata(ctx, tx, reportAnchorKey, state); err != nil {
-			return err
-		}
-		actual, _, err := reportRevision(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if actual.Source != state.Source || actual.Physical != state.Physical ||
-			actual.Generation != state.Generation || actual.Resolver != state.Resolver ||
-			!slices.Equal(actual.Changes, state.Changes) {
-			return storedIntegrity("reportSource", "unexpected revision during report publication")
-		}
-		return nil
+		return advanceReportAnchor(ctx, tx, state)
 	})
 	if err != nil {
 		return domain.WealthReportRecord{}, err

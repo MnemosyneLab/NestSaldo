@@ -3,8 +3,9 @@
 "expandSidebar" = "サイドバーを展開";
 "aboutApp" = "NestSaldo について";
 "navigation" = "メインナビゲーション";
-"activity" = "アクティビティ";
-"insights" = "分析";
+"activity" = "日常";
+"insights" = "振り返り";
+"analysis" = "詳細分析";
 "manage" = "管理";
 "overview" = "概要";
 "accounts" = "口座";
@@ -1628,8 +1629,8 @@
 "catalog.assetChanges.chooseScopeHint" = "増減を計算する対象を選んでください。";
 "catalog.assetChanges.closedEmpty" = "この期間に締め済みの日がありません";
 "catalog.assetChanges.closedEmptyHint" = "日付の選択欄から締め済みの期間を選んでください。今日の推定評価額は「資産の履歴」で確認できます。";
-"catalog.assetChanges.openPeriodChanges" = "この期間の増減を表示";
-"catalog.assetChanges.openAccountChanges" = "口座の増減を表示";
+"catalog.assetChanges.openPeriodChanges" = "資産の増減を表示 · %@";
+"catalog.assetChanges.openAccountChanges" = "口座の増減を表示 · %@";
 "catalog.assetChanges.baseCurrency" = "基準通貨 · %@";
 "catalog.assetChanges.nativeCurrency" = "元の通貨";
 "catalog.assetChanges.cashIncluded" = "収益率は現金を含む";
@@ -2446,6 +2447,7 @@
 "catalog.wealthReports.refresh" = "資産レポートを更新";
 "catalog.wealthReports.create" = "レポートを作成";
 "catalog.wealthReports.createHint" = "ローカルの帳簿からこの期間のレポートを作成します。帳簿の記録は変更されません。";
+"catalog.wealthReports.update" = "確認して更新";
 "catalog.wealthReports.regenerate" = "再作成";
 "catalog.wealthReports.refreshPreview" = "プレビューを更新";
 "catalog.wealthReports.generated" = "レポートを保存しました。";
@@ -2502,7 +2504,7 @@
 "catalog.wealthReports.holdingAmount" = "保有額の確認が必要です";
 "catalog.wealthReports.verify" = "評価の根拠の確認が必要です";
 "catalog.wealthReports.growth" = "純資産の増減率 %1$@ · 資金の出入りを含む";
-"catalog.wealthReports.compareHint" = "古い順に純資産を並べ、改訂による差額を表示します。";
+"catalog.wealthReports.compareHint" = "収支、要因、運用成績の変更点に続いて純資産を比較します。差額は新版から旧版を引いた値です。";
 "catalog.wealthReports.compareWith" = "比較対象";
 "catalog.wealthReports.delta" = "改訂差額";
 "catalog.wealthReports.currencyCompareHint" = "各通貨の期末純資産の改訂差額です。通貨を選ぶと詳細を確認できます。";
@@ -2610,3 +2612,42 @@
 "catalog.wealthReports.milestones.net_positive" = "純資産がプラスに転換";
 "catalog.wealthReports.milestones.debt_zero" = "負債がゼロに減少";
 "catalog.wealthReports.milestones.net_threshold" = "純資産が %1$@ に到達";
+
+"catalog.ledger.action.recordIncome" = "収入を記録";
+"catalog.ledger.action.recordExpense" = "支出を記録";
+"catalog.ledger.entry.reportIncome" = "資産レポートで収入として集計されます。";
+"catalog.ledger.entry.reportSpending" = "資産レポートで支出として集計されます。";
+"catalog.ledger.entry.reportOutsideCashFlow" = "資産レポートの記録済みの収支には含まれません。";
+"catalog.ledger.entry.reportExcludedAccount" = "この口座は現在、世帯の純資産に含まれていません。";
+
+"catalog.account.edit.ownerCount" = "%1$@人を選択中";
+"catalog.account.edit.chooseOwners" = "所有者を選択";
+"catalog.account.edit.searchOwners" = "メンバー名で検索";
+"catalog.account.edit.equalShares" = "均等に分配";
+"catalog.account.edit.byPercentage" = "指定した割合で分配";
+"catalog.account.fullAmount" = "口座全体";
+"catalog.account.memberShare" = "%1$@の持分（%2$@）";
+"catalog.account.incompleteValuation" = "一部未評価";
+
+"catalog.ledger.menu.investments" = "投資取引";
+"catalog.ledger.menu.adjustments" = "その他の入出金と調整";
+"catalog.ledger.action.repay" = "返済";
+"catalog.ledger.entry.debtAdjustmentOnly" = "借入残高だけを調整します。他の口座からの引き落としや入金はありません。";
+"catalog.investment.createAccount" = "投資口座を作成";
+"catalog.investment.empty.account" = "投資取引を記録するには、まず保有銘柄を管理できる口座を作成してください。";
+"catalog.investment.empty.instrument" = "取引可能な銘柄を作成すると、買付や保有残高を記録できます。";
+"catalog.investment.empty.unavailable" = "現在の選択では記録できる投資取引がありません。";
+
+"catalog.overview.startAccount" = "まず銀行口座を追加して、残高と所有者を記録しましょう。";
+"catalog.overview.monthReport" = "%1$@のレポートを開く・作成する";
+"catalog.account.edit.bankTrackingHint" = "残高のみなら「残高」を選びます。定期預金は「保有資産」を選び、作成後に口座の詳細から「商品を追加」を選びます。";
+"catalog.account.edit.trackingLocked" = "作成後は記録方式を変更できません。";
+"catalog.account.edit.referenceNote" = "追加した項目は自動で選択されます。口座の作成を取り消しても項目は残ります。";
+"catalog.account.edit.referenceLoadError" = "登録情報を読み込めません。もう一度お試しください。";
+
+/* Reconciliation and data maintenance */
+"catalog.tasks.selectedAccounts" = "%1$@ 口座を選択済み";
+"catalog.tasks.noCompletedSessions" = "完了した照合はありません。";
+"catalog.tasks.noMatchingSessions" = "条件に一致する照合はありません。";
+"catalog.maintenance.enterFor" = "%1$@ のデータを入力";
+"catalog.maintenance.rebuildAll" = "すべての履歴スナップショットを再構築";

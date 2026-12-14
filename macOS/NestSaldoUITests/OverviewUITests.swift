@@ -99,18 +99,25 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    private func selectReturnsTab(_ app: XCUIApplication) {
+        let tab = app.buttons["analysis-tab-returns"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        tab.click()
+    }
+
+    @MainActor
     func testAnalysisCompactsChangesAndKeepsBalances() throws {
         let app = try runningApp()
         defer { app.terminate() }
         let closing = "CN¥\u{00A0}24,401,229,284.46"
         let zero = "CN¥\u{00A0}0.00"
 
-        app.buttons["sidebar-assetChanges"].click()
+        app.buttons["sidebar-analysis"].click()
         label(app, "asset-changes-total-beginning", contains: zero)
         label(app, "asset-changes-total-ending", contains: closing)
         label(app, "asset-changes-total-change", contains: "+CN¥\u{00A0}24.40B")
 
-        app.buttons["asset-changes-to-returns"].click()
+        selectReturnsTab(app)
         label(app, "return-analysis-amount", contains: "+CN¥\u{00A0}4.40B")
         label(app, "return-analysis-invested-beginning", contains: zero)
         label(app, "return-analysis-invested-ending", contains: closing)
@@ -346,6 +353,12 @@ final class OverviewUITests: XCTestCase {
         let names = ["QA Deposits", "QA Everyday Card", "QA Reserve"]
 
         app.buttons["sidebar-reviews"].click()
+        let reconciliation = app.buttons["tasks-sections-reconciliation"]
+        XCTAssertTrue(reconciliation.waitForExistence(timeout: 8))
+        reconciliation.click()
+        let completed = app.buttons["tasks-session-status-completed"]
+        XCTAssertTrue(completed.waitForExistence(timeout: 8))
+        XCTAssertTrue(completed.isSelected)
         let start = app.buttons["tasks-reconciliation-start"]
         XCTAssertTrue(start.waitForExistence(timeout: 8))
         XCTAssertTrue(start.wait(for: \.isEnabled, toEqual: true, timeout: 8))
@@ -362,7 +375,7 @@ final class OverviewUITests: XCTestCase {
             account.click()
             XCTAssertTrue(account.isSelected)
         }
-        label(app, accountPicker + "-selection-count", contains: "3 selected")
+        label(app, accountPicker + "-selection-count", contains: "Accounts selected · 3")
         app.buttons[accountPicker + "-apply"].click()
         XCTAssertTrue(accountSearch.waitForNonExistence(timeout: 5))
         app.buttons["tasks-start-preview"].click()
@@ -1420,7 +1433,8 @@ final class OverviewUITests: XCTestCase {
 
         let app = try runningApp()
         defer { app.terminate() }
-        app.buttons["sidebar-returns"].click()
+        app.buttons["sidebar-analysis"].click()
+        selectReturnsTab(app)
         let prefix = "return-analysis-range"
         let trigger = app.buttons[prefix]
         XCTAssertTrue(trigger.waitForExistence(timeout: 10))
@@ -1466,9 +1480,10 @@ final class OverviewUITests: XCTestCase {
         let app = try runningApp()
         defer { app.terminate() }
         app.activate()
-        let returns = app.buttons["sidebar-returns"]
+        let returns = app.buttons["sidebar-analysis"]
         XCTAssertTrue(returns.waitForExistence(timeout: 5))
         center(returns, in: app).click()
+        selectReturnsTab(app)
 
         let range = app.buttons["return-analysis-range"]
         XCTAssertTrue(range.waitForExistence(timeout: 10))
@@ -1542,9 +1557,10 @@ final class OverviewUITests: XCTestCase {
         defer { app.terminate() }
         app.activate()
         XCTAssertEqual(app.windows.firstMatch.frame.width, width, accuracy: 5)
-        let returns = app.buttons["sidebar-returns"]
+        let returns = app.buttons["sidebar-analysis"]
         XCTAssertTrue(returns.waitForExistence(timeout: 5))
         center(returns, in: app).click()
+        selectReturnsTab(app)
 
         let prefix = "return-analysis-range"
         let range = app.buttons[prefix]
@@ -1689,7 +1705,8 @@ final class OverviewUITests: XCTestCase {
 
         let app = try runningApp()
         defer { app.terminate() }
-        app.buttons["sidebar-returns"].click()
+        app.buttons["sidebar-analysis"].click()
+        selectReturnsTab(app)
         let prefix = "return-analysis-range"
         let trigger = app.buttons[prefix]
         XCTAssertTrue(trigger.waitForExistence(timeout: 10))
@@ -1956,7 +1973,7 @@ final class OverviewUITests: XCTestCase {
         let record = app.descendants(matching: .any)["ledger-new"].firstMatch
         XCTAssertTrue(record.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         record.click()
-        let moneyInLabel = localized.localizedString(forKey: "catalog.ledger.kind.money_added", value: nil, table: nil)
+        let moneyInLabel = localized.localizedString(forKey: "catalog.ledger.action.recordIncome", value: nil, table: nil)
         let moneyIn = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR label == %@",
                                                          "ledger-post-money_added", moneyInLabel)).firstMatch
         XCTAssertTrue(moneyIn.waitForExistence(timeout: 5))
@@ -2004,7 +2021,8 @@ final class OverviewUITests: XCTestCase {
         let record = app.descendants(matching: .any)["ledger-new"].firstMatch
         XCTAssertTrue(record.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         record.click()
-        let moneyIn = app.menuItems["Money In"].firstMatch
+        let moneyIn = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR label == %@",
+                                                         "ledger-post-money_added", "Record Income")).firstMatch
         XCTAssertTrue(moneyIn.waitForExistence(timeout: 5))
         moneyIn.click()
 
@@ -2104,6 +2122,7 @@ final class OverviewUITests: XCTestCase {
         app.buttons["ledger-entry-preview"].click()
         let expectedTimestamp = previousDay + " 23:59:59"
         label(app, "ledger-entry-review-time", contains: expectedTimestamp)
+        label(app, "ledger-entry-review-cash-flow", contains: "Counts as income in wealth reports.")
         app.buttons["ledger-entry-confirm"].click()
         XCTAssertTrue(trigger.waitForNonExistence(timeout: 8))
         let details = app.descendants(matching: .any)["ledger-record-details"].firstMatch
@@ -2123,6 +2142,14 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    private func openInvestmentPostingMenu(_ app: XCUIApplication) {
+        let menu = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR label == %@",
+                                                      "ledger-post-investments", "Investment Transactions")).firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.hover()
+    }
+
+    @MainActor
     func testInvestmentEntryClockDialPreservesDayAndSeconds() throws {
         let app = try runningApp()
         defer { app.terminate() }
@@ -2130,6 +2157,7 @@ final class OverviewUITests: XCTestCase {
         let record = app.descendants(matching: .any)["ledger-new"].firstMatch
         XCTAssertTrue(record.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         record.click()
+        openInvestmentPostingMenu(app)
         let buy = app.menuItems["Buy"].firstMatch
         XCTAssertTrue(buy.waitForExistence(timeout: 5))
         buy.click()
@@ -2414,6 +2442,7 @@ final class OverviewUITests: XCTestCase {
             let trigger = app.descendants(matching: .any)[menu].firstMatch
             XCTAssertTrue(trigger.wait(for: \.isEnabled, toEqual: true, timeout: 8))
             trigger.click()
+            if item == "ledger-post-transfer" || item == "ledger-post-adjust" { openInvestmentPostingMenu(app) }
             let action = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR label == %@", item, label)).firstMatch
             XCTAssertTrue(action.waitForExistence(timeout: 5))
             action.click()

@@ -27,8 +27,6 @@ struct SettingsLocalDataView: View {
     @State private var replacement: URL?
     @StateObject private var restoreSession = LocalRestoreSession()
     private var preview: LocalRestorePreview? { restoreSession.preview }
-    @State private var rebuilt: LocalRebuildResult?
-    @State private var rebuilding = false
     @State private var terminalError: String?
 
     private var locked: Bool { busy || replacement != nil || preview != nil || terminalError != nil }
@@ -52,23 +50,7 @@ struct SettingsLocalDataView: View {
                     }
                 }
             }
-            SectionPanel {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(strings.localData("rebuildTitle")).font(.headline)
-                    Text(strings.localData("rebuildDetail")).foregroundStyle(.secondary)
-                    Button(strings.localData("rebuild")) { rebuild() }
-                        .disabled(locked)
-                        .accessibilityIdentifier("settings-data-rebuild")
-                    if rebuilding {
-                        ProgressView(strings.localData("rebuilding"))
-                    } else if let rebuilt {
-                        Text(strings.localData("rebuilt", strings.civilDate(rebuilt.from), strings.civilDate(rebuilt.to),
-                                               strings.count(rebuilt.snapshotDays), strings.count(rebuilt.incompleteDays)))
-                            .accessibilityIdentifier("settings-data-rebuilt")
-                    }
-                }
-            }
-            if busy && !rebuilding {
+            if busy {
                 ProgressView(strings.localData("working"))
             }
             if let issue {
@@ -243,18 +225,6 @@ struct SettingsLocalDataView: View {
                 issue = LocalRestoreFile.errorKey(error)
             }
             finish()
-        }
-    }
-
-    private func rebuild() {
-        guard !locked else { return }
-        begin()
-        rebuilt = nil
-        rebuilding = true
-        Task {
-            defer { rebuilding = false; finish() }
-            do { rebuilt = try await LocalDataClient.rebuild(paths) }
-            catch { issue = LocalRestoreFile.errorKey(error) }
         }
     }
 }

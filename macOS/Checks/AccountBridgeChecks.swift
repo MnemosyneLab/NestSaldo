@@ -64,6 +64,14 @@ enum AccountBridgeChecks {
                                  includeInNetWorth: true, includeInPortfolio: false, includeInLiquidAssets: false,
                                  ownerIds: [owner.id, owner2.id], ownershipPercentages: percentages, iconKey: iconKey)
         }
+        let equal = try await AccountClient.previewOwnership(paths, input: debt(options.historyStartDate, percentages: []))
+        try require(equal.map(\.memberId) == [owner.id, owner2.id] && equal.map(\.shareBps) == [5000, 5000] &&
+                    equal.allSatisfy { $0.openingAmount == Money(amount: "6.1728", currency: "USD") },
+                    "preview shows both owners and equal shares")
+        let custom = try await AccountClient.previewOwnership(paths, input: debt(options.historyStartDate, percentages: ["70", "30"]))
+        try require(custom.map(\.shareBps) == [7000, 3000] && custom.compactMap(\.openingAmount) == [
+            Money(amount: "8.64192", currency: "USD"), Money(amount: "3.70368", currency: "USD")
+        ], "preview preserves fractional shares before display rounding")
         try await fieldFailure("openedOn") {
             try await AccountClient.create(paths, input: debt(calendar.label(previous), percentages: ["70", "30"]))
         }
@@ -71,7 +79,7 @@ enum AccountBridgeChecks {
             try await AccountClient.create(paths, input: debt(options.historyStartDate, percentages: ["70", "20"]))
         }
         let before = try await AccountClient.list(paths, filter: LedgerAccountFilter())
-        try require(before.count == 4, "invalid create added an account")
+        try require(before.count == 4, "preview or invalid create added an account")
         let created = try await AccountClient.create(paths, input: debt(options.historyStartDate, percentages: ["70", "30"], iconKey: "wallet"))
         try require(created.account.liability && created.account.openedOn == options.historyStartDate &&
                     created.latestValue?.amount == Money(amount: "12.3456", currency: "USD") &&
@@ -123,6 +131,17 @@ enum AccountBridgeChecks {
         }
         let detail = try await AccountClient.detail(paths, id: broker.id)
         let foreignDetail = try await AccountClient.detail(paths, id: foreign.id)
+        guard let member = bank.ownership.first?.memberId else {
+            throw AccountCheckFailure(description: "missing owner for member filter")
+        }
+        let filtered = try await AccountClient.grouped(paths, filter: LedgerAccountFilter(memberId: member))
+        let rows = Dictionary(uniqueKeysWithValues: filtered.rows.map { ($0.id, $0) })
+        try require(accounts.allSatisfy { $0.memberBaseValue == nil } &&
+                    rows[broker.id]?.memberBaseValue == Money(amount: "100", currency: "CNY") &&
+                    rows[broker.id]?.complete == false && rows[foreign.id]?.complete == false &&
+                    rows[foreign.id]?.memberBaseValue == nil &&
+                    rows[zero.id]?.memberBaseValue == Money(amount: "0", currency: "CNY"),
+                    "member shares distinguish a partial valuation, missing FX and true zero")
         try require(detail.record.account.id == broker.id && detail.record.account.id != bank.id &&
                     detail.cashBalances.map(\.amount) == [Money(amount: "40", currency: "CNY")] &&
                     detail.valuation?.displayValue?.value == Money(amount: "100", currency: "CNY") &&

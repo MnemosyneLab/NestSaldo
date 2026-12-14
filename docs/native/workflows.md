@@ -10,20 +10,30 @@ missing inputs and known subtotals.
 liability composition and recent ledger activity. Breakdowns can open Accounts
 filtered by institution, type, member or group. The trend and data table use
 the same date selection. An incomplete valuation can show a known subtotal or
-a chart gap.
+a chart gap. The empty overview opens the first account form directly.
+For shared accounts, review the percentages and opening amounts before
+saving. Selecting a member in Overview opens the account list with both the
+member’s share in the base currency and the full account balance. Use the
+whole account balance when reconciling a bank statement.
 
 **Wealth History** opens a dated balance sheet and compares two closed days,
 or a closed day and the current valuation. Expand accounts to inspect cash,
 balances and holdings. The valuation inspector shows the amounts, source dates,
 price and FX evidence. Links can open the matching activity or valuation input.
+When comparing two closing balances, the Asset Changes links cover the day
+after the earlier close through the later close, regardless of selection order.
+The menu displays the exact range and stops at the last closed ledger day.
 Saved snapshot status and revision are available separately from replayed history.
 The Asset Concentration treemap follows the displayed date and can group by
 asset category or by individual assets, including cash.
 
 ## Wealth reports
 
-Open **Insights → Wealth reports** for weekly, monthly, quarterly and annual
-periods. Overview also links to last month. A preview covers closed days in
+Open **Review → Wealth reports** for weekly, monthly, quarterly and annual
+periods. When the ledger covers last month, Overview can open its saved
+report or generate a missing one. Selecting a missing report from the list
+also creates it. Moving between periods in the reader preserves the currency
+and chart metric without creating missing reports. A preview covers closed days in
 the ledger time zone and saves no version. Choose **Generate report** for a
 finished period. You can generate a year before generating any of its months.
 Missing weeks use the current first day of the week. Previously saved weeks
@@ -105,7 +115,10 @@ Each report is saved separately. **Stop after this report** keeps completed
 work. Rechecking an unchanged report updates its verification time. When
 the contents change, use **Compare versions** to inspect revisions to the
 same period's opening net worth, closing net worth and net change for the
-household or a single currency. The ledger keeps the latest three versions
+household or a single currency. When the analysis policies match, changed
+cash flows, attribution and returns appear first. Unavailable amounts have
+no calculated difference. **Verify and update** stays visible while you
+read a flagged report. The ledger keeps the latest three versions
 of each report and includes them in backups.
 
 Reading a report follows the latest saved version after a batch finishes.
@@ -122,7 +135,13 @@ updates are manual.
 | Ledger Activity | Filter by date, account and type. Record cash, transfers, liabilities, valuation changes and investment activity. Review the effects before confirming. Eligible records can be reversed, corrected or repeated. |
 | Investment Assets | Browse holdings, the instrument catalog and the portfolio. Inspect instrument history, cost and recorded activity. Record buys, sells, dividends, existing positions, transfers and adjustments through reviewed forms. |
 
-Record uses the same eligibility rules in Accounts and Ledger Activity. An
+Record uses the same eligibility rules in Accounts and Ledger Activity.
+**Record Income** and **Record Expense** preselect the corresponding reason.
+Review how the entry will affect recorded cash flows before posting. Choosing
+another reason preserves that classification. For transfers and repayments,
+select both accounts. Adjusting a debt alone leaves cash unchanged.
+Find less common actions under **Investment Transactions** and
+**Other Money Changes and Adjustments**. An
 account-scoped transfer lets you choose **Into This Account** or **Out of This
 Account**. Manual-value assets support Money In, Money Out, and internal
 transfers alongside valuation updates. Eligible cash accounts support
@@ -145,7 +164,11 @@ to govern later account edits.
 
 ## Tasks & checks
 
+The first sidebar visit follows outstanding review or upcoming alerts.
 Start or reopen an account reconciliation from Tasks or an account detail.
+History defaults to completed sessions. Choose All to include open sessions.
+Previewing, pausing and resuming a reconciliation preserve a verified report’s
+status. Posting an adjustment can trigger verification.
 Review and confirm the items for each account. Use the account picker to see
 which accounts are complete and switch to the next one. End the session
 from the reconciliation summary once you have reviewed all accounts.
@@ -157,12 +180,17 @@ actual settlement amounts before confirmation.
 
 ## Asset Changes and Return Analysis
 
+Open **Review → In-depth analysis**. Switch between **Asset Changes** and
+**Investment return** to carry over the date range and applicable filters.
+The sidebar remembers the last tab for this window. Direct links from
+reports and individual accounts still open the relevant tab.
+
 **Asset Changes** reports attribution, trends, categories and daily asset
 structure for a closed date range. Inspect contributions, valuation gaps and
 residuals. Linked activity carries the account, instrument or date available
 from the source view.
 
-**Return Analysis** offers a calendar, trend and contribution views for
+**Investment return** offers a calendar, trend and contribution views for
 investment return. The calendar shows the full month or year as you browse,
 while the Period Analysis tab keeps its own date range. Choose
 **Analyze this month** or **Analyze this year** to analyze the displayed period.
@@ -173,7 +201,7 @@ back to available ledger activity and keep the analysis selection on return.
 
 *The Return Calendar in NestSaldo 2.0.1, using a synthetic ledger.*
 
-Both pages can scope analysis to the household, an account or an instrument,
+Both tabs can scope analysis to the household, an account or an instrument,
 with additional filters. New trend ranges use up to 30 closed ledger days
 ending at the most recent confirmed complete day when available. Go can fall
 back to the base currency for mixed units. A range read can materialize
@@ -184,12 +212,18 @@ derived snapshots. The source facts still come from the ledger.
 Scan valuation health for missing account values, prices and exchange rates,
 or out-of-date snapshots. Inspect source history, enter supported manual quotes
 and FX, or review provider retrieval and rebuild plans. Completed batches are
-retained when a job is cancelled; a new scan checks the remaining coverage.
+retained when a job is cancelled. A new scan checks the remaining coverage.
+A blocked plan links to manual input for matching gaps. The More menu also
+offers a separately confirmed rebuild of all historical snapshots. Backups
+and restores remain in Settings.
 Provider configuration is in Settings.
 
 ## Directory and Settings
 
 Use **Directory** to manage household members, institutions and groups.
+The account form can create and select any of these while preserving the
+draft. New directory entries are saved independently and remain available
+if you cancel the account form.
 Archiving preserves references from existing records. Go enforces the active
 ownership rules.
 

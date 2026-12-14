@@ -14,6 +14,23 @@ import (
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
+func TestNativeLedgerOrdinaryCashFlowReasons(t *testing.T) {
+	fx := newFixture(t)
+	opts, err := fx.service.LedgerOptions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(opts.RecordedIncomeReasons, []string{"income", "gift"}) ||
+		!slices.Equal(opts.RecordedSpendingReasons, []string{"expense", "interest"}) {
+		t.Fatalf("unexpected report categories: income %v, spending %v", opts.RecordedIncomeReasons, opts.RecordedSpendingReasons)
+	}
+	for _, reasons := range [][]string{opts.MoneyInReasons, opts.MoneyOutReasons} {
+		if !slices.Contains(reasons, "other") || !slices.Contains(reasons, "reconciliation") {
+			t.Fatalf("missing ordinary change options: %v", reasons)
+		}
+	}
+}
+
 func TestNativeLedgerPlansBindPreviewAndReplayOnlyTheSameMutation(t *testing.T) {
 	ctx := t.Context()
 	fx := newFixture(t)

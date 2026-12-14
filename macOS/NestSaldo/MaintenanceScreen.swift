@@ -89,11 +89,13 @@ struct MaintenanceScreen: View {
     }
 
     private enum Inspection: Identifiable {
+        case rebuild
         case issue(MaintenanceIssue)
         case review(UUID, ReviewKind)
 
         var id: String {
             switch self {
+            case .rebuild: "rebuild"
             case let .issue(issue): issue.id
             case let .review(id, _): id.uuidString
             }
@@ -127,6 +129,9 @@ struct MaintenanceScreen: View {
                     action?()
                 }) { current in
                     switch current {
+                    case .rebuild:
+                        MaintenanceRebuildSheet(paths: paths, strings: strings, active: operations.active,
+                                                onClose: { sheet = nil }, onRebuilt: { operations.health.refresh(paths) })
                     case let .issue(issue): issueInspector(issue)
                     case let .review(_, kind):
                         reviewSheet(paths, kind: kind)
@@ -241,6 +246,10 @@ struct MaintenanceScreen: View {
                 openReview(.market(MarketSyncRequest(scope: "repair_all", forceRecheck: true, latestOnly: true)))
             }
             .accessibilityIdentifier("maintenance-review-force")
+            Divider()
+            Button(strings.maintenance("rebuildAll")) { sheet = .rebuild }
+                .disabled(operations.active)
+                .accessibilityIdentifier("maintenance-review-rebuild")
         }
         .accessibilityIdentifier("maintenance-actions")
         PageRefreshButton(title: strings.maintenance("rescan"), id: "maintenance-rescan") {
@@ -596,7 +605,7 @@ struct MaintenanceScreen: View {
                                findings: operations.health.stale ? [] : (operations.health.report?.issues ?? []),
                                marketRequest: { if case let .market(request) = kind { return request }; return nil }(),
                                snapshotRange: { if case let .snapshot(start, end) = kind { return (start, end) }; return nil }(),
-                               active: operations.active, onClose: { sheet = nil },
+                               active: operations.active, onIssue: act(on:), onClose: { sheet = nil },
                                onMarket: { result in
                                    operations.accept(result, paths: paths)
                                    if result.conflict { notice = strings.maintenance("jobConflict") }

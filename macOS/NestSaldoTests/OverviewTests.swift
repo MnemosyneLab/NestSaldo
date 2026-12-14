@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import NestSaldo
 
@@ -29,6 +30,9 @@ final class OverviewTests: XCTestCase {
         XCTAssertEqual(MoneyText.axis(2.674, strings: strings, percentage: true), "2.67%")
     }
     func testMoneyUsesCurrencyScaleAndRoundsTiesToEven() {
+        XCTAssertEqual(MoneyText.format("0", currency: "CNY", showsCurrency: false), "0.00")
+        XCTAssertEqual(MoneyText.format("-12.35", currency: "USD", showsCurrency: false), "−12.35")
+        XCTAssertEqual(MoneyText.format("120", currency: "JPY", signed: true, showsCurrency: false), "+120")
         XCTAssertEqual(MoneyText.format("120.0000", currency: "CNY"), "CN¥\u{00A0}120.00")
         XCTAssertEqual(MoneyText.format("-1234.2500", currency: "CNY"), "−CN¥\u{00A0}1,234.25")
         XCTAssertEqual(MoneyText.format("1.225", currency: "CNY"), "CN¥\u{00A0}1.22")
@@ -341,6 +345,126 @@ extension OverviewTests {
     }
 
     @MainActor
+    func testAnalysisSharesOneSidebarItemAndResumesTheLastVisit() {
+        let router = WindowRouter()
+        XCTAssertEqual(SidebarPage.returns.sidebarItem, .assetChanges)
+        XCTAssertEqual(router.sidebarDestination(.assetChanges), .assetChanges)
+        router.navigate(.returns) {}
+        router.navigate(.overview) {}
+        XCTAssertEqual(router.sidebarDestination(.assetChanges), .returns)
+        router.navigate(.assetChanges) {}
+        XCTAssertEqual(router.sidebarDestination(.assetChanges), .assetChanges)
+        router.move(backward: true)
+        router.move(backward: true)
+        XCTAssertEqual(router.selection, .returns)
+        XCTAssertEqual(router.sidebarDestination(.assetChanges), .returns)
+    }
+
+    @MainActor
+    func testOverviewReportRequestIsBoundToOneMonthAndLedgerAndNeverReplayed() throws {
+        func paths(_ ledger: String) throws -> LedgerPaths {
+            try XCTUnwrap(LedgerPaths(environment: ["NESTSALDO_DATABASE_PATH": ledger, "NESTSALDO_SETTINGS_PATH": "test"]))
+        }
+        let original = try paths("original"), other = try paths("other")
+        let navigation = WealthReportsNavigation()
+        navigation.openMonth("2026-11-01", paths: original)
+        let visit = navigation.captureVisit()
+        XCTAssertEqual(navigation.takeMonthRequest(for: original), "2026-11-01")
+        visit.restore()
+        XCTAssertNil(navigation.takeMonthRequest(for: original))
+        navigation.openMonth("2026-11-01", paths: original)
+        navigation.prepare(other)
+        XCTAssertNil(navigation.takeMonthRequest(for: other))
+        XCTAssertNil(navigation.generation)
+    }
+
+    @MainActor
+    func testOverviewMonthSurvivesFailedListReadsUntilSuccessfulRetry() async throws {
+        let paths = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/reports", "NESTSALDO_SETTINGS_PATH": "/synthetic/settings"
+        ]))
+        let navigation = WealthReportsNavigation()
+        let scope = WealthReportsNavigation.ListScope(paths: paths, weekStart: "monday")
+        var result = WealthReportsNavigation.ListRead()
+        let read = Binding(get: { result }, set: { result = $0 })
+        func load(_ operation: () throws -> WealthReportList) async {
+            navigation.revision += 1
+            let task = ReportReadTask(scope: scope, revision: navigation.revision, retry: 0)
+            await navigation.loadList(task, into: read) { try operation() }
+        }
+        func month(_ start: String, _ end: String) -> WealthReportRow {
+            let period = WealthReportPeriod(id: "month/\(start)/\(end)/", kind: "month", weekStart: "",
+                                            start: start, end: end, from: start, to: end, openingDate: "",
+                                            openingBasis: "starting_point", preview: false, available: true)
+            return WealthReportRow(period: period, version: 1, stale: false, staleFrom: nil, staleReason: nil,
+                                   generatedAt: "", closing: nil, change: nil)
+        }
+        let target = month("2026-11-01", "2026-11-30")
+        let list = WealthReportList(timezone: "UTC", today: "2027-01-01", originDate: "2026-10-01",
+                                    householdName: "Test", baseCurrency: "CNY",
+                                    rows: [month("2026-12-01", "2026-12-31"), target])
+        navigation.openMonth(target.period.start, paths: paths)
+        for _ in 0..<2 {
+            await load { throw CocoaError(.fileReadUnknown) }
+            XCTAssertTrue(result.failed(for: scope, revision: navigation.revision))
+            XCTAssertNil(navigation.selection.periodID)
+            XCTAssertFalse(navigation.selection.noLastMonth)
+            XCTAssertNil(navigation.generation)
+        }
+        await load { list }
+        XCTAssertEqual(navigation.selection.periodID, target.id)
+        XCTAssertNil(navigation.generation)
+        XCTAssertNil(navigation.takeMonthRequest(for: paths))
+
+        // A failed refresh must not fulfill the next request from the retained list.
+        navigation.openMonth("2026-10-01", paths: paths)
+        await load { throw CocoaError(.fileReadUnknown) }
+        XCTAssertNotNil(result.retainedValue(for: scope))
+        XCTAssertFalse(navigation.selection.noLastMonth)
+        await load { list }
+        XCTAssertTrue(navigation.selection.noLastMonth)
+        XCTAssertNil(navigation.selection.periodID)
+        XCTAssertNil(navigation.takeMonthRequest(for: paths))
+    }
+
+    @MainActor
+    func testLeavingReportsDiscardsPendingMonthBeforeReturning() throws {
+        let paths = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/reports", "NESTSALDO_SETTINGS_PATH": "/synthetic/settings"
+        ]))
+        let router = WindowRouter()
+        router.navigate(.wealthReports) { router.reportsNavigation.openMonth("2026-11-01", paths: paths) }
+        router.move(backward: true)
+        router.move(backward: false)
+        XCTAssertEqual(router.selection, .wealthReports)
+        XCTAssertNil(router.reportsNavigation.takeMonthRequest(for: paths))
+        XCTAssertNil(router.reportsNavigation.generation)
+    }
+
+    @MainActor
+    func testSteppingToAdjacentReportKeepsCurrencyAndMetricButReleasesVersionAndDate() {
+        let navigation = WealthReportsNavigation()
+        navigation.open(reportWeek("monday", version: 2))
+        navigation.reading.currency = "USD"
+        navigation.reading.metric = .liabilities
+        navigation.reading.selectedDay = "2026-11-25"
+        navigation.reading.selectVersion(1, latest: 2)
+        navigation.reading.compare = true
+        let missing = reportWeek("sunday")
+        XCTAssertTrue(missing.canCreate)
+        XCTAssertFalse(reportWeek("monday", version: 2).canCreate)
+        navigation.step(to: missing)
+        XCTAssertEqual(navigation.reading.currency, "USD")
+        XCTAssertEqual(navigation.reading.metric, .liabilities)
+        XCTAssertNil(navigation.reading.selectedDay)
+        XCTAssertNil(navigation.reading.pinnedVersion)
+        XCTAssertFalse(navigation.reading.compare)
+        XCTAssertNil(navigation.generation)
+        navigation.open(nil)
+        XCTAssertNil(navigation.reading.currency)
+    }
+
+    @MainActor
     func testWealthReportFollowsBatchUpdatesUnlessReadingHistory() {
         let navigation = WealthReportsNavigation()
         navigation.open(reportWeek("monday", version: 1))
@@ -403,5 +527,31 @@ private final class ControlledRead<Input: Sendable, Output: Sendable> {
     func next() async -> Request {
         if !requests.isEmpty { return requests.removeFirst() }
         return await withCheckedContinuation { waiting = $0 }
+    }
+}
+
+extension OverviewTests {
+    @MainActor
+    func testHistoryLinkRetainsExactClosedDaysAcrossContextRefresh() {
+        let navigation = AssetChangesNavigation()
+        func context(through last: String) -> AssetChangesContext {
+            AssetChangesContext(timezone: "UTC", originDate: "2026-10-29", today: "2026-12-01",
+                                lastClosedDate: last, baseCurrency: "CNY", defaultFrom: "2026-11-01",
+                                defaultTo: last, maxDays: 36600, scopeKinds: ["household", "account"],
+                                accounts: [], instruments: [], members: [], currencies: ["CNY"],
+                                assetClasses: [], presets: nil)
+        }
+        let days = WealthHistoryRange(from: "2026-11-27", to: "2026-11-30")
+        navigation.openLinkedQuery(.init(from: "2026-11-01", to: "2026-11-07"))
+        navigation.openFromHistory(days, account: nil)
+        navigation.setContext(context(through: "2026-11-29"))
+        XCTAssertNil(navigation.readyQuery)
+        XCTAssertEqual(navigation.query.range, days)
+        navigation.setContext(context(through: "2026-11-30"))
+        XCTAssertEqual(navigation.readyQuery?.range, days)
+        navigation.openFromHistory(days, account: "savings")
+        XCTAssertEqual(navigation.query.scopeKind, "account")
+        XCTAssertEqual(navigation.query.scopeId, "savings")
+        XCTAssertEqual(navigation.readyQuery?.range, days)
     }
 }

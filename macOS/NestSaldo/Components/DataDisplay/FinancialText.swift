@@ -220,9 +220,9 @@ enum MoneyText {
     }
 
     static func format(_ amount: String, currency: String, strings: AppLocalization = AppLocalization(.english),
-                       style: Style = .full, signed: Bool = false) -> String {
+                       style: Style = .full, signed: Bool = false, showsCurrency: Bool = true) -> String {
         guard let digits = Digits(amount) else { return strings.text(.notAvailableMark) }
-        let prefix = (prefixes[currency] ?? currency) + separator
+        let prefix = showsCurrency ? (prefixes[currency] ?? currency) + separator : ""
         let head = sign(digits, signed: signed) + prefix
         if style == .compact, let compact = compactMagnitude(digits, strings: strings) { return head + compact }
         let scale = currency == "JPY" || currency == "KRW" ? 0 : 2

@@ -214,7 +214,7 @@ struct ReturnAnalysisScreen: View {
     let strings: AppLocalization
     let weekStart: String
     @ObservedObject var navigation: ReturnAnalysisNavigation
-    let openAssetChanges: (AssetChangesQuery) -> Void
+    let openAssetChanges: (AssetChangesQuery?) -> Void
     let openLedger: (ReturnAnalysisContributionItem.HistoryHint) -> Void
     let openMaintenance: (WealthHistoryRange) -> Void
 
@@ -386,6 +386,7 @@ struct ReturnAnalysisScreen: View {
     private func content(_ paths: LedgerPaths) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if contextFailed && navigation.context == nil { analysisTabs }
                 if contextFailed {
                     ReturnAnalysisRetry(title: strings.performance("calendarError"), strings: strings) { revision += 1 }
                 }
@@ -492,10 +493,26 @@ struct ReturnAnalysisScreen: View {
                                    strings.count(positive), strings.count(negative))
     }
 
+    private var analysisTabs: some View {
+        AnalysisTabs(strings: strings, current: .returns) {
+            if navigation.mode == .period {
+                openAssetChanges(navigation.readyQuery)
+            } else if let range = calendarPeriodRange {
+                var linked = navigation.query
+                linked.from = range.from
+                linked.to = range.to
+                openAssetChanges(linked)
+            } else {
+                openAssetChanges(nil)
+            }
+        }
+    }
+
     private func topModeBar(_ context: ReturnAnalysisContext) -> some View {
         InsightModeBar(scope: modeSubtitle(context), scopeID: "return-analysis-scope") {
-            modePicker
+            analysisTabs
         } actions: {
+            modePicker
             contextualActions(context)
         }
         .id("return-heading")
@@ -512,12 +529,6 @@ struct ReturnAnalysisScreen: View {
     @ViewBuilder
     private func contextualActions(_ context: ReturnAnalysisContext) -> some View {
         if navigation.mode == .period, let query = navigation.readyQuery {
-            Button {
-                openAssetChanges(query)
-            } label: {
-                Label(strings.performance("viewAssetChanges"), systemImage: "arrow.left.arrow.right")
-            }
-            .accessibilityIdentifier("return-analysis-to-asset")
             if let summary = navigation.summaryRead.retainedValue(for: query), (summary.result.summary.missingValuationDays ?? 0) > 0 {
                 Button(strings.asset("reviewData")) { openMaintenance(query.range) }
                     .accessibilityIdentifier("return-analysis-to-maintenance")
@@ -532,17 +543,6 @@ struct ReturnAnalysisScreen: View {
             }
             .disabled(period == nil)
             .accessibilityIdentifier("return-calendar-use-period")
-            if let period {
-                Button {
-                    var linked = navigation.query
-                    linked.from = period.from
-                    linked.to = period.to
-                    openAssetChanges(linked)
-                } label: {
-                    Label(strings.performance("viewAssetChanges"), systemImage: "arrow.left.arrow.right")
-                }
-                .accessibilityIdentifier("return-analysis-to-asset")
-            }
             if let period, let summary = visibleCalendarSummary,
                (summary.summary.missingValuationDays ?? 0) > 0 {
                 Button(strings.asset("reviewData")) { openMaintenance(period) }

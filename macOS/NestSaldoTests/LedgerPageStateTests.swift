@@ -305,6 +305,98 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertFalse(zeroHoldingActions.contains(.investment(.sell)))
     }
 
+    @MainActor
+    func testPostingMenuKeepsEveryActionInOneGroupAndNamesCardOnlyPayments() throws {
+        let options = try postingOptions([
+            postingAccount("card", type: "credit_card", role: "liability"),
+            postingAccount("cash", type: "bank_account"),
+            postingAccount("loan", type: "loan", role: "liability", currency: "EUR"),
+            postingAccount("archived", type: "loan", role: "liability", archived: true),
+            postingAccount("broker", type: "brokerage", mode: "holdings"),
+        ], holdings: [])
+        let actions = LedgerPostingAction.available(in: options, accountID: nil)
+        XCTAssertEqual(actions.filter { $0.group == .everyday },
+                       [.ledger(.moneyIn), .ledger(.moneyOut), .ledger(.transfer), .ledger(.payment)])
+        XCTAssertEqual(actions.filter { $0.group == .card }, [.ledger(.cardPurchase), .ledger(.cardRefund)])
+        XCTAssertEqual(actions.filter { $0.group == .investments }, [.investment(.buy), .investment(.existing)])
+        XCTAssertTrue(actions.filter { $0.group == .adjustments }.contains(.ledger(.liabilityDecrease)))
+        XCTAssertTrue(LedgerPostingAction.cardPaymentOnly(in: options, accountID: nil))
+        XCTAssertTrue(LedgerPostingAction.cardPaymentOnly(in: options, accountID: "cash"))
+        XCTAssertTrue(LedgerPostingAction.cardPaymentOnly(in: options, accountID: "card"))
+        XCTAssertFalse(LedgerPostingAction.cardPaymentOnly(in: options, accountID: "loan"))
+        let mixed = try postingOptions([
+            postingAccount("card", type: "credit_card", role: "liability"),
+            postingAccount("cash", type: "bank_account"),
+            postingAccount("loan", type: "loan", role: "liability"),
+        ], holdings: [])
+        XCTAssertFalse(LedgerPostingAction.cardPaymentOnly(in: mixed, accountID: nil))
+        XCTAssertFalse(LedgerPostingAction.cardPaymentOnly(in: mixed, accountID: "cash"))
+        let strings = AppLocalization(.simplifiedChinese)
+        XCTAssertEqual(LedgerPostingAction.ledger(.payment).label(strings, cardPaymentOnly: true), "信用卡还款")
+        XCTAssertEqual(LedgerPostingAction.ledger(.payment).label(strings), "还款")
+        XCTAssertTrue(LedgerEntryEditor.Kind.debtBalance.adjustsDebtOnly)
+        XCTAssertTrue(LedgerEntryEditor.Kind.liabilityDecrease.adjustsDebtOnly)
+        XCTAssertFalse(LedgerEntryEditor.Kind.payment.adjustsDebtOnly)
+    }
+
+    @MainActor
+    func testInvestmentsDistinguishMissingAccountFromMissingTradableInstrument() throws {
+        let cash = postingAccount("cash", type: "cash_on_hand", mode: "holdings")
+        let broker = postingAccount("broker", type: "brokerage", mode: "holdings")
+        let inactive = postingAccount("old", type: "brokerage", mode: "holdings", archived: true)
+        let noAccount = try postingOptions([cash, inactive], holdings: [])
+        XCTAssertEqual(InvestmentEntryEditor.availability(noAccount, accountID: nil), .needsAccount)
+        let noInstrument = try postingOptions([broker], holdings: [], instruments: [
+            ["id": "archived", "quoteCurrency": "USD", "archived": true],
+            ["id": "managed", "quoteCurrency": "USD", "archived": false, "managedProductId": "deposit"],
+            ["id": "unsupported", "quoteCurrency": "ZZZ", "archived": false],
+        ])
+        XCTAssertEqual(InvestmentEntryEditor.availability(noInstrument, accountID: nil), .needsInstrument)
+        let ready = try postingOptions([broker, cash], holdings: [])
+        XCTAssertEqual(InvestmentEntryEditor.availability(ready, accountID: nil), .ready)
+        XCTAssertEqual(InvestmentEntryEditor.availability(ready, accountID: "cash"), .needsAccount)
+        XCTAssertEqual(InvestmentEntryEditor.availability(ready, accountID: "broker", instrumentID: "missing"), .needsInstrument)
+    }
+
+    @MainActor
+    func testNewCashEntriesPreferHouseholdReasonsAndPreserveExplicitChoices() {
+        typealias Kind = LedgerEntryEditor.Kind
+        let strings = AppLocalization(.simplifiedChinese)
+        XCTAssertEqual(LedgerPostingAction.ledger(.moneyIn).label(strings), "记收入")
+        XCTAssertEqual(LedgerPostingAction.ledger(.moneyOut).label(strings), "记支出")
+        let income = ["other", "income", "gift", "contribution", "reconciliation"]
+        let spending = ["other", "expense", "fee", "interest", "reconciliation"]
+        XCTAssertEqual(Kind.moneyIn.selectedReason("", choices: income, newEntry: true), "income")
+        XCTAssertEqual(Kind.moneyOut.selectedReason("", choices: spending, newEntry: true), "expense")
+        for (kind, choices) in [(Kind.moneyIn, income), (Kind.moneyOut, spending)] {
+            for reason in choices {
+                XCTAssertEqual(kind.selectedReason(reason, choices: choices, newEntry: true), reason)
+                XCTAssertEqual(kind.selectedReason(reason, choices: choices, newEntry: false), reason)
+            }
+            XCTAssertEqual(kind.selectedReason("", choices: choices, newEntry: false), "other")
+            XCTAssertEqual(kind.selectedReason("", choices: ["other"], newEntry: true), "other")
+        }
+        XCTAssertEqual(Kind.liabilityIncrease.selectedReason("", choices: income, newEntry: true), "other")
+        XCTAssertEqual(Kind.liabilityDecrease.selectedReason("", choices: spending, newEntry: true), "other")
+        XCTAssertEqual(Kind.value.selectedReason("", choices: income, newEntry: true), "reconciliation")
+    }
+
+    func testCashEntryReviewUsesReportReasonsForTheSelectedDirection() throws {
+        typealias Kind = LedgerEntryEditor.Kind
+        let options = try postingOptions([postingAccount("bank", type: "bank_account"),
+                                          postingAccount("closed", type: "bank_account", archived: true)], holdings: [])
+        let account = options.accounts[0].account
+        XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "income", account: account, options: options), "entry.reportIncome")
+        XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "gift", account: account, options: options), "entry.reportIncome")
+        XCTAssertEqual(Kind.moneyOut.reportHintKey(reason: "expense", account: account, options: options), "entry.reportSpending")
+        XCTAssertEqual(Kind.moneyOut.reportHintKey(reason: "interest", account: account, options: options), "entry.reportSpending")
+        XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "interest", account: account, options: options), "entry.reportOutsideCashFlow")
+        XCTAssertEqual(Kind.moneyOut.reportHintKey(reason: "other", account: account, options: options), "entry.reportOutsideCashFlow")
+        XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "income", account: options.accounts[1].account, options: options),
+                       "entry.reportExcludedAccount")
+        XCTAssertNil(Kind.cardPurchase.reportHintKey(reason: "card_purchase", account: account, options: options))
+    }
+
     private func postingAccount(_ id: String, type: String, role: String = "asset", mode: String = "balance",
                                 currency: String = "USD", archived: Bool = false) -> [String: Any] {
         var account: [String: Any] = [
@@ -315,15 +407,17 @@ final class LedgerPageStateTests: XCTestCase {
         return ["account": account, "displayIconKey": "wallet", "ownership": []]
     }
 
-    private func postingOptions(_ accounts: [[String: Any]], holdings: [[String: Any]]) throws -> LedgerFormContext {
+    private func postingOptions(_ accounts: [[String: Any]], holdings: [[String: Any]],
+                                instruments: [[String: Any]]? = nil) throws -> LedgerFormContext {
         let input: [String: Any] = [
             "accounts": accounts, "holdings": holdings,
-            "instruments": [
+            "instruments": instruments ?? [
                 ["id": "stock", "name": "Synthetic Stock", "quoteCurrency": "USD", "archived": false],
                 ["id": "etf", "name": "Synthetic ETF", "quoteCurrency": "USD", "archived": false],
             ],
             "commandKinds": LedgerEntryEditor.Kind.allCases.map(\.command) + InvestmentEntryOperation.allCases.map(\.command),
             "currencies": ["USD", "EUR"], "activityKinds": [], "moneyInReasons": [], "moneyOutReasons": [],
+            "recordedIncomeReasons": ["income", "gift"], "recordedSpendingReasons": ["expense", "interest"],
             "valueUpdateReasons": [], "baseCurrency": "USD", "timezone": "UTC", "historyStartDate": "2026-12-01", "today": "2026-12-07",
         ]
         return try JSONDecoder().decode(LedgerFormContext.self, from: JSONSerialization.data(withJSONObject: input))

@@ -453,6 +453,20 @@ struct AssetChangesCategoriesView: View {
 
 }
 
+struct AnalysisTabs: View {
+    let strings: AppLocalization
+    let current: SidebarPage
+    let switchTab: () -> Void
+
+    var body: some View {
+        GlassSegmentedPicker(title: strings.text(.analysis),
+                             selection: Binding(get: { current }, set: { if $0 != current { switchTab() } }),
+                             options: [.assetChanges, .returns], accessibilityID: "analysis-tab") {
+            $0 == .returns ? strings.asset("category.investment_return") : strings.text(.assetChanges)
+        }
+    }
+}
+
 struct InsightModeBar<Mode: View, Actions: View>: View {
     let scope: String
     let scopeID: String

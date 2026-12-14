@@ -3,8 +3,9 @@
 "expandSidebar" = "展開側邊欄";
 "aboutApp" = "關於 NestSaldo";
 "navigation" = "主導覽";
-"activity" = "活動";
-"insights" = "洞察";
+"activity" = "日常";
+"insights" = "回顧";
+"analysis" = "深入分析";
 "manage" = "管理";
 "overview" = "總覽";
 "accounts" = "帳戶";
@@ -1582,8 +1583,8 @@
 "catalog.assetChanges.chooseScopeHint" = "請選擇要分析變動的帳戶或投資標的。";
 "catalog.assetChanges.closedEmpty" = "此期間沒有已結束的日期";
 "catalog.assetChanges.closedEmptyHint" = "請選擇已結束的日期範圍。今日估值可在資產回溯中查看。";
-"catalog.assetChanges.openPeriodChanges" = "查看此期間的資產變動";
-"catalog.assetChanges.openAccountChanges" = "查看帳戶變動";
+"catalog.assetChanges.openPeriodChanges" = "查看資產變動 · %@";
+"catalog.assetChanges.openAccountChanges" = "查看帳戶變動 · %@";
 "catalog.assetChanges.baseCurrency" = "本位幣 · %@";
 "catalog.assetChanges.nativeCurrency" = "原幣";
 "catalog.assetChanges.cashIncluded" = "收益率計入現金";
@@ -2449,6 +2450,7 @@
 "catalog.wealthReports.refresh" = "重新整理財富報告";
 "catalog.wealthReports.create" = "產生報告";
 "catalog.wealthReports.createHint" = "從本機帳本產生本期報告，原始帳務記錄保持不變。";
+"catalog.wealthReports.update" = "核驗並更新";
 "catalog.wealthReports.regenerate" = "重新產生";
 "catalog.wealthReports.refreshPreview" = "重新整理預覽";
 "catalog.wealthReports.generated" = "報告已儲存。";
@@ -2505,7 +2507,7 @@
 "catalog.wealthReports.holdingAmount" = "持倉金額待核實";
 "catalog.wealthReports.verify" = "估值依據待核實";
 "catalog.wealthReports.growth" = "淨資產成長率 %1$@ · 含資金進出";
-"catalog.wealthReports.compareHint" = "按版本先後列出淨資產，另列新版相對舊版的差額。";
+"catalog.wealthReports.compareHint" = "先列出有變化的收支、歸因和收益，再比較淨資產。差額為新版減舊版。";
 "catalog.wealthReports.compareWith" = "比較對象";
 "catalog.wealthReports.delta" = "版本差額";
 "catalog.wealthReports.currencyCompareHint" = "各列顯示該幣別期末淨資產的版本差額。選擇幣別檢視明細。";
@@ -2613,3 +2615,42 @@
 "catalog.wealthReports.milestones.net_positive" = "淨資產轉正";
 "catalog.wealthReports.milestones.debt_zero" = "負債歸零";
 "catalog.wealthReports.milestones.net_threshold" = "淨資產達到 %1$@";
+
+"catalog.ledger.action.recordIncome" = "記收入";
+"catalog.ledger.action.recordExpense" = "記支出";
+"catalog.ledger.entry.reportIncome" = "計入財富報告的已記錄收入。";
+"catalog.ledger.entry.reportSpending" = "計入財富報告的已記錄支出。";
+"catalog.ledger.entry.reportOutsideCashFlow" = "不計入財富報告的已記錄收支。";
+"catalog.ledger.entry.reportExcludedAccount" = "此帳戶目前未計入家庭淨資產。";
+
+"catalog.account.edit.ownerCount" = "已選 %1$@ 人";
+"catalog.account.edit.chooseOwners" = "選擇持有人";
+"catalog.account.edit.searchOwners" = "搜尋成員姓名";
+"catalog.account.edit.equalShares" = "平均分配";
+"catalog.account.edit.byPercentage" = "自訂比例";
+"catalog.account.fullAmount" = "帳戶全額";
+"catalog.account.memberShare" = "%1$@的份額（%2$@）";
+"catalog.account.incompleteValuation" = "估值不完整";
+
+"catalog.ledger.menu.investments" = "投資交易";
+"catalog.ledger.menu.adjustments" = "其他資金變動與調整";
+"catalog.ledger.action.repay" = "還款";
+"catalog.ledger.entry.debtAdjustmentOnly" = "只調整欠款餘額，不會從其他帳戶扣款，也不會轉入資金。";
+"catalog.investment.createAccount" = "新增投資帳戶";
+"catalog.investment.empty.account" = "先建立一個可記錄持倉的帳戶，再記錄投資交易。";
+"catalog.investment.empty.instrument" = "先新增可交易的標的，再記錄買入或匯入現有持倉。";
+"catalog.investment.empty.unavailable" = "目前的選擇沒有可記錄的投資交易。";
+
+"catalog.overview.startAccount" = "先新增一個銀行帳戶，記錄餘額和持有人。";
+"catalog.overview.monthReport" = "開啟或產生%1$@報告";
+"catalog.account.edit.bankTrackingHint" = "只記餘額選「餘額」。有定期存款請選「持倉」，開戶後在帳戶詳情中點「新增商品」。";
+"catalog.account.edit.trackingLocked" = "建立後無法變更核算方式。";
+"catalog.account.edit.referenceNote" = "新增後將自動選取。即使取消開戶，這筆資料仍會保留。";
+"catalog.account.edit.referenceLoadError" = "暫時無法載入資料，請重試。";
+
+/* Reconciliation and data maintenance */
+"catalog.tasks.selectedAccounts" = "已選 %1$@ 個帳戶";
+"catalog.tasks.noCompletedSessions" = "暫無已結束的對帳。";
+"catalog.tasks.noMatchingSessions" = "沒有符合篩選條件的對帳。";
+"catalog.maintenance.enterFor" = "為%1$@補錄資料";
+"catalog.maintenance.rebuildAll" = "重算全部歷史快照";

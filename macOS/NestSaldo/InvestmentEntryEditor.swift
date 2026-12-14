@@ -185,6 +185,23 @@ struct InvestmentEntryEditor: View {
         account.holdings && !account.liability && account.accountType != "cash_on_hand"
     }
 
+    enum EntryAvailability: String {
+        case needsAccount = "empty.account"
+        case needsInstrument = "empty.instrument"
+        case unavailable = "empty.unavailable"
+        case ready = "empty.detail"
+    }
+
+    static func availability(_ options: LedgerFormContext, accountID: String?, instrumentID: String? = nil) -> EntryAvailability {
+        guard options.accounts.contains(where: {
+            (accountID == nil || $0.id == accountID) && !$0.account.archived && isInvestmentAccount($0.account)
+        }) else { return .needsAccount }
+        guard (options.instruments ?? []).contains(where: {
+            (instrumentID == nil || $0.id == instrumentID) && $0.archived == false && isRecordableInstrument($0, options: options)
+        }) else { return .needsInstrument }
+        return availableOperations(options, accountID: accountID, instrumentID: instrumentID).isEmpty ? .unavailable : .ready
+    }
+
     private static func isRecordableInstrument(_ instrument: LedgerFormContext.Instrument, options: LedgerFormContext) -> Bool {
         instrument.managedProductId == nil && instrument.quoteCurrency.map(options.currencies.contains) == true
     }
@@ -349,7 +366,8 @@ struct InvestmentEntryEditor: View {
         ResponsiveFormRows {
             VStack(alignment: .leading, spacing: 12) {
                 if !canPreview {
-                    PanelEmptyState(title: strings.ledger("entry.noEligibleAccounts"), symbol: "tray")
+                    let status = Self.availability(options, accountID: accountID, instrumentID: instrumentID)
+                    PanelEmptyState(title: strings.investment(status == .ready ? "empty.unavailable" : status.rawValue), symbol: "tray")
                 } else {
                     SectionPanel(style: .inset) {
                         VStack(alignment: .leading, spacing: 10) {

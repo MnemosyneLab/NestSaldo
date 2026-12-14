@@ -327,12 +327,13 @@ struct OverviewScreen: View {
     let openAccount: (String) -> Void
     let openAccounts: (LedgerAccountFilter) -> Void
     let openInvestments: (String) -> Void
-    let openLastMonthReport: () -> Void
+    let openLastMonthReport: (String) -> Void
     let openWealthHistory: (String?, WealthHistoryRange?) -> Void
     let openMaintenance: (MarketTarget?, WealthHistoryRange?) -> Void
     let openLedger: (String?, String?, String?) -> Void
     @ObservedObject var checks: ChecksNavigation
     let openChecks: (ChecksRoute) -> Void
+    @State private var creatingAccount = false
 
 
     var body: some View {
@@ -345,8 +346,13 @@ struct OverviewScreen: View {
                 ProgressView(strings.text(.ledgerLoading)).accessibilityIdentifier("overview-loading")
             case .empty:
                 ProductStateView(title: strings.text(.ledgerEmpty), symbol: "tray",
-                                 detail: strings.text(.ledgerEmptyDetail), titleID: "overview-empty") {
+                                 detail: copy("startAccount"), titleID: "overview-empty") {
+                    Button(strings.account("new")) { creatingAccount = true }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("overview-create-account")
                     Button(strings.text(.accounts)) { openAccounts(LedgerAccountFilter()) }
+                        .buttonStyle(.link)
                         .accessibilityIdentifier("overview-open-accounts")
                 }
 #if DEBUG
@@ -367,6 +373,14 @@ struct OverviewScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sheet(isPresented: $creatingAccount) {
+            if let paths {
+                NewAccountSheet(paths: paths, strings: strings) { record in
+                    creatingAccount = false
+                    openAccount(record.id)
+                }
+            }
+        }
         .task(id: paths) { navigation.load(paths) }
         .onLedgerInvalidation(paths, scope: [.reports, .checks]) { refresh() }
         .onDisappear { navigation.cancel() }
@@ -427,11 +441,11 @@ struct OverviewScreen: View {
                     HStack(alignment: .financialAmountCenter, spacing: 28) {
                         metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true)
                             .fixedSize(horizontal: true, vertical: false)
-                        periodChange(trend)
+                        periodChange(trend, overview: overview)
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true)
-                        periodChange(trend)
+                        periodChange(trend, overview: overview)
                     }
                 }
                 ViewThatFits(in: .horizontal) {
@@ -506,7 +520,7 @@ struct OverviewScreen: View {
         }
     }
 
-    private func periodChange(_ trend: NetWorthTrend?) -> some View {
+    private func periodChange(_ trend: NetWorthTrend?, overview: Overview) -> some View {
         let value = trend?.change ?? trend?.estimatedChange
         return VStack(alignment: .leading, spacing: 4) {
             Text(copy(trend?.change == nil && value != nil ? "estimatedChange" : "periodChange"))
@@ -532,9 +546,18 @@ struct OverviewScreen: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Button(strings.catalog("catalog.wealthReports.lastMonth"), action: openLastMonthReport)
+            if let month = Overview.previousReportMonth(valuationDay: overview.valuationReadDate,
+                                                        origin: overview.historyOriginDate,
+                                                        lastClosed: overview.historyLastClosedDate) {
+                let format = Date.FormatStyle(date: .omitted, time: .omitted, locale: strings.locale,
+                                              calendar: Calendar(identifier: .gregorian), timeZone: .gmt)
+                    .year().month(.wide)
+                Button(copy("monthReport", month.formatted(format))) {
+                    openLastMonthReport(LedgerCalendar(timeZone: .gmt).label(month))
+                }
                 .buttonStyle(.link)
                 .accessibilityIdentifier("overview-last-month-report")
+            }
         }
     }
 
@@ -1059,32 +1082,40 @@ struct OverviewScreen: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     let upcoming = value.upcoming
-                    let links = [
-                        (copy("attentionCount", strings.count(upcoming.attention)), UpcomingFilter.attention,
-                         "exclamationmark.circle", upcoming.attention > 0 ? ProductTone.warning : .neutral),
-                        (copy("checks", strings.count(upcoming.dataChecks)), .checks, "checklist", .neutral),
-                        (copy("scheduledCount", strings.count(upcoming.scheduled)), .scheduled, "calendar", .neutral),
-                    ]
-                    Text(strings.checks("upcoming"))
-                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        .accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 8)], spacing: 8) {
-                        upcomingLinks(links)
+                    if upcoming.isClear && checks.allClear {
+                        Button { openChecks(.init(section: .upcoming)) } label: {
+                            operatingChip(strings.checks("allClear"), symbol: "checkmark.circle", tone: .success)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("overview-checks-clear")
+                    } else {
+                        let links = [
+                            (copy("attentionCount", strings.count(upcoming.attention)), UpcomingFilter.attention,
+                             "exclamationmark.circle", upcoming.attention > 0 ? ProductTone.warning : .neutral),
+                            (copy("checks", strings.count(upcoming.dataChecks)), .checks, "checklist", .neutral),
+                            (copy("scheduledCount", strings.count(upcoming.scheduled)), .scheduled, "calendar", .neutral),
+                        ]
+                        Text(strings.checks("upcoming"))
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            .accessibilityAddTraits(.isHeader)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 8)], spacing: 8) {
+                            upcomingLinks(links)
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("overview-upcoming-counts")
+                        if upcoming.completeness != "complete" {
+                            StatusBadge(label: strings.text(.partial), symbol: "exclamationmark.circle", tone: .warning)
+                                .font(.caption)
+                        }
+                        Divider().opacity(0.6)
+                        Text(copy("reviewAndReconciliation"))
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            .accessibilityAddTraits(.isHeader)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 8)], spacing: 8) {
+                            reviewLinks
+                        }
+                        .accessibilityElement(children: .contain)
                     }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("overview-upcoming-counts")
-                    if upcoming.completeness != "complete" {
-                        StatusBadge(label: strings.text(.partial), symbol: "exclamationmark.circle", tone: .warning)
-                            .font(.caption)
-                    }
-                    Divider().opacity(0.6)
-                    Text(copy("reviewAndReconciliation"))
-                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        .accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 8)], spacing: 8) {
-                        reviewLinks
-                    }
-                    .accessibilityElement(children: .contain)
                 }
                 .accessibilityIdentifier("overview-operating-summary")
             }

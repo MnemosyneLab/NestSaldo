@@ -188,6 +188,59 @@ func TestWealthReportArchiveRollbackAndIntegrity(t *testing.T) {
 	requireReportCode(t, err, domain.ErrValidation)
 }
 
+func TestReconciliationPlanReportCheckpoint(t *testing.T) {
+	ctx := t.Context()
+	db, r, c := reportLedger(t)
+	household := c.Source.HouseholdID.String()
+	preview := func(id string) error {
+		return r.SaveReconciliationPlan(ctx, household, "session", id, []byte(`{"action":"pause"}`))
+	}
+	if err := preview("before-first-report"); err != nil {
+		t.Fatal(err)
+	}
+	// An archive containing only an anchor is invalid for backup.
+	if err := db.VerifyWealthReportArchive(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	c.Source, err = r.WealthReportSource(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishReport(t, r, c, 1, true)
+	if _, err := db.SQL.ExecContext(ctx, `CREATE TRIGGER unexpected_plan_write AFTER INSERT ON app_configuration
+		WHEN NEW.key GLOB 'reconciliation.desktop.*' BEGIN UPDATE households SET name='Unexpected'; END`); err != nil {
+		t.Fatal(err)
+	}
+	requireReportCode(t, preview("guarded"), domain.ErrIntegrity)
+	_, err = r.LoadReconciliationPlan(ctx, household, "session", "guarded")
+	requireReportCode(t, err, domain.ErrStalePreview)
+	if _, err := db.SQL.ExecContext(ctx, "DROP TRIGGER unexpected_plan_write"); err != nil {
+		t.Fatal(err)
+	}
+	if err := preview("guarded"); err != nil {
+		t.Fatal(err)
+	}
+	requireReportCode(t, preview("guarded"), domain.ErrConflict)
+	if source, err := r.WealthReportSource(ctx); err != nil || source != c.Source {
+		t.Fatalf("preview or failed registration changed report inputs: %+v %v", source, err)
+	}
+	// Even a lookalike configuration write outside the verified transaction
+	// must invalidate reports and conflict with captured publication tokens.
+	if err := sqlite.NewConfigurationRepository(db).SaveConfiguration("reconciliation.desktop.other", []byte("1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := preview("after-unrelated-write"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = r.PublishWealthReport(ctx, c)
+	requireReportCode(t, err, domain.ErrConflict)
+	rows, err := r.ListWealthReports(ctx)
+	if err != nil || len(rows) != 1 || !rows[0].Stale || rows[0].Impact != (domain.WealthReportImpact{}) {
+		t.Fatalf("unrelated write was masked: %+v %v", rows, err)
+	}
+}
+
 func TestWealthReportArchiveNativeBackupRestore(t *testing.T) {
 	ctx := t.Context()
 	db, r, c := reportLedger(t)

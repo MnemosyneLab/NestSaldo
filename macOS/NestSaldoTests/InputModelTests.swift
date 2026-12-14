@@ -6,6 +6,154 @@ final class InputModelTests: XCTestCase {
     private let english = Locale(identifier: "en_US")
     private let rules = DecimalDraftRules(allowsNegative: true, integerDigits: 24, fractionDigits: 8)
 
+    func testOverviewMonthShortcutRequiresClosedHistoryBeforeThisMonth() {
+        func month(today: String, first: String, last: String?) -> String? {
+            Overview.previousReportMonth(valuationDay: today, origin: first, lastClosed: last)
+                .map(LedgerCalendar(timeZone: .gmt).label)
+        }
+        XCTAssertNil(month(today: "2026-12-13", first: "2026-12-13", last: nil))
+        XCTAssertNil(month(today: "2026-12-13", first: "2026-12-01", last: "2026-12-12"))
+        XCTAssertNil(month(today: "2026-12-13", first: "2026-10-01", last: "2026-10-31"))
+        XCTAssertEqual(month(today: "2026-12-13", first: "2026-11-28", last: "2026-12-12"), "2026-11-01")
+        XCTAssertEqual(month(today: "2027-01-01", first: "2026-12-31", last: "2026-12-31"), "2026-12-01")
+        XCTAssertEqual(month(today: "2024-03-01", first: "2024-02-29", last: "2024-02-29"), "2024-02-01")
+    }
+
+    func testUpcomingSummaryCollapsesOnlyCompleteEmptyWindows() {
+        func clear(_ attention: Int, _ checks: Int, _ scheduled: Int, _ completeness: String = "complete") -> Bool {
+            OverviewOperatingSummary.Upcoming(attention: attention, dataChecks: checks, scheduled: scheduled,
+                                              completeness: completeness, windowStartOn: "2026-12-01",
+                                              windowEndOn: "2026-12-31").isClear
+        }
+        XCTAssertTrue(clear(0, 0, 0))
+        XCTAssertFalse(clear(1, 0, 0))
+        XCTAssertFalse(clear(0, 1, 0))
+        XCTAssertFalse(clear(0, 0, 1))
+        XCTAssertFalse(clear(0, 0, 0, "partial"))
+    }
+
+    func testFilteredMemberShareSeparatesOwnershipFromValuationStatus() throws {
+        let account = LedgerAccount(id: "shared", name: "Savings", accountType: "bank_account",
+                                    balanceSheetRole: "asset", trackingMode: "balance", defaultCurrency: "CNY", iconKey: "",
+                                    institutionId: nil, groupId: nil, note: nil, openedOn: nil, closedOn: nil,
+                                    archivedAt: nil, includeInNetWorth: true)
+        func row(total: String?, share: String?, complete: Bool) -> LedgerAccountRow {
+            LedgerAccountRow(account: account, displayIconKey: "", usesTypeIcon: nil, institutionIconType: nil,
+                             ownership: [.init(memberId: "a", shareBps: 5000), .init(memberId: "b", shareBps: 5000)],
+                             institutionName: nil, groupName: nil, displayValue: nil,
+                             baseValue: total.map { Money(amount: $0, currency: "CNY") },
+                             memberBaseValue: share.map { Money(amount: $0, currency: "CNY") }, complete: complete)
+        }
+        let strings = AppLocalization(.simplifiedChinese)
+        let name: (String) -> String? = { $0 == "a" ? "小林" : "小陈" }
+        let partial = row(total: "100", share: "50", complete: false)
+        let share = try XCTUnwrap(partial.memberShare(for: "a", ownerName: name, strings: strings))
+        XCTAssertEqual(share.label, "小林的份额（50.00%）")
+        XCTAssertEqual(share.amount?.amount, "50")
+        XCTAssertEqual(partial.baseValue?.amount, "100")
+        XCTAssertEqual(partial.listValuationStatus(memberFiltered: true, strings: strings), "估值不完整")
+        XCTAssertEqual(partial.listValuationStatus(memberFiltered: false, strings: strings), strings.text(.partial))
+        XCTAssertNil(partial.memberShare(for: nil, ownerName: name, strings: strings))
+        XCTAssertNil(partial.memberShare(for: "other", ownerName: name, strings: strings))
+
+        let missing = row(total: nil, share: nil, complete: false)
+        let unavailable = try XCTUnwrap(missing.memberShare(for: "a", ownerName: name, strings: strings))
+        XCTAssertEqual(unavailable.label, share.label)
+        XCTAssertNil(unavailable.amount)
+        XCTAssertEqual(missing.listValuationStatus(memberFiltered: true, strings: strings), strings.text(.unavailable))
+        let zero = row(total: "0", share: "0", complete: true)
+        let valued = try XCTUnwrap(zero.memberShare(for: "a", ownerName: name, strings: strings))
+        XCTAssertEqual(valued.label, share.label)
+        XCTAssertEqual(valued.amount?.amount, "0")
+        XCTAssertNil(zero.listValuationStatus(memberFiltered: true, strings: strings))
+    }
+
+    func testAccountReferenceSelectionsStayLocalToTheDraft() throws {
+        let options = try JSONDecoder().decode(AccountFormContext.self, from: Data("""
+            {"accountTypes":[],"currencies":["USD"],"icons":[],"defaultIconsByType":{},"accountCombinations":[],
+             "baseCurrency":"USD","timezone":"UTC","historyStartDate":"2026-12-01","today":"2026-12-14",
+             "members":[],"institutions":[],"groups":[]}
+            """.utf8))
+        var draft = options
+        for kind in DirectoryKind.allCases {
+            let entry = try JSONDecoder().decode(DirectoryEntry.self, from: Data("""
+                {"id":"\(kind.rawValue)","name":"Synthetic","iconKey":""}
+                """.utf8))
+            draft.include(entry, kind: kind)
+            draft.include(entry, kind: kind)
+        }
+        XCTAssertEqual(draft.members.map(\.id), ["member"])
+        XCTAssertEqual(draft.institutions.map(\.id), ["institution"])
+        XCTAssertEqual(draft.groups.map(\.id), ["group"])
+        XCTAssertTrue(options.members.isEmpty && options.institutions.isEmpty && options.groups.isEmpty)
+    }
+
+    @MainActor
+    func testChecksFirstSidebarVisitFollowsBadgeAndPreservesExplicitDestinations() {
+        func checks(reviews: Int, upcoming: Int) -> ChecksNavigation {
+            let navigation = ChecksNavigation()
+            navigation.reviews = .ready(.init(items: [], nextCursor: nil, publishedOn: nil, projectionStatus: "complete",
+                                              summary: .init(actionableRules: reviews, matchedGroups: reviews)))
+            navigation.upcoming = .ready(.init(asOf: "", localDate: "", timezone: "UTC", windowStartOn: "", windowEndOn: "",
+                                               completeness: "complete", scopeWarnings: [],
+                                               counts: .init(attention: upcoming, scheduled: 1, eligible: 0, dataChecks: 0),
+                                               items: [], dataChecks: []))
+            return navigation
+        }
+        let empty = checks(reviews: 0, upcoming: 0)
+        empty.prepareSidebarVisit()
+        XCTAssertEqual(empty.route.section, .reconciliation)
+        XCTAssertEqual(empty.sessionFilter, .completed)
+        let attention = checks(reviews: 0, upcoming: 1)
+        attention.prepareSidebarVisit()
+        XCTAssertEqual(attention.route, ChecksRoute(section: .upcoming, upcomingFilter: .attention))
+        let reviews = checks(reviews: 1, upcoming: 1)
+        reviews.prepareSidebarVisit()
+        XCTAssertEqual(reviews.route.section, .review)
+        reviews.open(.init(section: .reconciliation))
+        reviews.sessionFilter = .all
+        reviews.prepareSidebarVisit()
+        XCTAssertEqual(reviews.route.section, .reconciliation)
+        XCTAssertEqual(reviews.sessionFilter, .all)
+        let direct = checks(reviews: 1, upcoming: 0)
+        let session = ChecksRoute(accountID: "a", sessionID: "s")
+        direct.open(session)
+        direct.prepareSidebarVisit()
+        XCTAssertEqual(direct.route, session)
+    }
+
+    func testReconciliationDistinguishesAccountsEvenWhenOnlyOneWasSelected() throws {
+        let accounts = try JSONDecoder().decode([ReconciliationAccountChoice].self, from: Data("""
+            [{"id":"a","name":"Savings","accountType":"bank_account","currency":"CNY","institutionName":"Bank B",
+              "trackingMode":"balance","displayIconKey":"","usesTypeIcon":false},
+             {"id":"b","name":"Savings","accountType":"brokerage","currency":"CNY","institutionName":"Broker A",
+              "trackingMode":"balance","displayIconKey":"","usesTypeIcon":false},
+             {"id":"c","name":"Reserve","accountType":"bank_account","currency":"CNY","institutionName":"Bank B",
+              "trackingMode":"balance","displayIconKey":"","usesTypeIcon":false}]
+            """.utf8))
+        let strings = AppLocalization(.english)
+        XCTAssertEqual(accounts.map { $0.displayName($0.name, among: accounts, strings: strings) },
+                       ["Savings · Bank B", "Savings · Broker A", "Reserve"])
+        XCTAssertEqual(accounts[0].displayName("Original", among: accounts, strings: strings), "Original · Bank B")
+    }
+
+    func testMaintenanceBlockerOffersManualEntryOnlyForMatchingActionAndDate() throws {
+        let issue = try JSONDecoder().decode(MaintenanceIssue.self, from: Data("""
+            {"id":"quote","kind":"missing_manual_price","severity":"blocking","groupKey":"instrument:e",
+             "targetKey":"instrument:e","action":"manual_entry","instrumentId":"e",
+             "rangeStart":"2026-12-13","rangeEnd":"2026-12-13","executable":false}
+            """.utf8))
+        let blocker = MarketBlocker(targetKey: "instrument:e", code: "manual", reason: "missing_manual_price",
+                                    startDate: "2026-12-13", endDate: "2026-12-13")
+        XCTAssertEqual(blocker.manualIssue(in: [issue])?.id, issue.id)
+        XCTAssertNil(blocker.manualIssue(in: []))
+        let other = MarketBlocker(targetKey: "instrument:d", code: "manual", reason: "missing_manual_price")
+        XCTAssertNil(other.manualIssue(in: [issue]))
+        var differentDay = blocker
+        differentDay.startDate = "2026-12-12"
+        XCTAssertNil(differentDay.manualIssue(in: [issue]))
+    }
+
     func testReconciliationAccountProgressAndSelectionRespectServiceEvidence() throws {
         let work = try JSONDecoder().decode(ReconciliationSession.self, from: Data("""
             {"id":"session","status":"in_progress","startedAt":"","note":"","revision":4,"partial":false,

@@ -249,6 +249,7 @@ struct WealthReportComparison: Decodable, Sendable {
 
 struct WealthReportSeriesComparison: Decodable, Sendable {
     let currency: String
+    let analysisChanges: [WealthReportComparisonMetric]?
     let opening, closing, change: WealthReportAmountComparison
     let fromGrowthRate, toGrowthRate: String?
 }

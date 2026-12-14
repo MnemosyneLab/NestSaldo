@@ -64,7 +64,9 @@ struct ChecksReconciliation: View {
                         }
                         let page = min(navigation.sessionPage, max(0, (filtered.count - 1) / 20))
                         if filtered.isEmpty {
-                            PanelEmptyState(title: strings.reconciliation("empty"), symbol: "clock.arrow.circlepath", minHeight: 56)
+                            PanelEmptyState(title: navigation.sessionFilter == .completed
+                                            ? strings.checks("noCompletedSessions") : strings.checks("noMatchingSessions"),
+                                            symbol: "clock.arrow.circlepath", minHeight: 56)
                         } else {
                             let pageRows = Array(filtered.dropFirst(page * 20).prefix(20))
                             VStack(spacing: 0) {
@@ -437,18 +439,20 @@ struct ChecksReconciliationStart: View {
                         SectionPanel(style: .inset) {
                             VStack(alignment: .leading, spacing: 8) {
                                 ForEach(preview.result.accountWork, id: \.accountId) { account in
+                                    let choice = accounts?.first { $0.id == account.accountId }
+                                    let title = choice?.displayName(account.name, among: accounts ?? [], strings: strings) ?? account.name
                                     let lastSuccess = account.priorSuccessfulAt.nonempty.map(strings.accountDate) ?? strings.reconciliation("never")
                                     LabeledContent {
                                         Text(lastSuccess).monospacedDigit()
                                     } label: {
                                         HStack(spacing: 8) {
-                                            EntityIcon(artwork: accounts?.first { $0.id == account.accountId }?.artwork
+                                            EntityIcon(artwork: choice?.artwork
                                                        ?? DirectoryIcons.accountArtwork("", type: "", usesTypeIcon: false), size: 22)
-                                            Text(account.name)
+                                            Text(title)
                                         }
                                     }
                                     .accessibilityElement(children: .ignore)
-                                    .accessibilityLabel(account.name)
+                                    .accessibilityLabel(title)
                                     .accessibilityValue([strings.reconciliation("lastSuccess"), lastSuccess].joined(separator: ", "))
                                     .accessibilityIdentifier("tasks-start-review-account-" + account.accountId)
                                 }
@@ -463,6 +467,7 @@ struct ChecksReconciliationStart: View {
                                     EntitySearchOption(id: $0.id, title: $0.name, detail: $0.subtitle(strings))
                                 }, selection: $selection, strings: strings, accessibilityID: "tasks-start-accounts",
                                                    searchPrompt: strings.checks("searchAccounts"), maximumSelections: 100,
+                                                   selectionCountKey: "catalog.tasks.selectedAccounts",
                                                    optionArtwork: { option in
                                     accounts.first { $0.id == option.id }?.artwork
                                 })
@@ -499,7 +504,7 @@ struct ChecksReconciliationStart: View {
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
                 if preview != nil {
-                    Text(strings.catalog("catalog.inputSelectedCount", strings.count(selection.count)))
+                    Text(strings.checks("selectedAccounts", strings.count(selection.count)))
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 if accounts == nil && !busy {
@@ -571,6 +576,15 @@ extension ReconciliationAccountChoice {
         DirectoryIcons.accountArtwork(displayIconKey, type: accountType,
                                       institutionID: institutionId, institutionIconType: institutionIconType,
                                       usesTypeIcon: usesTypeIcon)
+    }
+
+    func displayName(_ recordedName: String, among choices: some Collection<ReconciliationAccountChoice>,
+                     strings: AppLocalization) -> String {
+        let duplicates = choices.filter { $0.id != id && $0.name == name }
+        guard !duplicates.isEmpty else { return recordedName }
+        let needsDetail = duplicates.contains { $0.institutionName == institutionName }
+        return disambiguatedAccountName(recordedName, institution: needsDetail ? subtitle(strings) : institutionName,
+                                        group: subtitle(strings), hasDuplicateName: true)
     }
 
     func subtitle(_ strings: AppLocalization) -> String {

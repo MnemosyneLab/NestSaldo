@@ -13,9 +13,10 @@ import (
 
 type ListRowDTO struct {
 	wire.AccountRecordDTO
-	DisplayValue *wire.AccountDisplayValueDTO `json:"displayValue,omitempty"`
-	BaseValue    *wire.MoneyView              `json:"baseValue,omitempty"`
-	Complete     bool                         `json:"complete"`
+	DisplayValue    *wire.AccountDisplayValueDTO `json:"displayValue,omitempty"`
+	BaseValue       *wire.MoneyView              `json:"baseValue,omitempty"`
+	MemberBaseValue *wire.SignedMoneyView        `json:"memberBaseValue,omitempty"`
+	Complete        bool                         `json:"complete"`
 }
 
 func (s *Service) ListRows(ctx context.Context, request AccountFilterRequest) ([]ListRowDTO, error) {
@@ -37,11 +38,36 @@ func fromAccountViews(views []application.AccountView) []ListRowDTO {
 		if valuation := view.Valuation; valuation != nil {
 			row.DisplayValue = wire.FromAccountDisplayValue(valuation.DisplayValue)
 			row.BaseValue = wire.FromMoneyView(valuation.BaseValue)
+			row.MemberBaseValue = wire.FromSignedMoneyView(view.MemberBaseValue)
 			row.Complete = valuation.Complete
 		}
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+type OwnershipPreviewDTO struct {
+	wire.OwnershipShareDTO
+	OpeningAmount *wire.MoneyView `json:"openingAmount,omitempty"`
+}
+
+func PreviewOwnership(request CreateAccountRequest) ([]OwnershipPreviewDTO, error) {
+	input, err := request.toApplicationInput()
+	if err != nil {
+		return nil, apierror.Wrap(err)
+	}
+	shares, err := application.PreviewAccountOwnership(input)
+	if err != nil {
+		return nil, apierror.Wrap(err)
+	}
+	result := make([]OwnershipPreviewDTO, len(shares))
+	for i, share := range shares {
+		result[i] = OwnershipPreviewDTO{
+			OwnershipShareDTO: wire.FromOwnershipShare(share.OwnershipShare),
+			OpeningAmount:     wire.FromMoneyView(share.OpeningAmount),
+		}
+	}
+	return result, nil
 }
 
 type DetailDTO struct {

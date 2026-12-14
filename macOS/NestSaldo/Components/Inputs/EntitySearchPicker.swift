@@ -26,6 +26,7 @@ struct EntitySearchPicker: View {
     let optionStatus: ((EntitySearchOption) -> (label: String, symbol: String)?)?
     let presentation: Binding<Bool>?
     private let selection: Selection
+    private var selectionCountKey = "catalog.inputSelectedCount"
 
     @Environment(\.fillsFormControlColumn) private var fillsColumn
     @Environment(\.themePalette) private var palette
@@ -52,6 +53,7 @@ struct EntitySearchPicker: View {
     init(title: String, options: [EntitySearchOption], selection: Binding<Set<String>>, strings: AppLocalization,
          accessibilityID: String, searchPrompt: String? = nil, resultsLabel: String? = nil,
          emptySelectionTitle: String? = nil, allowsClearing: Bool = true, maximumSelections: Int? = nil,
+         selectionCountKey: String = "catalog.inputSelectedCount",
          optionArtwork: ((EntitySearchOption) -> EntityIcon.Artwork?)? = nil,
          optionStatus: ((EntitySearchOption) -> (label: String, symbol: String)?)? = nil,
          presentation: Binding<Bool>? = nil) {
@@ -59,6 +61,7 @@ struct EntitySearchPicker: View {
                   strings: strings, accessibilityID: accessibilityID, searchPrompt: searchPrompt, resultsLabel: resultsLabel,
                   emptySelectionTitle: emptySelectionTitle, allowsClearing: allowsClearing, optionArtwork: optionArtwork,
                   optionStatus: optionStatus, presentation: presentation)
+        self.selectionCountKey = selectionCountKey
     }
 
     private init(title: String, options: [EntitySearchOption], selection: Selection, strings: AppLocalization,
@@ -186,7 +189,7 @@ struct EntitySearchPicker: View {
     }
 
     private func selectedCount(_ count: Int) -> String {
-        strings.catalog("catalog.inputSelectedCount", strings.count(count))
+        strings.catalog(selectionCountKey, strings.count(count))
     }
 
     private func prepare() {
@@ -574,8 +577,10 @@ extension EntitySearchPicker {
             selection: selection,
             strings: strings,
             accessibilityID: accessibilityID,
+            searchPrompt: kind == .member ? strings.account("edit.searchOwners") : nil,
             emptySelectionTitle: emptySelectionTitle,
             allowsClearing: allowsClearing,
+            selectionCountKey: kind == .member ? "catalog.account.edit.ownerCount" : "catalog.inputSelectedCount",
             optionArtwork: { byID[$0.id].map { DirectoryIcons.directoryArtwork($0, kind: kind) } }
         )
     }

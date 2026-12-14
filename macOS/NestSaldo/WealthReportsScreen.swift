@@ -14,6 +14,8 @@ extension AppLocalization {
 }
 
 extension WealthReportRow {
+    var canCreate: Bool { period.available && !period.preview && version == 0 }
+
     var reportState: String {
         if period.preview { return "preview" }
         if version == 0 { return "missing" }
@@ -106,11 +108,19 @@ final class WealthReportsNavigation: ObservableObject {
         var state = "all"
         var weekRule: String?
         var periodID: String?
-        var lastMonthRequested = false
+        var noLastMonth = false
     }
+
+    struct ListScope: Equatable {
+        let paths: LedgerPaths
+        let weekStart: String
+    }
+
+    typealias ListRead = KeyedRead<ListScope, Int, WealthReportList>
 
     struct Generation {
         var total: Int
+        var singlePeriodID: String?
         var changed = 0
         var unchanged = 0
         var failed: [WealthReportPeriod] = []
@@ -132,17 +142,57 @@ final class WealthReportsNavigation: ObservableObject {
                         snapshot: VisitSnapshot(self, \.selection, \.reading, \.indexOffset, \.detailOffset))
     }
 
-    func openLastMonth() {
-        selection = Selection(lastMonthRequested: true)
-        reading = Reading()
+    // Only the explicit Overview action may generate the month printed on
+    // its button. The request never participates in back/forward snapshots.
+    private var requestedMonth: String?
+
+    func openMonth(_ start: String, paths: LedgerPaths) {
+        prepare(paths)
+        selection = Selection()
+        open(nil)
         indexOffset = 0
-        detailOffset = 0
+        requestedMonth = start
+    }
+
+    func takeMonthRequest(for paths: LedgerPaths) -> String? {
+        guard owner == paths else { return nil }
+        defer { requestedMonth = nil }
+        return requestedMonth
+    }
+
+    func cancelMonthRequest() {
+        requestedMonth = nil
+    }
+
+    func loadList(_ task: ReportReadTask<ListScope>, into read: Binding<ListRead>,
+                  operation: () async throws -> WealthReportList) async {
+        let scope = task.scope
+        prepare(scope.paths)
+        await task.load(read, operation: operation)
+        // A failed refresh can leave a previous list on screen. Keep the
+        // requested month for a retry until the current read succeeds.
+        let result = read.wrappedValue
+        guard !Task.isCancelled, owner == scope.paths, revision == task.revision,
+              !result.failed(for: scope, revision: task.revision),
+              result.hasValue(for: scope, revision: task.revision),
+              let list = result.value(for: scope, revision: task.revision) else { return }
+        reconcileWeeks(list.rows, weekStart: scope.weekStart)
+        guard let month = takeMonthRequest(for: scope.paths), selection.periodID == nil,
+              selection.kind == "month" else { return }
+        let row = list.rows.first { $0.period.kind == "month" && $0.period.start == month && !$0.period.preview }
+        selection.noLastMonth = row == nil
+        openOrCreate(row, paths: scope.paths)
+    }
+
+    func isGenerating(_ period: WealthReportPeriod) -> Bool {
+        busy && generation?.singlePeriodID == period.id
     }
 
     func prepare(_ paths: LedgerPaths) {
         guard owner != paths else { return }
         if owner != nil {
-            selection = Selection(lastMonthRequested: selection.lastMonthRequested)
+            selection = Selection()
+            requestedMonth = nil
             reading = Reading()
             indexOffset = 0
             detailOffset = 0
@@ -154,10 +204,24 @@ final class WealthReportsNavigation: ObservableObject {
 
     func open(_ row: WealthReportRow?) {
         selection.periodID = row?.period.id
-        selection.lastMonthRequested = false
+        requestedMonth = nil
         reading = Reading()
         detailOffset = 0
         if !busy { generation = nil }
+    }
+
+    func step(to row: WealthReportRow) {
+        let previous = reading
+        open(row)
+        reading.currency = previous.currency
+        reading.metric = previous.metric
+    }
+
+    // Creation is limited to explicit create actions. Restoring a visit, stepping
+    // through periods and viewing a stale report must never write an archive.
+    func openOrCreate(_ row: WealthReportRow?, paths: LedgerPaths) {
+        open(row)
+        if let row, row.canCreate { generate([row.period], paths: paths, single: true) }
     }
 
     // Go lists all weeks for the current preference and only saved weeks for
@@ -178,10 +242,10 @@ final class WealthReportsNavigation: ObservableObject {
     }
 
     // A batch commits one report at a time. Stopping does not roll back published versions.
-    func generate(_ rows: [WealthReportPeriod], paths: LedgerPaths, single: Bool = false) {
+    func generate(_ rows: [WealthReportPeriod], paths: LedgerPaths, single: Bool = false, comparingTo previous: Int? = nil) {
         guard !busy, !rows.isEmpty, paths == owner else { return }
         busy = true
-        generation = Generation(total: rows.count)
+        generation = Generation(total: rows.count, singlePeriodID: single ? rows.first?.id : nil)
         Task { [weak self] in
             for period in rows {
                 guard self?.owner == paths, self?.generation?.cancelled == false else { break }
@@ -189,8 +253,13 @@ final class WealthReportsNavigation: ObservableObject {
                     let result = try await WealthReportsClient.generate(paths, period)
                     guard let self, self.owner == paths else { return }
                     if result.changed { generation?.changed += 1 } else { generation?.unchanged += 1 }
-                    if single, selection.periodID == period.id {
+                    if single, selection.periodID == period.id, reading.pinnedVersion == nil {
                         reading.followLatest()
+                        if result.changed, let previous, result.versions.contains(previous), previous != result.version {
+                            reading.compare = true
+                            reading.comparisonVersion = previous
+                            detailOffset = 0
+                        }
                     }
                 } catch {
                     guard let self, self.owner == paths else { return }
@@ -216,14 +285,10 @@ struct WealthReportsScreen: View {
     let openAccount: (String) -> Void
     let openMaintenance: (MarketTarget?, WealthHistoryRange?) -> Void
 
-    private struct Scope: Equatable {
-        let paths: LedgerPaths
-        let weekStart: String
-    }
+    private typealias Scope = WealthReportsNavigation.ListScope
 
-    @State private var listRead = KeyedRead<Scope, Int, WealthReportList>()
+    @State private var listRead = WealthReportsNavigation.ListRead()
     @State private var batch: ReportBatchMode?
-    @State private var noLastMonth = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.calendar) private var ledgerCalendar
 
@@ -262,14 +327,9 @@ struct WealthReportsScreen: View {
                     }
                 }
                 .task(id: task) {
-                    navigation.prepare(scope.paths)
-                    await task.load($listRead) { try await WealthReportsClient.list(scope.paths, weekStart: scope.weekStart) }
-                    guard !Task.isCancelled, let list else { return }
-                    navigation.reconcileWeeks(list.rows, weekStart: scope.weekStart)
-                    guard selection.lastMonthRequested else { return }
-                    let row = list.rows.first { $0.period.kind == "month" && !$0.period.preview }
-                    noLastMonth = row == nil
-                    navigation.open(row)
+                    await navigation.loadList(task, into: $listRead) {
+                        try await WealthReportsClient.list(scope.paths, weekStart: scope.weekStart)
+                    }
                 }
                 .sheet(item: $batch) { mode in
                     if let list {
@@ -346,7 +406,7 @@ struct WealthReportsScreen: View {
                     }
                     .disabled(navigation.busy)
                 }
-                if noLastMonth {
+                if selection.noLastMonth {
                     Text(strings.wealthReport("noLastMonth")).foregroundStyle(.secondary)
                 }
                 if let preview = rows.first(where: { $0.period.preview }) {
@@ -395,7 +455,7 @@ struct WealthReportsScreen: View {
         .onChange(of: selection.kind) {
             navigation.selection.year = ""
             navigation.selection.state = "all"
-            noLastMonth = false
+            navigation.selection.noLastMonth = false
         }
     }
 
@@ -433,7 +493,7 @@ struct WealthReportsScreen: View {
     private func reportRow(_ row: WealthReportRow) -> some View {
         let period = row.period
         return Button {
-            navigation.open(row)
+            if let paths { navigation.openOrCreate(row, paths: paths) }
         } label: {
             HStack(spacing: 8) {
                 ViewThatFits(in: .horizontal) {
@@ -455,7 +515,7 @@ struct WealthReportsScreen: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(!period.available)
+        .disabled(!period.available || (row.canCreate && navigation.busy))
         .accessibilityIdentifier("wealth-report-" + period.kind + "-" + period.start)
     }
 
@@ -504,7 +564,10 @@ struct WealthReportsScreen: View {
     }
 
     @ViewBuilder private func generationNotice(_ paths: LedgerPaths) -> some View {
-        if let progress = navigation.generation {
+        if let progress = navigation.generation,
+           navigation.busy || !progress.failed.isEmpty || progress.total > 1 ||
+            (currentRow?.stale != true && navigation.reading.pinnedVersion == nil &&
+             (progress.singlePeriodID == nil || progress.singlePeriodID == currentRow?.id)) {
             VStack(alignment: .leading, spacing: 8) {
                 if navigation.busy {
                     HStack {

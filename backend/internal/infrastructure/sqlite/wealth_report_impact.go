@@ -156,9 +156,9 @@ func (j *reportJournal) observe(table, op, id, at string, raw []byte) bool {
 	return true
 }
 
-// Read only the contiguous tail after the previous publication's physical
-// revision. Our own body/index writes have already been verified and folded
-// away. No other app_configuration write can be skipped.
+// Read only the contiguous tail after the previous checkpoint's physical
+// revision. Known metadata writes were already verified in their own
+// transactions. No app_configuration write in this tail can be skipped.
 func readReportImpact(ctx context.Context, tx *sql.Tx, saved, state reportAnchor) (reportImpact, error) {
 	if saved.Resolver == "" || saved.Resolver != state.Resolver || state.Physical-saved.Physical > financialJournalMaxRetained {
 		return reportImpact{}, nil

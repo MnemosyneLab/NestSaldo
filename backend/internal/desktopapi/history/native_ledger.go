@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/account"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/catalog"
@@ -52,6 +53,8 @@ type LedgerOptionsDTO struct {
 	CommandKinds             []ChangeCommandKind     `json:"commandKinds"`
 	MoneyInReasons           []string                `json:"moneyInReasons"`
 	MoneyOutReasons          []string                `json:"moneyOutReasons"`
+	RecordedIncomeReasons    []string                `json:"recordedIncomeReasons"`
+	RecordedSpendingReasons  []string                `json:"recordedSpendingReasons"`
 	ValueUpdateReasons       []string                `json:"valueUpdateReasons"`
 	LiabilityIncreaseReasons []string                `json:"liabilityIncreaseReasons"`
 	LiabilityDecreaseReasons []string                `json:"liabilityDecreaseReasons"`
@@ -99,11 +102,19 @@ func (s *Service) LedgerOptions(ctx context.Context) (LedgerOptionsDTO, error) {
 		Accounts: accounts, Instruments: instruments, Holdings: positions, InstrumentTypes: choices.InstrumentTypes, Currencies: choices.Currencies,
 		ActivityKinds: activityKinds, CommandKinds: slices.Clone(nativeCommandKinds),
 		MoneyInReasons: choices.MoneyInReasons, MoneyOutReasons: choices.MoneyOutReasons, ValueUpdateReasons: choices.ValueUpdateReasons,
+		RecordedIncomeReasons:    recordedReasons(choices.MoneyInReasons, domain.ActivityCashIn, domain.BucketIncome),
+		RecordedSpendingReasons:  recordedReasons(choices.MoneyOutReasons, domain.ActivityCashOut, domain.BucketSpending),
 		LiabilityIncreaseReasons: slices.DeleteFunc(choices.LiabilityIncreaseReasons, isCardReason),
 		LiabilityDecreaseReasons: slices.DeleteFunc(choices.LiabilityDecreaseReasons, isCardReason),
 		BaseCurrency:             household.BaseCurrency.String(), Timezone: origin.Timezone,
 		HistoryStartDate: origin.StartedAt.In(location).Format(time.DateOnly), Today: time.Now().In(location).Format(time.DateOnly),
 	}, nil
+}
+
+func recordedReasons(reasons []string, kind domain.ActivityKind, bucket domain.AttributionBucket) []string {
+	return slices.DeleteFunc(slices.Clone(reasons), func(reason string) bool {
+		return application.OrdinaryCashFlowBucket(kind, domain.ActivityReason(reason)) != bucket
+	})
 }
 
 func (s *Service) ledgerInstrumentOptions(ctx context.Context) ([]ledgerInstrument, error) {

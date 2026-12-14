@@ -24,7 +24,7 @@ final class ChecksNavigation: ObservableObject {
     }
 
     @Published var route = ChecksRoute()
-    @Published var sessionFilter = SessionFilter.all
+    @Published var sessionFilter = SessionFilter.completed
     @Published var sessionPage = 0
     @Published var sessionScrollID: String?
     @Published var reconciliationSelection: [String: String] = [:]
@@ -43,6 +43,22 @@ final class ChecksNavigation: ObservableObject {
     private var paths: LedgerPaths?
     private var reads: [ChecksSection: Task<Void, Never>] = [:]
     private var upcomingReadAt: Date?
+    private var hasVisited = false
+
+    func prepareSidebarVisit() {
+        guard !hasVisited else { return }
+        hasVisited = true
+        guard let sidebarCount, sidebarCount > 0 else { return }
+        route = (count(.review) ?? 0) > 0
+            ? ChecksRoute(section: .review)
+            : ChecksRoute(section: .upcoming, upcomingFilter: .attention)
+    }
+
+    func open(_ destination: ChecksRoute) {
+        hasVisited = true
+        if destination.section != route.section { reviewSelection = nil }
+        route = destination
+    }
 
     var openCount: Int? {
         sessions.value?.filter { $0.status == "in_progress" || $0.status == "paused" }.count
@@ -75,7 +91,8 @@ final class ChecksNavigation: ObservableObject {
         self.paths = paths
         upcomingReadAt = nil
         route = .init()
-        sessionFilter = .all
+        hasVisited = false
+        sessionFilter = .completed
         sessionPage = 0
         sessionScrollID = nil
         reconciliationSelection = [:]

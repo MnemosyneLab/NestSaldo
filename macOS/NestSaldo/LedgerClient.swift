@@ -226,6 +226,7 @@ struct LedgerFormContext: Decodable, Sendable {
     let instrumentTypes: [String]?
     let holdings: [Holding]?
     let currencies, activityKinds, commandKinds, moneyInReasons, moneyOutReasons, valueUpdateReasons: [String]
+    let recordedIncomeReasons, recordedSpendingReasons: [String]?
     let liabilityIncreaseReasons, liabilityDecreaseReasons: [String]?
     let baseCurrency, timezone, historyStartDate, today: String
 

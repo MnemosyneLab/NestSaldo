@@ -55,8 +55,17 @@ enum WealthHistoryBridgeChecks {
         let from = try label(context, offset: 10)
         let to = try label(context, offset: 11)
         let comparison = try await WealthHistoryClient.overview(paths, .init(date: from, compareTo: to))
+        let reversed = try await WealthHistoryClient.overview(paths, .init(date: to, compareTo: from))
+        let single = try await WealthHistoryClient.overview(paths, .init(date: from))
+        let withToday = try await WealthHistoryClient.overview(paths, .init(date: from, compareTo: "current"))
         let graph = try await WealthHistoryClient.series(paths, .init(from: from, to: to))
         let current = try await WealthHistoryClient.overview(paths, .init(date: "current"))
+        let changes = WealthHistoryRange(from: to, to: to)
+        try require(comparison.assetChangesRange == changes && reversed.assetChangesRange == changes &&
+                    single.assetChangesRange == WealthHistoryRange(from: from, to: from) &&
+                    withToday.assetChangesRange == WealthHistoryRange(from: to, to: context.lastClosedDate) &&
+                    current.assetChangesRange == nil,
+                    "Asset Changes must use the displayed cutoffs and exclude today's unclosed movement")
         guard let dates = context.dates else { throw WealthCheckFailure(description: "Missing ledger calendar") }
         let closingDay = dates.day(to).map(dates.singleDay)
         for (left, right) in [(from, to), (to, from)] {

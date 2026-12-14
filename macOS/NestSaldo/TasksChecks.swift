@@ -144,9 +144,6 @@ struct TasksChecksScreen: View {
 
     private var filters: [AppliedPageFilter] {
         switch navigation.route.section {
-        case .reconciliation where navigation.sessionFilter != .all:
-            [.init(id: "task-session-status", label: strings.checks("status"),
-                   value: strings.reconciliation("status." + navigation.sessionFilter.rawValue), remove: clearFilter)]
         case .review:
             reviewChips
         default: []
@@ -155,8 +152,7 @@ struct TasksChecksScreen: View {
 
     private func clearFilter() {
         switch navigation.route.section {
-        case .reconciliation: navigation.sessionFilter = .all; navigation.sessionPage = 0
-        case .upcoming: break
+        case .reconciliation, .upcoming: break
         case .review: navigation.reviewFilter = .init(); navigation.reviewCursors = [""]
         }
     }

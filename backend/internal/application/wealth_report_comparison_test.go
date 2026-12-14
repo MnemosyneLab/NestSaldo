@@ -187,3 +187,36 @@ func TestWealthReportComparisonNeverSubtractsAcrossCurrencies(t *testing.T) {
 		t.Fatal("duplicate currency series must not be silently overwritten")
 	}
 }
+
+func TestWealthReportComparisonShowsReclassificationWithoutChangingBalance(t *testing.T) {
+	t.Parallel()
+	money := func(value string) *domain.MoneyView { return &domain.MoneyView{Currency: "CNY", Amount: value} }
+	before := WealthReportAnalysis{Status: domain.CompletenessOK, AttributionGap: money("0"), Income: money("0"), Savings: money("0"),
+		Expenses: money("0"), Drivers: []WealthReportDriver{{Key: "external_flow", Money: money("8000")}}}
+	after := before
+	after.Income, after.Savings = money("8000"), money("8000")
+	after.Drivers = []WealthReportDriver{{Key: "income", Money: money("8000")}}
+	rows, err := compareArchivedAnalysis(before, after, "CNY")
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("changes: %+v, %v", rows, err)
+	}
+	for i, k := range []string{"income", "savings", "driver.external_flow"} {
+		expected := "8000"
+		if i == 2 {
+			expected = "-8000"
+		}
+		if rows[i].Key != k || rows[i].Delta == nil || *rows[i].Delta != expected {
+			t.Fatalf("%s: %+v", k, rows[i])
+		}
+	}
+	after.Status = domain.CompletenessPartial
+	rows, err = compareArchivedAnalysis(before, after, "CNY")
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("partial changes: %+v, %v", rows, err)
+	}
+	for _, row := range rows {
+		if row.Current != nil || row.Delta != nil {
+			t.Fatalf("unverified value treated as zero: %+v", row)
+		}
+	}
+}
