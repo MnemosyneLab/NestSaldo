@@ -390,7 +390,7 @@ struct AppSidebar: View {
     }
 
     private func openChangesFromReturns(_ query: AssetChangesQuery) {
-        navigate(.assetChanges) { assetChangesNavigation.openFromReturns(query) }
+        navigate(.assetChanges) { assetChangesNavigation.openLinkedQuery(query) }
     }
 
     private func openReturnsLedger(_ hint: ReturnAnalysisContributionItem.HistoryHint) {

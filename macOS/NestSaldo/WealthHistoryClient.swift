@@ -212,6 +212,17 @@ struct WealthHistoryOverview: Decodable, Sendable {
     let categories: [WealthHistoryCategory]?
     let leftSnapshot, rightSnapshot: WealthHistorySnapshot?
     let reconciliation: WealthHistoryReconciliation?
+
+    // Both the household and account actions describe the displayed cutoffs.
+    // A range carried in from another page may include unrelated transactions.
+    var assetChangesRange: WealthHistoryRange? {
+        guard let zone = TimeZone(identifier: timezone) else { return nil }
+        let dates = LedgerCalendar(timeZone: zone)
+        guard let interval = WealthHistoryRange.activityDays(
+            on: left.date, comparedTo: right?.date, through: lastClosedDate, in: dates
+        ) else { return nil }
+        return WealthHistoryRange(from: dates.label(interval.start), to: dates.label(interval.end))
+    }
 }
 
 enum WealthHistoryClient {

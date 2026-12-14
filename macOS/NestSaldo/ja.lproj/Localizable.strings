@@ -1628,8 +1628,8 @@
 "catalog.assetChanges.chooseScopeHint" = "増減を計算する対象を選んでください。";
 "catalog.assetChanges.closedEmpty" = "この期間に締め済みの日がありません";
 "catalog.assetChanges.closedEmptyHint" = "日付の選択欄から締め済みの期間を選んでください。今日の推定評価額は「資産の履歴」で確認できます。";
-"catalog.assetChanges.openPeriodChanges" = "この期間の増減を表示";
-"catalog.assetChanges.openAccountChanges" = "口座の増減を表示";
+"catalog.assetChanges.openPeriodChanges" = "資産の増減を表示 · %@";
+"catalog.assetChanges.openAccountChanges" = "口座の増減を表示 · %@";
 "catalog.assetChanges.baseCurrency" = "基準通貨 · %@";
 "catalog.assetChanges.nativeCurrency" = "元の通貨";
 "catalog.assetChanges.cashIncluded" = "収益率は現金を含む";

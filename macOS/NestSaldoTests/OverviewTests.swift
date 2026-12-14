@@ -405,3 +405,29 @@ private final class ControlledRead<Input: Sendable, Output: Sendable> {
         return await withCheckedContinuation { waiting = $0 }
     }
 }
+
+extension OverviewTests {
+    @MainActor
+    func testHistoryLinkRetainsExactClosedDaysAcrossContextRefresh() {
+        let navigation = AssetChangesNavigation()
+        func context(through last: String) -> AssetChangesContext {
+            AssetChangesContext(timezone: "UTC", originDate: "2026-10-29", today: "2026-12-01",
+                                lastClosedDate: last, baseCurrency: "CNY", defaultFrom: "2026-11-01",
+                                defaultTo: last, maxDays: 36600, scopeKinds: ["household", "account"],
+                                accounts: [], instruments: [], members: [], currencies: ["CNY"],
+                                assetClasses: [], presets: nil)
+        }
+        let days = WealthHistoryRange(from: "2026-11-27", to: "2026-11-30")
+        navigation.openLinkedQuery(.init(from: "2026-11-01", to: "2026-11-07"))
+        navigation.openFromHistory(days, account: nil)
+        navigation.setContext(context(through: "2026-11-29"))
+        XCTAssertNil(navigation.readyQuery)
+        XCTAssertEqual(navigation.query.range, days)
+        navigation.setContext(context(through: "2026-11-30"))
+        XCTAssertEqual(navigation.readyQuery?.range, days)
+        navigation.openFromHistory(days, account: "savings")
+        XCTAssertEqual(navigation.query.scopeKind, "account")
+        XCTAssertEqual(navigation.query.scopeId, "savings")
+        XCTAssertEqual(navigation.readyQuery?.range, days)
+    }
+}

@@ -1582,8 +1582,8 @@
 "catalog.assetChanges.chooseScopeHint" = "Choose a scope before calculating its changes.";
 "catalog.assetChanges.closedEmpty" = "No closed days in this period";
 "catalog.assetChanges.closedEmptyHint" = "Choose a closed period in the date control. Today’s estimate is available in Wealth History.";
-"catalog.assetChanges.openPeriodChanges" = "View Changes in This Period";
-"catalog.assetChanges.openAccountChanges" = "View Account Changes";
+"catalog.assetChanges.openPeriodChanges" = "View Asset Changes · %@";
+"catalog.assetChanges.openAccountChanges" = "View Account Changes · %@";
 "catalog.assetChanges.baseCurrency" = "Base currency · %@";
 "catalog.assetChanges.nativeCurrency" = "Original currency";
 "catalog.assetChanges.cashIncluded" = "Return rates include cash";

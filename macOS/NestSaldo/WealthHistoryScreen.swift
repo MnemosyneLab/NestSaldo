@@ -329,9 +329,15 @@ struct WealthHistoryScreen: View {
                 Button(strings.history("swapDays")) { navigation.swapDays() }
                     .accessibilityIdentifier("history-swap-days")
             }
-            if let range = navigation.range {
-                Button(strings.asset("openPeriodChanges")) { openAssetChanges(range, nil) }
+            if let result = visibleOverview {
+                if let range = result.assetChangesRange {
+                    Button(strings.asset("openPeriodChanges", strings.assetPeriod(range))) {
+                        openAssetChanges(range, nil)
+                    }
                     .accessibilityIdentifier("wealth-history-open-asset-changes")
+                } else {
+                    Text(strings.asset("closedEmpty"))
+                }
             }
         }
         .accessibilityIdentifier("history-more-actions")
@@ -1045,11 +1051,8 @@ struct WealthHistoryScreen: View {
             Button(strings.history("openInstrument")) { handoff { openInstrument(row.instrumentId) } }
                 .accessibilityIdentifier("history-open-instrument")
         }
-        if let dates = navigation.context?.dates,
-           let range = WealthHistoryRange.activityDays(on: result.left.date, comparedTo: result.right?.date,
-                                                       through: result.lastClosedDate, in: dates) {
-            Button(strings.asset("openAccountChanges")) {
-                let period = WealthHistoryRange(from: dates.label(range.start), to: dates.label(range.end))
+        if let period = result.assetChangesRange {
+            Button(strings.asset("openAccountChanges", strings.assetPeriod(period))) {
                 handoff { openAssetChanges(period, row.accountId) }
             }
             .accessibilityIdentifier("wealth-history-account-changes")
