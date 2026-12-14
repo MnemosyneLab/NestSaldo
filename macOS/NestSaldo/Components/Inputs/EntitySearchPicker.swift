@@ -26,6 +26,7 @@ struct EntitySearchPicker: View {
     let optionStatus: ((EntitySearchOption) -> (label: String, symbol: String)?)?
     let presentation: Binding<Bool>?
     private let selection: Selection
+    private var selectionCountKey = "catalog.inputSelectedCount"
 
     @Environment(\.fillsFormControlColumn) private var fillsColumn
     @Environment(\.themePalette) private var palette
@@ -186,7 +187,7 @@ struct EntitySearchPicker: View {
     }
 
     private func selectedCount(_ count: Int) -> String {
-        strings.catalog("catalog.inputSelectedCount", strings.count(count))
+        strings.catalog(selectionCountKey, strings.count(count))
     }
 
     private func prepare() {
@@ -568,16 +569,19 @@ extension EntitySearchPicker {
                 detail: entryDetail?(entry) ?? (entry.archived ? strings.directory("archived") : "")
             )
         }
-        return EntitySearchPicker(
+        var picker = EntitySearchPicker(
             title: title,
             options: options,
             selection: selection,
             strings: strings,
             accessibilityID: accessibilityID,
+            searchPrompt: kind == .member ? strings.account("edit.searchOwners") : nil,
             emptySelectionTitle: emptySelectionTitle,
             allowsClearing: allowsClearing,
             optionArtwork: { byID[$0.id].map { DirectoryIcons.directoryArtwork($0, kind: kind) } }
         )
+        if kind == .member { picker.selectionCountKey = "catalog.account.edit.ownerCount" }
+        return picker
     }
 
     enum AnalysisEntityKind {

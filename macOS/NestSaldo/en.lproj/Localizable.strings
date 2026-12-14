@@ -2620,3 +2620,15 @@
 "catalog.ledger.entry.reportSpending" = "Counts as spending in wealth reports.";
 "catalog.ledger.entry.reportOutsideCashFlow" = "Excluded from recorded income and spending in wealth reports.";
 "catalog.ledger.entry.reportExcludedAccount" = "This account is currently excluded from household net worth.";
+
+"catalog.account.edit.ownerCount" = "%1$@ selected";
+"catalog.account.edit.chooseOwners" = "Choose owners";
+"catalog.account.edit.searchOwners" = "Search by member name";
+"catalog.account.edit.equalShares" = "Split equally";
+"catalog.account.edit.byPercentage" = "Custom percentages";
+"catalog.account.memberScope" = "This list shows accounts the member owns. Overview counts only their share of assets included in net worth.";
+"catalog.account.accountTotal" = "Total of full balances";
+"catalog.account.knownAccountTotal" = "Known account subtotal";
+"catalog.account.fullAmount" = "Full account value";
+"catalog.account.memberShare" = "%1$@’s share (%2$@)";
+"catalog.account.knownMemberShare" = "%1$@’s known share (%2$@)";

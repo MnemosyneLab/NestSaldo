@@ -58,6 +58,96 @@ func TestNativeAccountOptionsUseOnboardingDefaults(t *testing.T) {
 	}
 }
 
+func TestNativeMemberFilterPreservesFullAccountAndInstitutionAmounts(t *testing.T) {
+	ctx := t.Context()
+	app, members := onboardedApp(t)
+	service := account.NewService(app)
+	request := account.CreateAccountRequest{
+		Name: "Shared bank", AccountType: "bank_account", BalanceSheetRole: "asset", TrackingMode: "balance",
+		DefaultCurrency: "USD", InitialAmount: "100000", IncludeInNetWorth: true,
+		OwnerIDs: []string{members[0].ID, members[1].ID},
+	}
+	preview, err := account.PreviewOwnership(request)
+	if err != nil || len(preview) != 2 {
+		t.Fatalf("preview = %+v, %v", preview, err)
+	}
+	if _, err := service.CreateAccount(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	for i, member := range members {
+		list, err := service.GroupedRows(ctx, account.GroupedListRequest{Filter: account.AccountFilterRequest{MemberID: &member.ID}})
+		if err != nil || len(list.Rows) != 1 || len(list.Groups) != 1 {
+			t.Fatalf("member list = %+v, %v", list, err)
+		}
+		row, group := list.Rows[0], list.Groups[0]
+		if preview[i].MemberID != member.ID || preview[i].ShareBPS != 5000 ||
+			preview[i].OpeningAmount == nil || preview[i].OpeningAmount.Amount != "50000" ||
+			row.MemberBaseValue == nil || row.MemberBaseValue.Amount != "50000" || row.MemberBaseValue.Currency != "USD" ||
+			row.BaseValue == nil || row.BaseValue.Amount != "100000" || group.Total == nil || group.Total.Amount != "100000" {
+			t.Fatalf("owner %+v, account %+v, group %+v", preview[i], row, group)
+		}
+	}
+	rows, err := service.ListRows(ctx, account.AccountFilterRequest{})
+	if err != nil || len(rows) != 1 || rows[0].MemberBaseValue != nil {
+		t.Fatalf("unfiltered rows = %+v, %v", rows, err)
+	}
+	// The member list also contains excluded accounts and debts, while the
+	// overview only allocates included assets to its member breakdown.
+	request.Name, request.InitialAmount = "Outside net worth", "200"
+	request.OwnershipPercentages = []string{"75", "25"}
+	request.IncludeInNetWorth = false
+	if _, err := service.CreateAccount(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	request.Name, request.AccountType, request.BalanceSheetRole = "Card", "credit_card", "liability"
+	request.InitialAmount, request.IncludeInNetWorth = "100", true
+	if _, err := service.CreateAccount(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = service.ListRows(ctx, account.AccountFilterRequest{MemberID: &members[0].ID})
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("all held accounts = %+v, %v", rows, err)
+	}
+	want := map[string]string{"Shared bank": "50000", "Outside net worth": "150", "Card": "-75"}
+	for _, row := range rows {
+		if row.MemberBaseValue == nil || row.MemberBaseValue.Amount != want[row.Account.Name] ||
+			row.Account.IncludeInNetWorth != (row.Account.Name != "Outside net worth") {
+			t.Fatalf("member share or inclusion mismatch: %+v", row)
+		}
+	}
+	overview, err := app.Overview(ctx, domain.AccountFilter{})
+	if err != nil || len(overview.ByMember) != 2 || overview.ByMember[0].Amount.String() != "50000" ||
+		overview.ByMember[1].Amount.String() != "50000" || overview.NetWorth.String() != "99900" {
+		t.Fatalf("member breakdown = %+v, net worth = %s, %v", overview.ByMember, overview.NetWorth, err)
+	}
+}
+
+func TestNativeOwnershipPreviewUsesOrderedBasisPoints(t *testing.T) {
+	request := account.CreateAccountRequest{
+		AccountType: "bank_account", TrackingMode: "balance", DefaultCurrency: "USD", InitialAmount: "0.0001",
+		OwnerIDs: []string{domain.NewMemberID().String(), domain.NewMemberID().String(), domain.NewMemberID().String()},
+	}
+	shares, err := account.PreviewOwnership(request)
+	if err != nil || len(shares) != 3 {
+		t.Fatalf("preview = %+v, %v", shares, err)
+	}
+	for i, bps := range []int{3334, 3333, 3333} {
+		if shares[i].MemberID != request.OwnerIDs[i] || shares[i].ShareBPS != bps ||
+			shares[i].OpeningAmount == nil || shares[i].OpeningAmount.Amount != []string{"0.00003334", "0.00003333", "0.00003333"}[i] {
+			t.Fatalf("unexpected opening split at %d: %+v", i, shares[i])
+		}
+	}
+	request.OwnershipPercentages = []string{"50", "25", "20"}
+	_, err = account.PreviewOwnership(request)
+	assertNativeAccountError(t, err, "validation", "ownership")
+	request.OwnershipPercentages = []string{"50", "25", "25"}
+	request.TrackingMode = "holdings"
+	shares, err = account.PreviewOwnership(request)
+	if err != nil || len(shares) != 3 || shares[0].ShareBPS != 5000 || shares[0].OpeningAmount != nil {
+		t.Fatalf("holdings preview = %+v, %v", shares, err)
+	}
+}
+
 func TestNativeAccountReadsPreserveOwnershipAndArchivedDetails(t *testing.T) {
 	ctx := t.Context()
 	app := apitest.NewService(t)
@@ -103,6 +193,7 @@ func TestNativeAccountReadsPreserveOwnershipAndArchivedDetails(t *testing.T) {
 	if row.Account.ID != created.Account.ID || row.Account.BalanceSheetRole != "liability" ||
 		row.DisplayValue == nil || row.DisplayValue.Value == nil || row.DisplayValue.Value.Amount != "99.0123" ||
 		row.BaseValue == nil || row.BaseValue.Amount != "99.0123" || !row.Complete || row.InstitutionName == "" || row.GroupName == "" ||
+		row.MemberBaseValue == nil || row.MemberBaseValue.Amount != "-19.79255877" || row.MemberBaseValue.Currency != "USD" ||
 		!slices.Contains(row.Ownership, wire.OwnershipShareDTO{MemberID: options.Members[0].ID, ShareBPS: 8001}) {
 		t.Fatalf("unexpected active liability row: %+v", row)
 	}
@@ -115,7 +206,8 @@ func TestNativeAccountReadsPreserveOwnershipAndArchivedDetails(t *testing.T) {
 	}
 	filter.IncludeArchived = true
 	rows, err = service.ListRows(ctx, filter)
-	if err != nil || len(rows) != 1 || rows[0].Account.ArchivedAt == nil || rows[0].DisplayValue != nil || rows[0].BaseValue != nil {
+	if err != nil || len(rows) != 1 || rows[0].Account.ArchivedAt == nil || rows[0].DisplayValue != nil || rows[0].BaseValue != nil ||
+		rows[0].MemberBaseValue != nil {
 		t.Fatalf("unexpected archived row: %+v, %v", rows, err)
 	}
 	detail, err := service.Detail(ctx, created.Account.ID)

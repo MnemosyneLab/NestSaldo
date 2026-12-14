@@ -16,6 +16,13 @@ struct AccountOwnership: Codable, Identifiable, Sendable {
     var id: String { memberId }
 }
 
+struct AccountOwnershipPreview: Decodable, Identifiable, Sendable {
+    let memberId: String
+    let shareBps: Int
+    let openingAmount: Money?
+    var id: String { memberId }
+}
+
 struct AccountRecordedValue: Decodable, Sendable {
     let amount: Money
     let effectiveAt: String
@@ -59,6 +66,7 @@ struct LedgerAccountRow: Decodable, Identifiable, Sendable {
     let institutionName, groupName: String?
     let displayValue: AccountCurrencyValue?
     let baseValue: Money?
+    let memberBaseValue: Money?
     let complete: Bool
 
     var id: String { account.id }
@@ -235,6 +243,15 @@ enum AccountClient {
     static func options(_ paths: LedgerPaths) async throws -> AccountFormContext {
         try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.read { nestsaldo_account_options(session, $0) }
+        }
+    }
+
+    static func previewOwnership(_ paths: LedgerPaths, input: AccountCreateRequest) async throws -> [AccountOwnershipPreview] {
+        let payload = try json(input)
+        return try await BridgeClient.withManagementRead(paths: paths) { session in
+            try BridgeClient.withText(payload) { request in
+                try BridgeClient.read { nestsaldo_account_preview_ownership(session, request, $0) }
+            }
         }
     }
 

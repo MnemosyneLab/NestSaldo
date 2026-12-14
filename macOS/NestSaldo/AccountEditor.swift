@@ -34,6 +34,11 @@ struct AccountEditor: View {
         let message: String
     }
 
+    private struct CreateReview {
+        let input: AccountCreateRequest
+        let shares: [AccountOwnershipPreview]
+    }
+
     private var amountRules: DecimalDraftRules {
         DecimalDraftRules(allowsNegative: draft.accountType == "credit_card", integerDigits: 12, fractionDigits: 4)
     }
@@ -47,7 +52,7 @@ struct AccountEditor: View {
     @State private var draft: Draft
     @State private var detailsExpanded = false
     @State private var issue: Issue?
-    @State private var createReview: AccountCreateRequest?
+    @State private var createReview: CreateReview?
     @State private var institutionTouched = false
     @State private var createOutcomeUnknown = false
     @State private var busy = false
@@ -162,7 +167,7 @@ struct AccountEditor: View {
                 ReviewFooter(strings: strings, id: "account-editor", reviewing: createReview != nil,
                              busy: busy, uncertain: false, canPreview: true, confirmationFocus: $confirmFocused,
                              cancel: { dismiss() }, edit: { createReview = nil }, preview: save,
-                             confirm: { if let createReview { confirmCreate(createReview) } },
+                             confirm: { if let createReview { confirmCreate(createReview.input) } },
                              previewTitle: strings.ledger("entry.preview"), previewID: "account-editor-save",
                              confirmTitle: strings.account("edit.create"), confirmID: "account-editor-confirm-create")
             } else {
@@ -327,8 +332,9 @@ struct AccountEditor: View {
         return options.defaultInstitutionId
     }
 
-    private func reviewFields(_ value: AccountCreateRequest) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+    private func reviewFields(_ review: CreateReview) -> some View {
+        let value = review.input
+        return VStack(alignment: .leading, spacing: 9) {
             Label(strings.account("edit.review"), systemImage: "checkmark.circle")
                 .font(.headline)
                 .accessibilityIdentifier("account-editor-create-review")
@@ -347,17 +353,39 @@ struct AccountEditor: View {
             LabeledContent(strings.account("edit.openedOn"), value: strings.civilDate(value.openedOn ?? options.today))
             if let amount = value.initialAmount {
                 LabeledContent(amountLabel) {
-                    FinancialValueText(Money(amount: amount, currency: value.defaultCurrency),
-                                       strings: strings, role: .body)
+                    let opening = Money(amount: amount, currency: value.defaultCurrency)
+                    FinancialValueText(MoneyText.audit(opening, strings: strings), role: .body)
                 }
             }
-            ForEach(Array(value.ownerIds.enumerated()), id: \.element) { index, id in
-                if let member = options.members.first(where: { $0.id == id }) {
-                    if let shares = value.ownershipPercentages, shares.indices.contains(index) {
-                        LabeledContent(member.name, value: MoneyText.percentage(shares[index], strings: strings))
-                    } else {
-                        Label(member.name, systemImage: "person")
+            if !value.includeInNetWorth {
+                Text(strings.account("excluded")).font(.callout).foregroundStyle(.secondary)
+            }
+            Divider()
+            if review.shares.count > 1 {
+                LabeledContent(strings.account("ownership"),
+                               value: strings.account(value.ownershipPercentages == nil ? "edit.equalShares" : "edit.byPercentage"))
+            }
+            ForEach(review.shares) { share in
+                if let member = options.members.first(where: { $0.id == share.memberId }) {
+                    LabeledContent(member.name) {
+                        let percentage = MoneyText.basisPoints(share.shareBps, strings: strings)
+                        if let opening = share.openingAmount, review.shares.count > 1 {
+                            let amount = MoneyText.audit(opening, strings: strings)
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 8) {
+                                    Text(percentage).monospacedDigit()
+                                    FinancialValueText(amount, role: .body)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(percentage).monospacedDigit()
+                                    FinancialValueText(amount, role: .body)
+                                }
+                            }
+                        } else {
+                            Text(percentage).monospacedDigit()
+                        }
                     }
+                    .accessibilityIdentifier("account-editor-review-share-" + member.id)
                 }
             }
         }
@@ -375,6 +403,7 @@ struct AccountEditor: View {
                 EntitySearchPicker.directory(title: title, kind: .member, entries: choices,
                                              selection: selectedOwners, strings: strings,
                                              accessibilityID: "account-editor-owners",
+                                             emptySelectionTitle: strings.account("edit.chooseOwners"),
                                              entryTitle: directoryName, entryDetail: { _ in "" })
                 .focused($focus, equals: .owners)
             }
@@ -399,6 +428,11 @@ struct AccountEditor: View {
                                 .financialValueTone(total.complete && total.sum == 100 ? .success : .warning)
                         }
                     }
+                } else {
+                    let owners = choices.filter { draft.ownerIDs.contains($0.id) }.map(directoryName)
+                    LabeledContent(strings.account("edit.equalShares"),
+                                   value: owners.formatted(.list(type: .and).locale(strings.locale)))
+                        .accessibilityIdentifier("account-editor-equal-shares")
                 }
             }
             issueLabel(at: .owners, identifier: "account-editor-owners-error")
@@ -624,7 +658,7 @@ struct AccountEditor: View {
         let rawNote = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = rawNote.isEmpty ? nil : rawNote
         guard let record else {
-            createReview = AccountCreateRequest(
+            let request = AccountCreateRequest(
                 name: name, accountType: draft.accountType, balanceSheetRole: draft.role,
                 trackingMode: draft.tracking, defaultCurrency: draft.currency,
                 institutionId: draft.institutionID, groupId: draft.groupID, note: note,
@@ -633,6 +667,16 @@ struct AccountEditor: View {
                 includeInLiquidAssets: combination.includeInLiquidAssets, ownerIds: draft.ownerIDs,
                 ownershipPercentages: percentages, iconKey: draft.iconKey.isEmpty ? nil : draft.iconKey
             )
+            busy = true
+            Task { @MainActor in
+                defer { busy = false }
+                do {
+                    let shares = try await AccountClient.previewOwnership(paths, input: request)
+                    createReview = CreateReview(input: request, shares: shares)
+                } catch {
+                    presentFailure(error)
+                }
+            }
             return
         }
         busy = true

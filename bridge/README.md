@@ -69,6 +69,13 @@ closing SQLite. `nestsaldo_account_recent_cash_history` accepts a positive row
 limit and returns the newest observations in the same order as
 `nestsaldo_account_cash_history`, including activity and product references.
 
+`nestsaldo_account_preview_ownership` accepts the account creation request and
+returns ordered ownership shares with optional pro rata opening balances in
+the account currency. It does not write data. With a member filter, account list
+rows include `memberBaseValue`, the signed share in household currency. It is
+omitted for unavailable valuations and is a known subtotal when `complete` is
+false. Account balances and institution totals retain their full values.
+
 Go validates directory changes inside the existing application transactions.
 Preference saves patch only editable fields and Go validates the merged result.
 CoinGecko key calls return configuration status. External MCP connection details

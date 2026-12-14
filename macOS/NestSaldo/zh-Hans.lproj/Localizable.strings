@@ -2620,3 +2620,15 @@
 "catalog.ledger.entry.reportSpending" = "计入财富报告的已记录支出。";
 "catalog.ledger.entry.reportOutsideCashFlow" = "不计入财富报告的已记录收支。";
 "catalog.ledger.entry.reportExcludedAccount" = "此账户当前未计入家庭净资产。";
+
+"catalog.account.edit.ownerCount" = "已选 %1$@ 人";
+"catalog.account.edit.chooseOwners" = "选择持有人";
+"catalog.account.edit.searchOwners" = "搜索成员姓名";
+"catalog.account.edit.equalShares" = "平均分配";
+"catalog.account.edit.byPercentage" = "自定义比例";
+"catalog.account.memberScope" = "这里列出成员持有的账户。概览只汇总该成员计入净值的资产份额。";
+"catalog.account.accountTotal" = "账户全额合计";
+"catalog.account.knownAccountTotal" = "已知账户金额合计";
+"catalog.account.fullAmount" = "账户全额";
+"catalog.account.memberShare" = "%1$@ 的份额（%2$@）";
+"catalog.account.knownMemberShare" = "%1$@ 的已知份额（%2$@）";

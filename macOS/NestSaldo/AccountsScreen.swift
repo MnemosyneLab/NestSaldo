@@ -270,6 +270,12 @@ struct AccountsScreen: View {
             } else {
                 VerticalScrollView {
                     LazyVStack(spacing: 12) {
+                        if navigation.filter.memberId != nil {
+                            Text(strings.account("memberScope"))
+                                .font(.caption).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         if navigation.groupByInstitution, let displayedList {
                             let byID = Dictionary(uniqueKeysWithValues: displayedList.rows.map { ($0.id, $0) })
                             ForEach(displayedList.groups) { group in
@@ -333,6 +339,10 @@ struct AccountsScreen: View {
             Spacer(minLength: 8)
             if group.activeCount > 0 {
                 VStack(alignment: .trailing, spacing: 1) {
+                    if navigation.filter.memberId != nil {
+                        Text(strings.account(group.knownSubtotal != nil && group.total == nil ? "knownAccountTotal" : "accountTotal"))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                     FinancialValueText(group.total ?? group.knownSubtotal, strings: strings, tone: .neutral,
                                        unavailable: strings.text(.unavailable))
                     if group.missingCount > 0 {
@@ -357,12 +367,15 @@ struct AccountsScreen: View {
         return Button {
             selectAccount(row.id, row.account.name)
         } label: {
-            HStack(spacing: 8) {
-                EntityIcon(artwork: artwork)
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    accountName(row).frame(maxWidth: .infinity, alignment: .leading)
-                    accountAmount(row)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    EntityIcon(artwork: artwork)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        accountName(row).frame(maxWidth: .infinity, alignment: .leading)
+                        accountAmount(row)
+                    }
                 }
+                memberShare(row)
             }
             .padding(.horizontal, 8).padding(.vertical, 6.5)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -375,6 +388,26 @@ struct AccountsScreen: View {
         .accessibilityIdentifier("account-row-" + row.id)
     }
 
+    @ViewBuilder private func memberShare(_ row: LedgerAccountRow) -> some View {
+        if let id = navigation.filter.memberId, !row.account.archived,
+           let share = row.ownership.first(where: { $0.memberId == id }) {
+            let name = ownerName(id) ?? strings.account("member")
+            let percentage = MoneyText.basisPoints(share.shareBps, strings: strings)
+            let partial = row.memberBaseValue != nil && !row.complete
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(strings.account(partial ? "knownMemberShare" : "memberShare", name, percentage))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                FinancialValueText(row.memberBaseValue, strings: strings, role: .rowMedium,
+                                   colorBySign: row.account.liability, unavailable: strings.text(.unavailable))
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("account-member-share-" + row.id)
+        }
+    }
+
     private func accountName(_ row: LedgerAccountRow) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(row.account.name).font(.callout.weight(.medium))
@@ -383,6 +416,9 @@ struct AccountsScreen: View {
             let type = strings.account("type." + row.account.accountType)
             Text(navigation.groupByInstitution ? type : (row.institutionName ?? type))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if navigation.filter.memberId != nil && !row.account.includeInNetWorth && !row.account.archived {
+                Text(strings.account("excluded")).font(.caption2).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -395,6 +431,9 @@ struct AccountsScreen: View {
                 let native = row.displayValue?.value?.signedAccountValue(liability: liability)
                 let base = row.baseValue?.signedAccountValue(liability: liability)
                 let headline = native ?? base
+                if navigation.filter.memberId != nil {
+                    Text(strings.account("fullAmount")).font(.caption2).foregroundStyle(.secondary)
+                }
                 FinancialValueText(headline, strings: strings, role: .rowMedium,
                                    colorBySign: liability)
                 if row.account.accountType == "credit_card", let headline {
@@ -750,6 +789,11 @@ struct AccountsScreen: View {
                 .accessibilityLabel(mainAmount?.display(strings) ?? strings.text(.unavailable))
                 .accessibilityIdentifier("account-native-value")
                 .help(mainAmount?.exactDescription ?? strings.text(.unavailable))
+
+                if navigation.filter.memberId != nil, !account.archived,
+                   let row = listRead.value(for: navigation.filter, revision: revision)?.rows.first(where: { $0.id == account.id }) {
+                    memberShare(row)
+                }
 
                 if let valuation {
                     if !valuation.complete || valuation.displayValue?.complete == false {

@@ -3,15 +3,72 @@ package application
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/shopspring/decimal"
 )
 
 type AccountView struct {
-	Record    domain.AccountRecord
-	Valuation *domain.AccountValuation
-	baseExact decimal.Decimal
+	Record          domain.AccountRecord
+	Valuation       *domain.AccountValuation
+	MemberBaseValue *domain.SignedMoneyView
+	baseExact       decimal.Decimal
+}
+
+// Keep fractional units until presentation. Ownership uses integer basis
+// points, so scaling the product is exact even for converted balances.
+func ownershipAmount(value decimal.Decimal, share domain.OwnershipShare) decimal.Decimal {
+	return value.Mul(decimal.New(int64(share.ShareBPS), -4))
+}
+
+type AccountOwnershipPreview struct {
+	domain.OwnershipShare
+	OpeningAmount *domain.MoneyView
+}
+
+// PreviewAccountOwnership uses the same ordered split and opening balance
+// convention as CreateAccount. It neither writes nor reserves an account.
+func PreviewAccountOwnership(input AccountInput) ([]AccountOwnershipPreview, error) {
+	shares, err := resolveOwnership(input)
+	if err != nil {
+		return nil, err
+	}
+	if len(input.Ownership) > 0 {
+		if _, err := domain.ParseOwnership(shares); err != nil {
+			return nil, err
+		}
+	}
+	mode, err := domain.ParseTrackingMode(input.TrackingMode)
+	if err != nil {
+		return nil, err
+	}
+	var opening *domain.Money
+	if mode != domain.TrackingHoldings && strings.TrimSpace(input.InitialAmount) != "" {
+		primary, err := domain.ParseAccountType(input.AccountType)
+		if err != nil {
+			return nil, err
+		}
+		currency, err := domain.ParseSupportedCurrency(strings.ToUpper(strings.TrimSpace(input.DefaultCurrency)))
+		if err != nil {
+			return nil, err
+		}
+		amount, err := domain.ParseAccountAmount(input.InitialAmount, currency, primary)
+		if err != nil {
+			return nil, err
+		}
+		opening = &amount
+	}
+	result := make([]AccountOwnershipPreview, len(shares))
+	for i, share := range shares {
+		result[i].OwnershipShare = share
+		if opening != nil {
+			result[i].OpeningAmount = &domain.MoneyView{
+				Amount: ownershipAmount(opening.Amount(), share).String(), Currency: opening.Currency(),
+			}
+		}
+	}
+	return result, nil
 }
 
 type AccountDetail struct {
@@ -54,6 +111,17 @@ func (s *Service) readAccountViews(ctx context.Context, filter domain.AccountFil
 		view := AccountView{Record: record}
 		if valuation := byID[record.Account.ID]; valuation != nil {
 			view.Valuation, view.baseExact = &valuation.model, valuation.baseExact
+			if filter.MemberID != nil && valuation.model.BaseValue != nil {
+				for _, share := range record.Ownership.Shares() {
+					if share.MemberID == *filter.MemberID {
+						net := record.Account.ProjectBalance(valuation.baseExact).Net
+						view.MemberBaseValue = &domain.SignedMoneyView{
+							Amount: ownershipAmount(net, share).String(), Currency: snapshot.Household.BaseCurrency,
+						}
+						break
+					}
+				}
+			}
 		}
 		views = append(views, view)
 	}

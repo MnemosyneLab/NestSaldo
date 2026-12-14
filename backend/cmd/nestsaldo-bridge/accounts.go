@@ -120,6 +120,19 @@ func nestsaldo_account_options(handle C.uint64_t, out *C.nestsaldo_buffer) C.int
 	})
 }
 
+//export nestsaldo_account_preview_ownership
+func nestsaldo_account_preview_ownership(handle C.uint64_t, payload C.nestsaldo_text, out *C.nestsaldo_buffer) C.int32_t {
+	return respond(out, func() (any, error) {
+		return withManagement(handle, func(_ *managementSession) (any, error) {
+			var request account.CreateAccountRequest
+			if err := readJSONRequest(payload, &request); err != nil {
+				return nil, err
+			}
+			return account.PreviewOwnership(request)
+		})
+	})
+}
+
 //export nestsaldo_account_create
 func nestsaldo_account_create(handle C.uint64_t, payload C.nestsaldo_text, out *C.nestsaldo_buffer) C.int32_t {
 	return respond(out, func() (any, error) {
