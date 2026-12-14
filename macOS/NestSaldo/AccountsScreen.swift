@@ -155,7 +155,8 @@ struct AccountsScreen: View {
                 }
                 .sheet(item: $editor) { request in
                     if let options {
-                        AccountEditor(paths: paths, options: options, record: request.record, strings: strings) {
+                        AccountEditor(paths: paths, options: options, record: request.record, strings: strings,
+                                      referenceAdded: { self.options?.include($0, kind: $1) }) {
                             editor = nil
                             navigation.open($0.account.id, directly: true)
                             revision += 1
@@ -852,7 +853,8 @@ struct AccountsScreen: View {
                 let actions = LedgerPostingAction.available(in: postingOptions, accountID: account.id)
                 if !actions.isEmpty {
                     Menu {
-                        LedgerPostingMenu(actions: actions, strings: strings, identifierPrefix: "account-post-") {
+                        LedgerPostingMenu(actions: actions, strings: strings, identifierPrefix: "account-post-",
+                                          cardPaymentOnly: LedgerPostingAction.cardPaymentOnly(in: postingOptions, accountID: account.id)) {
                             posting = LedgerPostingRequest(accountID: account.id, action: $0)
                         }
                     } label: {

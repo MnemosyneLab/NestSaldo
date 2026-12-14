@@ -111,6 +111,7 @@ struct InvestmentsScreen: View {
     @State private var catalog: InstrumentCatalog?
     @State private var catalogFailed = false
     @State private var instrumentSheet: InstrumentSheet?
+    @State private var creatingAccount = false
     @State private var archiveTarget: LedgerInstrument?
     @State private var archiveBusy = false
     @State private var catalogMessage: String?
@@ -180,7 +181,7 @@ struct InvestmentsScreen: View {
                 .task(id: [navigation.selectedID ?? "", navigation.detailTab.rawValue, String(activityRevision), String(revision)]) {
                     if navigation.detailTab == .activity, let id = navigation.selectedID { await loadActivity(paths, instrumentID: id) }
                 }
-                .onLedgerInvalidation(paths, scope: [.investments, .activity]) { revision += 1 }
+                .onLedgerInvalidation(paths, scope: [.investments, .activity, .accounts]) { revision += 1 }
                 .task(id: catalogMessage) {
                     guard catalogMessage != nil, !catalogWriteFailed else { return }
                     try? await Task.sleep(for: .seconds(3.5))
@@ -194,6 +195,12 @@ struct InvestmentsScreen: View {
                             entry = nil
                             revision += 1
                         }
+                    }
+                }
+                .sheet(isPresented: $creatingAccount) {
+                    NewAccountSheet(paths: paths, strings: strings, suggestedType: "brokerage") { _ in
+                        creatingAccount = false
+                        revision += 1
                     }
                 }
                 .sheet(item: $instrumentSheet) { sheet in
@@ -339,9 +346,7 @@ struct InvestmentsScreen: View {
                     }
                 }
                 if rows.isEmpty {
-                    ProductStateView(title: strings.investment(appliedFilters.isEmpty ? "empty" : "noMatches"), symbol: "chart.pie",
-                                     detail: strings.investment(page.holdings.isEmpty ? "empty.detail" : "noMatches.detail"),
-                                     titleID: "investments-empty") {}
+                    emptyHoldings
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if compact {
                     compactRows(rows)
@@ -375,9 +380,49 @@ struct InvestmentsScreen: View {
         }
     }
 
+    private var availability: InvestmentEntryEditor.EntryAvailability {
+        guard let options else { return .unavailable }
+        return InvestmentEntryEditor.availability(options, accountID: navigation.accountID)
+    }
+
+    @ViewBuilder private var emptyHoldings: some View {
+        if !appliedFilters.isEmpty {
+            ProductStateView(title: strings.investment("noMatches"), symbol: "chart.pie",
+                             detail: strings.investment("noMatches.detail"), titleID: "investments-empty") {
+                Button(strings.catalog("catalog.clear")) { clearFilters() }
+                    .accessibilityIdentifier("investments-clear-empty-filters")
+            }
+        } else {
+            let status = availability
+            ProductStateView(title: strings.investment("empty"), symbol: "chart.pie",
+                             detail: strings.investment(status.rawValue), titleID: "investments-empty") {
+                switch status {
+                case .needsAccount:
+                    Button(strings.investment("createAccount")) { creatingAccount = true }
+                        .accessibilityIdentifier("investments-create-account")
+                case .needsInstrument:
+                    Button(strings.investment("newInstrument")) { instrumentSheet = .new }
+                        .disabled(catalog == nil)
+                        .accessibilityIdentifier("investments-create-instrument")
+                case .ready:
+                    Button(strings.investment("entry.title")) { entry = Entry(accountID: navigation.accountID) }
+                        .accessibilityIdentifier("investments-start-recording")
+                case .unavailable:
+                    EmptyView()
+                }
+            }
+        }
+    }
+
     private var recordButton: some View {
-        PageActionMenu(title: strings.investment("add"), symbol: "plus") {
+        let status = availability
+        return PageActionMenu(title: strings.investment("add"), symbol: "plus") {
+            if status == .needsAccount {
+                Button(strings.investment("createAccount")) { creatingAccount = true }
+                    .accessibilityIdentifier("investments-new-account")
+            }
             Button(strings.investment("entry.title")) { entry = Entry(accountID: navigation.accountID) }
+                .disabled(status != .ready)
                 .accessibilityIdentifier("investments-record")
             Button(strings.investment("newInstrument")) { instrumentSheet = .new }
                 .disabled(catalog == nil)
@@ -387,19 +432,22 @@ struct InvestmentsScreen: View {
         .accessibilityIdentifier("investments-add")
     }
 
-    private func recordInstrument(_ id: String) -> some View {
+    @ViewBuilder private func recordInstrument(_ id: String) -> some View {
         let accountID = navigation.viewTab == .holdings ? navigation.accountID : nil
-        return Button { entry = Entry(instrumentID: id, accountID: accountID) } label: {
-            PageActionLabel(title: strings.investment("entry.title"), symbol: "plus")
+        let status = options.map { InvestmentEntryEditor.availability($0, accountID: accountID, instrumentID: id) }
+        if status == .needsAccount {
+            Button { creatingAccount = true } label: {
+                PageActionLabel(title: strings.investment("createAccount"), symbol: "plus")
+            }
+            .accessibilityIdentifier("investment-detail-create-account")
+        } else {
+            Button { entry = Entry(instrumentID: id, accountID: accountID) } label: {
+                PageActionLabel(title: strings.investment("entry.title"), symbol: "plus")
+            }
+            .disabled(status != .ready)
+            .help(strings.investment(status == .ready ? "entry.title" : "empty.unavailable"))
+            .accessibilityIdentifier("investment-detail-record")
         }
-        .disabled(!canRecord(accountID: accountID, instrumentID: id))
-        .help(strings.investment("entry.title"))
-        .accessibilityIdentifier("investment-detail-record")
-    }
-
-    private func canRecord(accountID: String?, instrumentID: String? = nil) -> Bool {
-        guard let options else { return false }
-        return !InvestmentEntryEditor.availableOperations(options, accountID: accountID, instrumentID: instrumentID).isEmpty
     }
 
     private var search: some View {

@@ -1,5 +1,9 @@
 import SwiftUI
 
+private extension MarketReview {
+    var hasWork: Bool { estimatedRequestCount > 0 || snapshotWorkEstimate > 0 }
+}
+
 struct MaintenanceReviewSheet: View {
     let paths: LedgerPaths
     let strings: AppLocalization
@@ -8,6 +12,7 @@ struct MaintenanceReviewSheet: View {
     let marketRequest: MarketSyncRequest?
     let snapshotRange: (start: String, end: String)?
     let active: Bool
+    let onIssue: (MaintenanceIssue) -> Void
     let onClose: () -> Void
     let onMarket: (MarketStart) -> Void
     let onSnapshot: (SnapshotReview) -> Void
@@ -24,7 +29,7 @@ struct MaintenanceReviewSheet: View {
     private var canExecute: Bool {
         guard !loading, !confirming, errorCode == nil, !active else { return false }
         if let market {
-            return market.reviewId != nil && (market.estimatedRequestCount > 0 || market.snapshotWorkEstimate > 0)
+            return market.reviewId != nil && market.hasWork
         }
         return snapshot?.chunks.isEmpty == false
     }
@@ -69,11 +74,13 @@ struct MaintenanceReviewSheet: View {
                 }
                 Spacer()
                 if confirming { ProgressView().controlSize(.small) }
-                Button(strings.maintenance("runPlan"), action: confirm)
-                    .disabled(!canExecute)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("maintenance-confirm-plan")
+                if market?.hasWork != false {
+                    Button(strings.maintenance("runPlan"), action: confirm)
+                        .disabled(!canExecute)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("maintenance-confirm-plan")
+                }
             }
         }
         .task(id: refresh) { await prepare() }
@@ -86,7 +93,7 @@ struct MaintenanceReviewSheet: View {
     private func marketPlan(_ plan: MarketReview) -> some View {
         let blockers = planBlockers(plan)
         return VStack(alignment: .leading, spacing: 9) {
-            if plan.estimatedRequestCount == 0 && plan.snapshotWorkEstimate == 0 {
+            if !plan.hasWork {
                 StatusBadge(label: strings.maintenance(blockers.isEmpty ? "noWork" : "blocked"),
                             symbol: blockers.isEmpty ? "info.circle" : "exclamationmark.circle",
                             tone: blockers.isEmpty ? .neutral : .warning)
@@ -100,7 +107,9 @@ struct MaintenanceReviewSheet: View {
             if let expiry = plan.expiresAt {
                 Text(strings.maintenance("reviewExpiry", strings.accountDate(expiry))).font(.caption).foregroundStyle(.secondary)
             }
-            MarketWorkList(strings: strings, catalog: markets, items: plan.items ?? [], blockers: blockers)
+            MarketWorkList(strings: strings, catalog: markets, items: plan.items ?? [], blockers: blockers,
+                           findings: findings, onIssue: onIssue)
+                .disabled(active || confirming || errorCode != nil)
         }
     }
 
@@ -205,12 +214,25 @@ struct MarketWorkDetails: View {
     }
 }
 
+extension MarketBlocker {
+    func manualIssue(in findings: [MaintenanceIssue]) -> MaintenanceIssue? {
+        // Only route to the ledger's own manual action for this target and date.
+        findings.first { issue in
+            issue.targetKey == targetKey && issue.action == "manual_entry" && issue.marketTarget != nil &&
+                issue.collapsed != true && !issue.executable && issue.severity == "blocking" &&
+                (startDate == nil || issue.rangeStart == startDate)
+        }
+    }
+}
+
 private struct MarketWorkList: View {
     let strings: AppLocalization
     let catalog: MaintenanceCatalog?
     let items: [MarketWork]
     let blockers: [MarketBlocker]
     var measuresAllRows = false
+    var findings: [MaintenanceIssue] = []
+    var onIssue: ((MaintenanceIssue) -> Void)?
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -227,11 +249,20 @@ private struct MarketWorkList: View {
             heading("jobIssues")
             ForEach(blockers.indices, id: \.self) { index in
                 let blocker = blockers[index]
-                row(title: blocker.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(blocker.targetKey),
-                    dates: strings.maintenanceRange(blocker.startDate, blocker.endDate),
-                    detail: strings.maintenanceLabel("reason", blocker.reason),
-                    status: nil, symbol: "exclamationmark.circle", tone: .warning)
-                    .accessibilityIdentifier("maintenance-work-issue-\(index)")
+                let title = blocker.label.flatMap { $0.isEmpty ? nil : $0 } ?? targetName(blocker.targetKey)
+                HStack(spacing: 8) {
+                    row(title: title, dates: strings.maintenanceRange(blocker.startDate, blocker.endDate),
+                        detail: strings.maintenanceLabel("reason", blocker.reason),
+                        status: nil, symbol: "exclamationmark.circle", tone: .warning)
+                        .accessibilityIdentifier("maintenance-work-issue-\(index)")
+                    if let onIssue, let issue = blocker.manualIssue(in: findings) {
+                        Button(strings.maintenance("manualEntry")) { onIssue(issue) }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .accessibilityLabel(strings.maintenance("enterFor", title))
+                            .accessibilityIdentifier("maintenance-plan-action-\(index)")
+                    }
+                }
+                .overlay(alignment: .bottom) { Divider().accessibilityHidden(true) }
             }
         }
         if !items.isEmpty {
@@ -246,6 +277,7 @@ private struct MarketWorkList: View {
                     status: strings.maintenanceLabel("item", item.status, fallback: "workItem"),
                     symbol: success ? "checkmark.circle" : warning ? "exclamationmark.circle" : "circle",
                     tone: success ? .success : warning ? .warning : .neutral)
+                    .overlay(alignment: .bottom) { Divider().accessibilityHidden(true) }
                     .accessibilityIdentifier("maintenance-work-item-\(index)")
             }
         }
@@ -281,7 +313,6 @@ private struct MarketWorkList: View {
             }
         }
         .padding(.vertical, 7)
-        .overlay(alignment: .bottom) { Divider().accessibilityHidden(true) }
         .accessibilityElement(children: .combine)
     }
 
@@ -304,5 +335,68 @@ private struct MarketWorkList: View {
         }) { return pair.currencyA + " / " + pair.currencyB }
         if key == "snapshots" { return strings.maintenance("snapshotWork") }
         return strings.maintenance("workItem")
+    }
+}
+
+struct MaintenanceRebuildSheet: View {
+    let paths: LedgerPaths
+    let strings: AppLocalization
+    let active: Bool
+    let onClose: () -> Void
+    let onRebuilt: () -> Void
+    @State private var rebuilding = false
+    @State private var rebuilt: LocalRebuildResult?
+    @State private var issue: String?
+
+    var body: some View {
+        EditorSheet(title: strings.maintenance("rebuildAll"), issueField: issue,
+                    busy: rebuilding, dismissLocked: rebuilding, preferredWidth: 460, scrollHeight: 140) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(strings.localData("rebuildDetail"))
+                if rebuilding {
+                    ProgressView(strings.localData("rebuilding"))
+                } else if let rebuilt {
+                    Text(strings.localData("rebuilt", strings.civilDate(rebuilt.from), strings.civilDate(rebuilt.to),
+                                           strings.count(rebuilt.snapshotDays), strings.count(rebuilt.incompleteDays)))
+                        .accessibilityIdentifier("maintenance-rebuilt")
+                } else if active {
+                    StatusBadge(label: strings.maintenance("jobConflict"), symbol: "clock.arrow.circlepath", tone: .warning)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } banner: {
+            if let issue {
+                InlineErrorBanner(message: strings.localData(issue))
+                    .accessibilityIdentifier("maintenance-rebuild-error")
+            }
+        } footer: {
+            HStack {
+                Button(strings.catalog(rebuilt == nil ? "catalog.cancel" : "catalog.ledger.done"), action: onClose)
+                    .disabled(rebuilding)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("maintenance-close-rebuild")
+                Spacer()
+                if rebuilt == nil {
+                    Button(strings.localData("rebuild"), action: rebuild)
+                        .disabled(active || rebuilding)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("maintenance-confirm-rebuild")
+                }
+            }
+        }
+    }
+
+    private func rebuild() {
+        guard !active, !rebuilding, rebuilt == nil else { return }
+        rebuilding = true
+        issue = nil
+        Task {
+            defer { rebuilding = false }
+            do {
+                rebuilt = try await LocalDataClient.rebuild(paths)
+                onRebuilt()
+            } catch { issue = LocalRestoreFile.errorKey(error) }
+        }
     }
 }

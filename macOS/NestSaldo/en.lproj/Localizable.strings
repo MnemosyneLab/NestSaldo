@@ -2632,3 +2632,24 @@
 "catalog.account.fullAmount" = "Full account value";
 "catalog.account.memberShare" = "%1$@’s share (%2$@)";
 "catalog.account.knownMemberShare" = "%1$@’s known share (%2$@)";
+
+"catalog.ledger.menu.investments" = "Investment Transactions";
+"catalog.ledger.menu.adjustments" = "Other Money Changes and Adjustments";
+"catalog.ledger.action.repay" = "Repayment";
+"catalog.ledger.entry.debtAdjustmentOnly" = "Only the debt balance changes. No money moves in or out of a cash account.";
+"catalog.investment.createAccount" = "Create Investment Account";
+"catalog.investment.empty.account" = "Create an account that tracks holdings before recording an investment.";
+"catalog.investment.empty.instrument" = "Add a tradable instrument before recording a purchase or an existing position.";
+"catalog.investment.empty.unavailable" = "No transactions are available for this selection.";
+
+"catalog.account.edit.bankTrackingHint" = "Choose Balance for a single balance. For term deposits, choose Holdings and use Add Product in the account details after setup.";
+"catalog.account.edit.trackingLocked" = "The tracking method is fixed once you create the account.";
+"catalog.account.edit.referenceNote" = "The new entry will be selected automatically and kept even if you cancel account creation.";
+"catalog.account.edit.referenceLoadError" = "Unable to load directory options. Please try again.";
+
+/* Reconciliation and data maintenance */
+"catalog.tasks.selectedAccounts" = "Accounts selected · %1$@";
+"catalog.tasks.noCompletedSessions" = "No completed reconciliations yet.";
+"catalog.tasks.noMatchingSessions" = "No reconciliations match this filter.";
+"catalog.maintenance.enterFor" = "Enter data for %1$@";
+"catalog.maintenance.rebuildAll" = "Rebuild All Historical Snapshots";

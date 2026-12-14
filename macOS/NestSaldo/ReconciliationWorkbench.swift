@@ -242,13 +242,14 @@ struct ReconciliationWorkbench: View {
         .accessibilityIdentifier("account-reconciliation-finish")
     }
 
-    private func workflowButton(_ key: String, symbol: String? = nil, target: WorkspaceFocus,
+    private func workflowButton(_ key: String, subject: String? = nil, symbol: String? = nil, target: WorkspaceFocus,
                                 action: @escaping () -> Void) -> some View {
         Button(action: action) {
             if let symbol {
                 Label(strings.reconciliation(key), systemImage: symbol)
             } else {
-                Text(strings.reconciliation(key))
+                Text(subject.map { strings.reconciliation(key, $0) } ?? strings.reconciliation(key))
+                    .lineLimit(2)
             }
         }
         // These checklist actions support keyboard input even when macOS limits Tab navigation.
@@ -310,8 +311,12 @@ struct ReconciliationWorkbench: View {
         accountChoices[id]?.artwork ?? DirectoryIcons.accountArtwork("", type: "", usesTypeIcon: false)
     }
 
+    private func accountTitle(_ account: ReconciliationSession.CheckedAccount) -> String {
+        accountChoices[account.accountId]?.displayName(account.name, among: accountChoices.values, strings: strings) ?? account.name
+    }
+
     private func accountDetail(_ account: ReconciliationSession.CheckedAccount) -> String {
-        [accountChoices[account.accountId]?.institutionName,
+        [accountChoices[account.accountId]?.subtitle(strings),
          strings.reconciliation("itemProgress", strings.count(account.counts.confirmed), strings.count(account.counts.total))]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -454,7 +459,7 @@ struct ReconciliationWorkbench: View {
             if let checked {
                 HStack(spacing: 8) {
                     EntityIcon(artwork: artwork(checked.accountId), size: 25)
-                    Text(checked.name).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Text(accountTitle(checked)).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($spokenFocus, equals: .accountHeading)
                         .accessibilityIdentifier("account-reconciliation-current-account")
                     Spacer(minLength: 6)
@@ -600,7 +605,9 @@ struct ReconciliationWorkbench: View {
                 let canQuickConfirm = ledgerDate.map { session?.canQuickConfirm(item, on: $0) == true } ?? false
                 HStack {
                     if let ledgerDate, canQuickConfirm {
-                        workflowButton("quickConfirm", target: .quick(item.id)) { quickConfirm(item, asOfDate: ledgerDate) }
+                        workflowButton("quickConfirmFor", subject: itemLabel(item), target: .quick(item.id)) {
+                            quickConfirm(item, asOfDate: ledgerDate)
+                        }
                             .buttonStyle(.bordered)
                             .accessibilityLabel(strings.reconciliation("quickConfirmFor", itemLabel(item)))
                             .accessibilityHint(strings.reconciliation("quickDate", strings.civilDate(ledgerDate), options.timezone))
@@ -1011,11 +1018,11 @@ struct ReconciliationWorkbench: View {
                         Text(progress).font(.caption).foregroundStyle(.secondary)
                     }
                 } label: {
-                    Text(account.name).fontWeight(.medium)
+                    Text(accountTitle(account)).fontWeight(.medium)
                 }
                 .padding(.vertical, 3)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(account.name)
+                .accessibilityLabel(accountTitle(account))
                 .accessibilityValue([statusLabel(account), progress].joined(separator: ", "))
                 .accessibilityIdentifier("account-reconciliation-review-account-" + account.accountId)
             }
@@ -1027,7 +1034,7 @@ struct ReconciliationWorkbench: View {
             SectionPanel {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(account.name).font(.subheadline.weight(.semibold))
+                        Text(accountTitle(account)).font(.subheadline.weight(.semibold))
                         Spacer(minLength: 6)
                         Button(strings.reconciliation("reviewAccount")) { returnTo(account.accountId) }
                             .disabled(uncertain)

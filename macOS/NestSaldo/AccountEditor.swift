@@ -1,10 +1,57 @@
 import SwiftUI
 
+/// Direct entry points share the same draft and creation flow as Accounts.
+struct NewAccountSheet: View {
+    let paths: LedgerPaths
+    let strings: AppLocalization
+    var suggestedType = "bank_account"
+    let didSave: (LedgerAccountRecord) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var options: AccountFormContext?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            if let options {
+                AccountEditor(paths: paths, options: options, record: nil, strings: strings,
+                              suggestedType: suggestedType, didSave: didSave)
+            } else {
+                EditorSheet(title: strings.account("edit.createTitle"), issueField: Optional<String>.none,
+                            busy: false, dismissLocked: false, preferredWidth: 480, scrollHeight: 445) {
+                    if failed {
+                        InlineErrorBanner(message: strings.account("listError"), retryTitle: strings.text(.retry)) {
+                            attempt += 1
+                        }
+                    } else {
+                        ProgressView(strings.account("loading"))
+                    }
+                } banner: {} footer: {
+                    Button(strings.directory("cancel")) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .task(id: attempt) {
+            guard options == nil else { return }
+            failed = false
+            do {
+                options = try await AccountClient.options(paths)
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+    }
+}
+
 struct AccountEditor: View {
     let paths: LedgerPaths
-    let options: AccountFormContext
+    @State private var options: AccountFormContext
     let record: LedgerAccountRecord?
     let strings: AppLocalization
+    let referenceAdded: ((DirectoryEntry, DirectoryKind) -> Void)?
     let didSave: (LedgerAccountRecord) -> Void
 
     private struct Draft: Equatable {
@@ -39,6 +86,12 @@ struct AccountEditor: View {
         let shares: [AccountOwnershipPreview]
     }
 
+    private struct NewReference: Identifiable {
+        let kind: DirectoryKind
+        let data: DirectoryPageData
+        var id: DirectoryKind { kind }
+    }
+
     private var amountRules: DecimalDraftRules {
         DecimalDraftRules(allowsNegative: draft.accountType == "credit_card", integerDigits: 12, fractionDigits: 4)
     }
@@ -53,20 +106,24 @@ struct AccountEditor: View {
     @State private var detailsExpanded = false
     @State private var issue: Issue?
     @State private var createReview: CreateReview?
+    @State private var reference: NewReference?
     @State private var institutionTouched = false
     @State private var createOutcomeUnknown = false
     @State private var busy = false
 
     init(paths: LedgerPaths, options: AccountFormContext, record: LedgerAccountRecord?,
-         strings: AppLocalization, didSave: @escaping (LedgerAccountRecord) -> Void) {
+         strings: AppLocalization, suggestedType: String = "bank_account",
+         referenceAdded: ((DirectoryEntry, DirectoryKind) -> Void)? = nil,
+         didSave: @escaping (LedgerAccountRecord) -> Void) {
         self.paths = paths
-        self.options = options
+        _options = State(initialValue: options)
         self.record = record
         self.strings = strings
+        self.referenceAdded = referenceAdded
         self.didSave = didSave
 
         let activeMembers = options.members.filter { !$0.archived }
-        let initialType = options.accountTypes.contains("bank_account") ? "bank_account" : options.accountTypes.first ?? ""
+        let initialType = options.accountTypes.contains(suggestedType) ? suggestedType : options.accountTypes.first ?? ""
         let initialCombination = Self.recommended(options.accountCombinations.filter { $0.accountType == initialType })
         var initial = Draft(accountType: initialType, role: initialCombination?.balanceSheetRole ?? "",
                             tracking: initialCombination?.trackingMode ?? "", currency: options.baseCurrency,
@@ -195,6 +252,20 @@ struct AccountEditor: View {
         .onChange(of: createReview != nil) { _, reviewing in confirmFocused = reviewing }
         .onChange(of: draft) { _, _ in issue = nil }
         .defaultFocus($focus, .name)
+        .sheet(item: $reference) { request in
+            DirectoryEditor(paths: paths, kind: request.kind, existing: nil, data: request.data,
+                            strings: strings, creationNote: strings.account("edit.referenceNote")) { entry in
+                options.include(entry, kind: request.kind)
+                referenceAdded?(entry, request.kind)
+                switch request.kind {
+                case .institution:
+                    institutionTouched = true
+                    draft.institutionID = entry.id
+                case .member: draft.ownerIDs.append(entry.id)
+                case .group: draft.groupID = entry.id
+                }
+            }
+        }
     }
 
     private var basics: some View {
@@ -248,8 +319,12 @@ struct AccountEditor: View {
             if isCreating {
                 if trackings.count > 1 {
                     let tracking = draft.tracking == "holdings" && draft.accountType == "cash_on_hand" ? "multiCurrencyCash" : draft.tracking
-                    Text(strings.account("edit.trackingHelp." + tracking)).font(.caption).foregroundStyle(.secondary)
+                    let hint = draft.accountType == "bank_account" ? "edit.bankTrackingHint" : "edit.trackingHelp." + tracking
+                    Text([strings.account(hint), strings.account("edit.trackingLocked")].joined(separator: " "))
+                        .font(.caption).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("account-editor-tracking-help")
                 }
                 institution
                 issueLabel(at: .institution, identifier: "account-editor-institution-error")
@@ -283,6 +358,9 @@ struct AccountEditor: View {
                     .id(Field.amount)
                 issueLabel(at: .amount, identifier: "account-editor-amount-error")
             }
+            if isCreating, let dates {
+                openingDate(calendar: dates.calendar, range: dates.range)
+            }
         }
     }
 
@@ -295,18 +373,42 @@ struct AccountEditor: View {
         let ordered = suggested + remainder
         let suggestedIDs = Set(suggested.map(\.id))
         return LabeledContent(title) {
-            EntitySearchPicker.directory(title: title, kind: .institution, entries: ordered, selection: Binding(
-                get: { draft.institutionID },
-                set: { id in
-                    institutionTouched = true
-                    draft.institutionID = id
-                }
-            ), strings: strings, accessibilityID: "account-editor-institution",
-            emptySelectionTitle: strings.catalog("catalog.inputNone"),
-            entryDetail: { entry in suggestedIDs.contains(entry.id) ? strings.account("edit.suggested") : "" })
-                .focused($focus, equals: .institution)
+            HStack(spacing: 6) {
+                EntitySearchPicker.directory(title: title, kind: .institution, entries: ordered, selection: Binding(
+                    get: { draft.institutionID },
+                    set: { id in
+                        institutionTouched = true
+                        draft.institutionID = id
+                    }
+                ), strings: strings, accessibilityID: "account-editor-institution",
+                emptySelectionTitle: strings.catalog("catalog.inputNone"),
+                entryDetail: { entry in suggestedIDs.contains(entry.id) ? strings.account("edit.suggested") : "" })
+                    .focused($focus, equals: .institution)
+                addReferenceButton(.institution, field: .institution)
+            }
         }
         .id(Field.institution)
+    }
+
+    private func addReferenceButton(_ kind: DirectoryKind, field: Field) -> some View {
+        let title = strings.directory("add." + kind.rawValue)
+        return Button {
+            busy = true
+            issue = nil
+            Task { @MainActor in
+                defer { busy = false }
+                do {
+                    let data = try await DirectoryClient.list(paths: paths, kind: kind, includeArchived: false)
+                    reference = NewReference(kind: kind, data: data)
+                } catch {
+                    present(strings.account("edit.referenceLoadError"), at: field)
+                }
+            }
+        } label: {
+            Label(title, systemImage: "plus").labelStyle(.iconOnly)
+        }
+        .help(title)
+        .accessibilityIdentifier("account-editor-add-" + kind.rawValue)
     }
 
     private static func preferredInstitutions(for type: String) -> [String] {
@@ -349,6 +451,9 @@ struct AccountEditor: View {
             LabeledContent(strings.account("edit.currency"), value: value.defaultCurrency)
             if let institution = options.institutions.first(where: { $0.id == value.institutionId }) {
                 LabeledContent(strings.account("edit.institution"), value: institution.name)
+            }
+            if let group = options.groups.first(where: { $0.id == value.groupId }) {
+                LabeledContent(strings.account("edit.group"), value: group.name)
             }
             LabeledContent(strings.account("edit.openedOn"), value: strings.civilDate(value.openedOn ?? options.today))
             if let amount = value.initialAmount {
@@ -400,12 +505,15 @@ struct AccountEditor: View {
         )
         return VStack(alignment: .leading, spacing: 6) {
             LabeledContent(title) {
-                EntitySearchPicker.directory(title: title, kind: .member, entries: choices,
-                                             selection: selectedOwners, strings: strings,
-                                             accessibilityID: "account-editor-owners",
-                                             emptySelectionTitle: strings.account("edit.chooseOwners"),
-                                             entryTitle: directoryName, entryDetail: { _ in "" })
-                .focused($focus, equals: .owners)
+                HStack(spacing: 6) {
+                    EntitySearchPicker.directory(title: title, kind: .member, entries: choices,
+                                                 selection: selectedOwners, strings: strings,
+                                                 accessibilityID: "account-editor-owners",
+                                                 emptySelectionTitle: strings.account("edit.chooseOwners"),
+                                                 entryTitle: directoryName, entryDetail: { _ in "" })
+                    .focused($focus, equals: .owners)
+                    if isCreating { addReferenceButton(.member, field: .owners) }
+                }
             }
             if draft.ownerIDs.count > 1 {
                 LabeledContent {
@@ -495,9 +603,6 @@ struct AccountEditor: View {
                 }
                 .id(Field.icon)
                 issueLabel(at: .icon, identifier: "account-editor-icon-error")
-                if isCreating, let dates {
-                    openingDate(calendar: dates.calendar, range: dates.range)
-                }
                 LabeledContent(strings.account("edit.note")) {
                     TextField(strings.account("edit.note"), text: $draft.note, axis: .vertical)
                         .labelsHidden()
@@ -525,9 +630,12 @@ struct AccountEditor: View {
                                  selection: Binding<String?>, field: Field, identifier: String) -> some View {
         let available = entries.filter { !$0.archived || $0.id == retainedID }
         LabeledContent(title) {
-            EntitySearchPicker.directory(title: title, kind: kind, entries: available, selection: selection, strings: strings,
-                                         accessibilityID: identifier, emptySelectionTitle: strings.catalog("catalog.inputNone"))
-                .focused($focus, equals: field)
+            HStack(spacing: 6) {
+                EntitySearchPicker.directory(title: title, kind: kind, entries: available, selection: selection, strings: strings,
+                                             accessibilityID: identifier, emptySelectionTitle: strings.catalog("catalog.inputNone"))
+                    .focused($focus, equals: field)
+                if isCreating { addReferenceButton(kind, field: field) }
+            }
         }
         .id(field)
         issueLabel(at: field, identifier: identifier + "-error")
@@ -535,7 +643,8 @@ struct AccountEditor: View {
 
     private func openingDate(calendar: LedgerCalendar, range: ClosedRange<Date>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            LedgerDateField(title: strings.account("edit.openedOn"), selection: $draft.openedOn,
+            LedgerDateField(title: strings.account("edit.openedOn"),
+                            selection: Binding(get: { draft.openedOn ?? range.upperBound }, set: { draft.openedOn = $0 }),
                             dates: calendar, strings: strings, clock: { range.upperBound },
                             accessibilityID: "account-editor-opening-date",
                             lowerBound: range.lowerBound, upperBound: range.upperBound, allowsClear: true)
@@ -603,7 +712,7 @@ struct AccountEditor: View {
     }
 
     private func present(_ message: String, at field: Field?) {
-        if let field, [.institution, .group, .icon, .date, .note].contains(field) { detailsExpanded = true }
+        if let field, [.group, .icon, .note].contains(field) || (field == .institution && !isCreating) { detailsExpanded = true }
         issue = Issue(field: field, message: message)
         if field == .amount {
             amountFocused = true

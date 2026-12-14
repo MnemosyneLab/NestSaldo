@@ -2629,3 +2629,24 @@
 "catalog.account.fullAmount" = "口座全体";
 "catalog.account.memberShare" = "%1$@の持分（%2$@）";
 "catalog.account.knownMemberShare" = "%1$@の評価済み持分（%2$@）";
+
+"catalog.ledger.menu.investments" = "投資取引";
+"catalog.ledger.menu.adjustments" = "その他の入出金と調整";
+"catalog.ledger.action.repay" = "返済";
+"catalog.ledger.entry.debtAdjustmentOnly" = "借入残高だけを調整します。他の口座からの引き落としや入金はありません。";
+"catalog.investment.createAccount" = "投資口座を作成";
+"catalog.investment.empty.account" = "投資取引を記録するには、まず保有銘柄を管理できる口座を作成してください。";
+"catalog.investment.empty.instrument" = "取引可能な銘柄を作成すると、買付や保有残高を記録できます。";
+"catalog.investment.empty.unavailable" = "現在の選択では記録できる投資取引がありません。";
+
+"catalog.account.edit.bankTrackingHint" = "残高のみなら「残高」を選びます。定期預金は「保有資産」を選び、作成後に口座の詳細から「商品を追加」を選びます。";
+"catalog.account.edit.trackingLocked" = "作成後は記録方式を変更できません。";
+"catalog.account.edit.referenceNote" = "追加した項目は自動で選択されます。口座の作成を取り消しても項目は残ります。";
+"catalog.account.edit.referenceLoadError" = "登録情報を読み込めません。もう一度お試しください。";
+
+/* Reconciliation and data maintenance */
+"catalog.tasks.selectedAccounts" = "%1$@ 口座を選択済み";
+"catalog.tasks.noCompletedSessions" = "完了した照合はありません。";
+"catalog.tasks.noMatchingSessions" = "条件に一致する照合はありません。";
+"catalog.maintenance.enterFor" = "%1$@ のデータを入力";
+"catalog.maintenance.rebuildAll" = "すべての履歴スナップショットを再構築";

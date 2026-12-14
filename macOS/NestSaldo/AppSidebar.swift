@@ -530,8 +530,7 @@ struct AppSidebar: View {
 
     private func openChecks(_ route: ChecksRoute) {
         navigate(.reviews) {
-            if route.section != checksNavigation.route.section { checksNavigation.reviewSelection = nil }
-            checksNavigation.route = route
+            checksNavigation.open(route)
         }
     }
 
@@ -650,7 +649,9 @@ struct AppSidebar: View {
                 let selected = selection == page
                 let rowShape = Capsule()
                 Button {
-                    navigate(page)
+                    navigate(page) {
+                        if page == .reviews { checksNavigation.prepareSidebarVisit() }
+                    }
                 } label: {
                     Label {
                         HStack(spacing: 6) {

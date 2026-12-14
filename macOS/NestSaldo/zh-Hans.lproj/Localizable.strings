@@ -2632,3 +2632,24 @@
 "catalog.account.fullAmount" = "账户全额";
 "catalog.account.memberShare" = "%1$@ 的份额（%2$@）";
 "catalog.account.knownMemberShare" = "%1$@ 的已知份额（%2$@）";
+
+"catalog.ledger.menu.investments" = "投资交易";
+"catalog.ledger.menu.adjustments" = "其他资金变动与调整";
+"catalog.ledger.action.repay" = "还款";
+"catalog.ledger.entry.debtAdjustmentOnly" = "只调整欠款余额，不会从其他账户扣款，也不会转入资金。";
+"catalog.investment.createAccount" = "新建投资账户";
+"catalog.investment.empty.account" = "先创建一个可记录持仓的账户，再记录投资交易。";
+"catalog.investment.empty.instrument" = "先新建可交易的标的，再记录买入或导入已有持仓。";
+"catalog.investment.empty.unavailable" = "当前选择下没有可记录的投资交易。";
+
+"catalog.account.edit.bankTrackingHint" = "只记余额选“余额”。有定期存款请选“持仓”，开户后在账户详情中点“新增产品”。";
+"catalog.account.edit.trackingLocked" = "创建后无法更改核算方式。";
+"catalog.account.edit.referenceNote" = "添加后将自动选中。即使取消开户，这条资料仍会保留。";
+"catalog.account.edit.referenceLoadError" = "暂时无法加载资料，请重试。";
+
+/* Reconciliation and data maintenance */
+"catalog.tasks.selectedAccounts" = "已选 %1$@ 个账户";
+"catalog.tasks.noCompletedSessions" = "暂无已结束的对账。";
+"catalog.tasks.noMatchingSessions" = "没有符合筛选条件的对账。";
+"catalog.maintenance.enterFor" = "为%1$@补录数据";
+"catalog.maintenance.rebuildAll" = "重算全部历史快照";

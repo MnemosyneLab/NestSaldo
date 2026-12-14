@@ -6,6 +6,92 @@ final class InputModelTests: XCTestCase {
     private let english = Locale(identifier: "en_US")
     private let rules = DecimalDraftRules(allowsNegative: true, integerDigits: 24, fractionDigits: 8)
 
+    func testAccountReferenceSelectionsStayLocalToTheDraft() throws {
+        let options = try JSONDecoder().decode(AccountFormContext.self, from: Data("""
+            {"accountTypes":[],"currencies":["USD"],"icons":[],"defaultIconsByType":{},"accountCombinations":[],
+             "baseCurrency":"USD","timezone":"UTC","historyStartDate":"2026-12-01","today":"2026-12-14",
+             "members":[],"institutions":[],"groups":[]}
+            """.utf8))
+        var draft = options
+        for kind in DirectoryKind.allCases {
+            let entry = try JSONDecoder().decode(DirectoryEntry.self, from: Data("""
+                {"id":"\(kind.rawValue)","name":"Synthetic","iconKey":""}
+                """.utf8))
+            draft.include(entry, kind: kind)
+            draft.include(entry, kind: kind)
+        }
+        XCTAssertEqual(draft.members.map(\.id), ["member"])
+        XCTAssertEqual(draft.institutions.map(\.id), ["institution"])
+        XCTAssertEqual(draft.groups.map(\.id), ["group"])
+        XCTAssertTrue(options.members.isEmpty && options.institutions.isEmpty && options.groups.isEmpty)
+    }
+
+    @MainActor
+    func testChecksFirstSidebarVisitFollowsBadgeAndPreservesExplicitDestinations() {
+        func checks(reviews: Int, upcoming: Int) -> ChecksNavigation {
+            let navigation = ChecksNavigation()
+            navigation.reviews = .ready(.init(items: [], nextCursor: nil, publishedOn: nil, projectionStatus: "complete",
+                                              summary: .init(actionableRules: reviews, matchedGroups: reviews)))
+            navigation.upcoming = .ready(.init(asOf: "", localDate: "", timezone: "UTC", windowStartOn: "", windowEndOn: "",
+                                               completeness: "complete", scopeWarnings: [],
+                                               counts: .init(attention: upcoming, scheduled: 1, eligible: 0, dataChecks: 0),
+                                               items: [], dataChecks: []))
+            return navigation
+        }
+        let empty = checks(reviews: 0, upcoming: 0)
+        empty.prepareSidebarVisit()
+        XCTAssertEqual(empty.route.section, .reconciliation)
+        XCTAssertEqual(empty.sessionFilter, .completed)
+        let attention = checks(reviews: 0, upcoming: 1)
+        attention.prepareSidebarVisit()
+        XCTAssertEqual(attention.route, ChecksRoute(section: .upcoming, upcomingFilter: .attention))
+        let reviews = checks(reviews: 1, upcoming: 1)
+        reviews.prepareSidebarVisit()
+        XCTAssertEqual(reviews.route.section, .review)
+        reviews.open(.init(section: .reconciliation))
+        reviews.sessionFilter = .all
+        reviews.prepareSidebarVisit()
+        XCTAssertEqual(reviews.route.section, .reconciliation)
+        XCTAssertEqual(reviews.sessionFilter, .all)
+        let direct = checks(reviews: 1, upcoming: 0)
+        let session = ChecksRoute(accountID: "a", sessionID: "s")
+        direct.open(session)
+        direct.prepareSidebarVisit()
+        XCTAssertEqual(direct.route, session)
+    }
+
+    func testReconciliationDistinguishesAccountsEvenWhenOnlyOneWasSelected() throws {
+        let accounts = try JSONDecoder().decode([ReconciliationAccountChoice].self, from: Data("""
+            [{"id":"a","name":"Savings","accountType":"bank_account","currency":"CNY","institutionName":"Bank B",
+              "trackingMode":"balance","displayIconKey":"","usesTypeIcon":false},
+             {"id":"b","name":"Savings","accountType":"brokerage","currency":"CNY","institutionName":"Broker A",
+              "trackingMode":"balance","displayIconKey":"","usesTypeIcon":false},
+             {"id":"c","name":"Reserve","accountType":"bank_account","currency":"CNY","institutionName":"Bank B",
+              "trackingMode":"balance","displayIconKey":"","usesTypeIcon":false}]
+            """.utf8))
+        let strings = AppLocalization(.english)
+        XCTAssertEqual(accounts.map { $0.displayName($0.name, among: accounts, strings: strings) },
+                       ["Savings · Bank B", "Savings · Broker A", "Reserve"])
+        XCTAssertEqual(accounts[0].displayName("Original", among: accounts, strings: strings), "Original · Bank B")
+    }
+
+    func testMaintenanceBlockerOffersManualEntryOnlyForMatchingActionAndDate() throws {
+        let issue = try JSONDecoder().decode(MaintenanceIssue.self, from: Data("""
+            {"id":"quote","kind":"missing_manual_price","severity":"blocking","groupKey":"instrument:e",
+             "targetKey":"instrument:e","action":"manual_entry","instrumentId":"e",
+             "rangeStart":"2026-12-13","rangeEnd":"2026-12-13","executable":false}
+            """.utf8))
+        let blocker = MarketBlocker(targetKey: "instrument:e", code: "manual", reason: "missing_manual_price",
+                                    startDate: "2026-12-13", endDate: "2026-12-13")
+        XCTAssertEqual(blocker.manualIssue(in: [issue])?.id, issue.id)
+        XCTAssertNil(blocker.manualIssue(in: []))
+        let other = MarketBlocker(targetKey: "instrument:d", code: "manual", reason: "missing_manual_price")
+        XCTAssertNil(other.manualIssue(in: [issue]))
+        var differentDay = blocker
+        differentDay.startDate = "2026-12-12"
+        XCTAssertNil(differentDay.manualIssue(in: [issue]))
+    }
+
     func testReconciliationAccountProgressAndSelectionRespectServiceEvidence() throws {
         let work = try JSONDecoder().decode(ReconciliationSession.self, from: Data("""
             {"id":"session","status":"in_progress","startedAt":"","note":"","revision":4,"partial":false,

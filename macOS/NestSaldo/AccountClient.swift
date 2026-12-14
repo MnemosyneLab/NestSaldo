@@ -149,10 +149,20 @@ struct AccountFormContext: Decodable, Sendable {
     let defaultIconsByType: [String: String]
     let accountCombinations: [AccountCombination]
     let baseCurrency, timezone, historyStartDate, today: String
-    let members, institutions, groups: [DirectoryEntry]
+    var members, institutions, groups: [DirectoryEntry]
     let defaultInstitutionId, defaultGroupId: String?
 
     var calendar: LedgerCalendar? { TimeZone(identifier: timezone).map(LedgerCalendar.init(timeZone:)) }
+
+    mutating func include(_ entry: DirectoryEntry, kind: DirectoryKind) {
+        let key: WritableKeyPath<Self, [DirectoryEntry]>
+        switch kind {
+        case .member: key = \.members
+        case .institution: key = \.institutions
+        case .group: key = \.groups
+        }
+        if !self[keyPath: key].contains(where: { $0.id == entry.id }) { self[keyPath: key].append(entry) }
+    }
 }
 
 struct LedgerAccountFilter: Encodable, Equatable, Sendable {

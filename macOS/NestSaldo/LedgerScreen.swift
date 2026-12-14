@@ -210,7 +210,8 @@ struct LedgerScreen: View {
             LedgerPostingAction.available(in: $0, accountID: navigation.accountID, instrumentID: navigation.instrumentID)
         } ?? []
         return PageActionMenu(title: strings.ledger("entry.record"), symbol: "plus") {
-            LedgerPostingMenu(actions: actions, strings: strings, identifierPrefix: "ledger-post-") {
+            LedgerPostingMenu(actions: actions, strings: strings, identifierPrefix: "ledger-post-",
+                              cardPaymentOnly: options.map { LedgerPostingAction.cardPaymentOnly(in: $0, accountID: navigation.accountID) } ?? false) {
                 posting = LedgerPostingRequest(accountID: navigation.accountID, instrumentID: navigation.instrumentID, action: $0)
             }
         }

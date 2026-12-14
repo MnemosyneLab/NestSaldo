@@ -53,6 +53,7 @@ struct EntitySearchPicker: View {
     init(title: String, options: [EntitySearchOption], selection: Binding<Set<String>>, strings: AppLocalization,
          accessibilityID: String, searchPrompt: String? = nil, resultsLabel: String? = nil,
          emptySelectionTitle: String? = nil, allowsClearing: Bool = true, maximumSelections: Int? = nil,
+         selectionCountKey: String = "catalog.inputSelectedCount",
          optionArtwork: ((EntitySearchOption) -> EntityIcon.Artwork?)? = nil,
          optionStatus: ((EntitySearchOption) -> (label: String, symbol: String)?)? = nil,
          presentation: Binding<Bool>? = nil) {
@@ -60,6 +61,7 @@ struct EntitySearchPicker: View {
                   strings: strings, accessibilityID: accessibilityID, searchPrompt: searchPrompt, resultsLabel: resultsLabel,
                   emptySelectionTitle: emptySelectionTitle, allowsClearing: allowsClearing, optionArtwork: optionArtwork,
                   optionStatus: optionStatus, presentation: presentation)
+        self.selectionCountKey = selectionCountKey
     }
 
     private init(title: String, options: [EntitySearchOption], selection: Selection, strings: AppLocalization,
@@ -569,7 +571,7 @@ extension EntitySearchPicker {
                 detail: entryDetail?(entry) ?? (entry.archived ? strings.directory("archived") : "")
             )
         }
-        var picker = EntitySearchPicker(
+        return EntitySearchPicker(
             title: title,
             options: options,
             selection: selection,
@@ -578,10 +580,9 @@ extension EntitySearchPicker {
             searchPrompt: kind == .member ? strings.account("edit.searchOwners") : nil,
             emptySelectionTitle: emptySelectionTitle,
             allowsClearing: allowsClearing,
+            selectionCountKey: kind == .member ? "catalog.account.edit.ownerCount" : "catalog.inputSelectedCount",
             optionArtwork: { byID[$0.id].map { DirectoryIcons.directoryArtwork($0, kind: kind) } }
         )
-        if kind == .member { picker.selectionCountKey = "catalog.account.edit.ownerCount" }
-        return picker
     }
 
     enum AnalysisEntityKind {

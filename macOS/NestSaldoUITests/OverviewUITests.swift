@@ -346,6 +346,12 @@ final class OverviewUITests: XCTestCase {
         let names = ["QA Deposits", "QA Everyday Card", "QA Reserve"]
 
         app.buttons["sidebar-reviews"].click()
+        let reconciliation = app.buttons["tasks-sections-reconciliation"]
+        XCTAssertTrue(reconciliation.waitForExistence(timeout: 8))
+        reconciliation.click()
+        let completed = app.buttons["tasks-session-status-completed"]
+        XCTAssertTrue(completed.waitForExistence(timeout: 8))
+        XCTAssertTrue(completed.isSelected)
         let start = app.buttons["tasks-reconciliation-start"]
         XCTAssertTrue(start.waitForExistence(timeout: 8))
         XCTAssertTrue(start.wait(for: \.isEnabled, toEqual: true, timeout: 8))
@@ -362,7 +368,7 @@ final class OverviewUITests: XCTestCase {
             account.click()
             XCTAssertTrue(account.isSelected)
         }
-        label(app, accountPicker + "-selection-count", contains: "3 selected")
+        label(app, accountPicker + "-selection-count", contains: "Accounts selected · 3")
         app.buttons[accountPicker + "-apply"].click()
         XCTAssertTrue(accountSearch.waitForNonExistence(timeout: 5))
         app.buttons["tasks-start-preview"].click()
@@ -2125,6 +2131,14 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    private func openInvestmentPostingMenu(_ app: XCUIApplication) {
+        let menu = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR label == %@",
+                                                      "ledger-post-investments", "Investment Transactions")).firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.hover()
+    }
+
+    @MainActor
     func testInvestmentEntryClockDialPreservesDayAndSeconds() throws {
         let app = try runningApp()
         defer { app.terminate() }
@@ -2132,6 +2146,7 @@ final class OverviewUITests: XCTestCase {
         let record = app.descendants(matching: .any)["ledger-new"].firstMatch
         XCTAssertTrue(record.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         record.click()
+        openInvestmentPostingMenu(app)
         let buy = app.menuItems["Buy"].firstMatch
         XCTAssertTrue(buy.waitForExistence(timeout: 5))
         buy.click()
@@ -2416,6 +2431,7 @@ final class OverviewUITests: XCTestCase {
             let trigger = app.descendants(matching: .any)[menu].firstMatch
             XCTAssertTrue(trigger.wait(for: \.isEnabled, toEqual: true, timeout: 8))
             trigger.click()
+            if item == "ledger-post-transfer" || item == "ledger-post-adjust" { openInvestmentPostingMenu(app) }
             let action = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR label == %@", item, label)).firstMatch
             XCTAssertTrue(action.waitForExistence(timeout: 5))
             action.click()

@@ -2632,3 +2632,24 @@
 "catalog.account.fullAmount" = "帳戶全額";
 "catalog.account.memberShare" = "%1$@ 的份額（%2$@）";
 "catalog.account.knownMemberShare" = "%1$@ 的已知份額（%2$@）";
+
+"catalog.ledger.menu.investments" = "投資交易";
+"catalog.ledger.menu.adjustments" = "其他資金變動與調整";
+"catalog.ledger.action.repay" = "還款";
+"catalog.ledger.entry.debtAdjustmentOnly" = "只調整欠款餘額，不會從其他帳戶扣款，也不會轉入資金。";
+"catalog.investment.createAccount" = "新增投資帳戶";
+"catalog.investment.empty.account" = "先建立一個可記錄持倉的帳戶，再記錄投資交易。";
+"catalog.investment.empty.instrument" = "先新增可交易的標的，再記錄買入或匯入現有持倉。";
+"catalog.investment.empty.unavailable" = "目前的選擇沒有可記錄的投資交易。";
+
+"catalog.account.edit.bankTrackingHint" = "只記餘額選「餘額」。有定期存款請選「持倉」，開戶後在帳戶詳情中點「新增商品」。";
+"catalog.account.edit.trackingLocked" = "建立後無法變更核算方式。";
+"catalog.account.edit.referenceNote" = "新增後將自動選取。即使取消開戶，這筆資料仍會保留。";
+"catalog.account.edit.referenceLoadError" = "暫時無法載入資料，請重試。";
+
+/* Reconciliation and data maintenance */
+"catalog.tasks.selectedAccounts" = "已選 %1$@ 個帳戶";
+"catalog.tasks.noCompletedSessions" = "暫無已結束的對帳。";
+"catalog.tasks.noMatchingSessions" = "沒有符合篩選條件的對帳。";
+"catalog.maintenance.enterFor" = "為%1$@補錄資料";
+"catalog.maintenance.rebuildAll" = "重算全部歷史快照";
