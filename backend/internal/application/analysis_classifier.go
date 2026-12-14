@@ -417,6 +417,19 @@ func (u analysisUniverse) potentialInvestmentComponent(component domain.Componen
 	return ok && !account.IsLiability()
 }
 
+// OrdinaryCashFlowBucket is the recorded income or spending category of a
+// standalone asset cash entry. Debt and product legs have separate rules.
+func OrdinaryCashFlowBucket(kind domain.ActivityKind, reason domain.ActivityReason) domain.AttributionBucket {
+	switch {
+	case kind == domain.ActivityCashIn && (reason == domain.ReasonIncome || reason == domain.ReasonGift):
+		return domain.BucketIncome
+	case kind == domain.ActivityCashOut && (reason == domain.ReasonExpense || reason == domain.ReasonInterest):
+		return domain.BucketSpending
+	default:
+		return ""
+	}
+}
+
 func assetBucketFor(activity domain.Activity, effect domain.ActivityEffect, component domain.ComponentID, insideCount, endpointCount int, accounts map[domain.AccountID]domain.Account) *domain.AttributionBucket {
 	account, hasAccount := accounts[component.AccountID]
 	if !hasAccount {
@@ -440,16 +453,7 @@ func assetBucketFor(activity domain.Activity, effect domain.ActivityEffect, comp
 		bucket := domain.BucketDividendInterest
 		return &bucket
 	}
-	if activity.Kind == domain.ActivityCashIn && (activity.Reason == domain.ReasonIncome || activity.Reason == domain.ReasonGift) {
-		bucket := domain.BucketIncome
-		return &bucket
-	}
-	if activity.Kind == domain.ActivityCashOut && activity.Reason == domain.ReasonExpense {
-		bucket := domain.BucketSpending
-		return &bucket
-	}
-	if activity.Kind == domain.ActivityCashOut && activity.Reason == domain.ReasonInterest {
-		bucket := domain.BucketSpending
+	if bucket := OrdinaryCashFlowBucket(activity.Kind, activity.Reason); bucket != "" {
 		return &bucket
 	}
 	if activity.Kind == domain.ActivityDebtPayment && effect.Role == domain.EffectRoleFee && !hasCreditCardDebtLeg(activity, accounts) {

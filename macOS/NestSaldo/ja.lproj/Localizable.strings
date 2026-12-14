@@ -2610,3 +2610,10 @@
 "catalog.wealthReports.milestones.net_positive" = "純資産がプラスに転換";
 "catalog.wealthReports.milestones.debt_zero" = "負債がゼロに減少";
 "catalog.wealthReports.milestones.net_threshold" = "純資産が %1$@ に到達";
+
+"catalog.ledger.action.recordIncome" = "収入を記録";
+"catalog.ledger.action.recordExpense" = "支出を記録";
+"catalog.ledger.entry.reportIncome" = "資産レポートで収入として集計されます。";
+"catalog.ledger.entry.reportSpending" = "資産レポートで支出として集計されます。";
+"catalog.ledger.entry.reportOutsideCashFlow" = "資産レポートの記録済みの収支には含まれません。";
+"catalog.ledger.entry.reportExcludedAccount" = "この口座は現在、世帯の純資産に含まれていません。";

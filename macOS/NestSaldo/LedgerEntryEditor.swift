@@ -46,6 +46,8 @@ enum LedgerPostingAction: Hashable, Identifiable {
 
     func label(_ strings: AppLocalization) -> String {
         switch self {
+        case .ledger(.moneyIn): strings.ledger("action.recordIncome")
+        case .ledger(.moneyOut): strings.ledger("action.recordExpense")
         case .ledger(let kind): kind.label(strings)
         case .investment(let operation): operation.label(strings)
         }
@@ -159,6 +161,27 @@ struct LedgerEntryEditor: View {
         var hasFee: Bool { hasTwoCurrencies || self == .payment || self == .overpaymentReturn }
         var hasReason: Bool { command == Kind.moneyIn.rawValue || command == Kind.moneyOut.rawValue || command == Kind.value.rawValue }
         var cardReason: String? { self == .cardPurchase || self == .cardRefund ? rawValue : nil }
+
+        func selectedReason(_ current: String, choices: [String], newEntry: Bool) -> String {
+            if choices.contains(current) { return current }
+            if newEntry, self == .moneyIn, choices.contains("income") { return "income" }
+            if newEntry, self == .moneyOut, choices.contains("expense") { return "expense" }
+            if command == Kind.value.rawValue, choices.contains("reconciliation") { return "reconciliation" }
+            return choices.contains("other") ? "other" : choices.first ?? ""
+        }
+
+        func reportHintKey(reason: String, account: LedgerAccount, options: LedgerFormContext) -> String? {
+            let eligible: [String]?
+            switch self {
+            case .moneyIn: eligible = options.recordedIncomeReasons
+            case .moneyOut: eligible = options.recordedSpendingReasons
+            default: return nil
+            }
+            guard let eligible else { return nil }
+            guard account.includeInNetWorth, !account.archived else { return "entry.reportExcludedAccount" }
+            guard eligible.contains(reason) else { return "entry.reportOutsideCashFlow" }
+            return self == .moneyIn ? "entry.reportIncome" : "entry.reportSpending"
+        }
 
         var artworkKind: String {
             switch self {
@@ -412,9 +435,7 @@ struct LedgerEntryEditor: View {
         }
     }
     private var selectedReason: String {
-        if reasons.contains(draft.reason) { return draft.reason }
-        if draft.kind.command == Kind.value.rawValue && reasons.contains("reconciliation") { return "reconciliation" }
-        return reasons.contains("other") ? "other" : reasons.first ?? ""
+        draft.kind.selectedReason(draft.reason, choices: reasons, newEntry: intent.original == nil && reconciliation == nil)
     }
 
     var body: some View {
@@ -805,6 +826,13 @@ struct LedgerEntryEditor: View {
             fact("entry.amount", exact(amount.amount, currency: amount.currency))
         }
         if draft.kind.hasReason { fact("entry.reason", strings.ledger("reason." + preview.activity.reason)) }
+        if reconciliation == nil, let account = account(id: draft.accountID)?.account,
+           let key = draft.kind.reportHintKey(reason: preview.activity.reason, account: account, options: options) {
+            Text(strings.ledger(key))
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("ledger-entry-review-cash-flow")
+        }
     }
 
     private func fact(_ key: String, _ value: String, identifier: String? = nil, tone: ProductTone? = nil) -> some View {

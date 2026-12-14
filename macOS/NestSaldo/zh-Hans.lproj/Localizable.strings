@@ -2613,3 +2613,10 @@
 "catalog.wealthReports.milestones.net_positive" = "净资产转正";
 "catalog.wealthReports.milestones.debt_zero" = "负债归零";
 "catalog.wealthReports.milestones.net_threshold" = "净资产达到 %1$@";
+
+"catalog.ledger.action.recordIncome" = "记收入";
+"catalog.ledger.action.recordExpense" = "记支出";
+"catalog.ledger.entry.reportIncome" = "计入财富报告的已记录收入。";
+"catalog.ledger.entry.reportSpending" = "计入财富报告的已记录支出。";
+"catalog.ledger.entry.reportOutsideCashFlow" = "不计入财富报告的已记录收支。";
+"catalog.ledger.entry.reportExcludedAccount" = "此账户当前未计入家庭净资产。";

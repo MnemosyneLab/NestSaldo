@@ -305,6 +305,45 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertFalse(zeroHoldingActions.contains(.investment(.sell)))
     }
 
+    @MainActor
+    func testNewCashEntriesPreferHouseholdReasonsAndPreserveExplicitChoices() {
+        typealias Kind = LedgerEntryEditor.Kind
+        let strings = AppLocalization(.simplifiedChinese)
+        XCTAssertEqual(LedgerPostingAction.ledger(.moneyIn).label(strings), "记收入")
+        XCTAssertEqual(LedgerPostingAction.ledger(.moneyOut).label(strings), "记支出")
+        let income = ["other", "income", "gift", "contribution", "reconciliation"]
+        let spending = ["other", "expense", "fee", "interest", "reconciliation"]
+        XCTAssertEqual(Kind.moneyIn.selectedReason("", choices: income, newEntry: true), "income")
+        XCTAssertEqual(Kind.moneyOut.selectedReason("", choices: spending, newEntry: true), "expense")
+        for (kind, choices) in [(Kind.moneyIn, income), (Kind.moneyOut, spending)] {
+            for reason in choices {
+                XCTAssertEqual(kind.selectedReason(reason, choices: choices, newEntry: true), reason)
+                XCTAssertEqual(kind.selectedReason(reason, choices: choices, newEntry: false), reason)
+            }
+            XCTAssertEqual(kind.selectedReason("", choices: choices, newEntry: false), "other")
+            XCTAssertEqual(kind.selectedReason("", choices: ["other"], newEntry: true), "other")
+        }
+        XCTAssertEqual(Kind.liabilityIncrease.selectedReason("", choices: income, newEntry: true), "other")
+        XCTAssertEqual(Kind.liabilityDecrease.selectedReason("", choices: spending, newEntry: true), "other")
+        XCTAssertEqual(Kind.value.selectedReason("", choices: income, newEntry: true), "reconciliation")
+    }
+
+    func testCashEntryReviewUsesReportReasonsForTheSelectedDirection() throws {
+        typealias Kind = LedgerEntryEditor.Kind
+        let options = try postingOptions([postingAccount("bank", type: "bank_account"),
+                                          postingAccount("closed", type: "bank_account", archived: true)], holdings: [])
+        let account = options.accounts[0].account
+        XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "income", account: account, options: options), "entry.reportIncome")
+        XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "gift", account: account, options: options), "entry.reportIncome")
+        XCTAssertEqual(Kind.moneyOut.reportHintKey(reason: "expense", account: account, options: options), "entry.reportSpending")
+        XCTAssertEqual(Kind.moneyOut.reportHintKey(reason: "interest", account: account, options: options), "entry.reportSpending")
+        XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "interest", account: account, options: options), "entry.reportOutsideCashFlow")
+        XCTAssertEqual(Kind.moneyOut.reportHintKey(reason: "other", account: account, options: options), "entry.reportOutsideCashFlow")
+        XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "income", account: options.accounts[1].account, options: options),
+                       "entry.reportExcludedAccount")
+        XCTAssertNil(Kind.cardPurchase.reportHintKey(reason: "card_purchase", account: account, options: options))
+    }
+
     private func postingAccount(_ id: String, type: String, role: String = "asset", mode: String = "balance",
                                 currency: String = "USD", archived: Bool = false) -> [String: Any] {
         var account: [String: Any] = [
@@ -324,6 +363,7 @@ final class LedgerPageStateTests: XCTestCase {
             ],
             "commandKinds": LedgerEntryEditor.Kind.allCases.map(\.command) + InvestmentEntryOperation.allCases.map(\.command),
             "currencies": ["USD", "EUR"], "activityKinds": [], "moneyInReasons": [], "moneyOutReasons": [],
+            "recordedIncomeReasons": ["income", "gift"], "recordedSpendingReasons": ["expense", "interest"],
             "valueUpdateReasons": [], "baseCurrency": "USD", "timezone": "UTC", "historyStartDate": "2026-12-01", "today": "2026-12-07",
         ]
         return try JSONDecoder().decode(LedgerFormContext.self, from: JSONSerialization.data(withJSONObject: input))

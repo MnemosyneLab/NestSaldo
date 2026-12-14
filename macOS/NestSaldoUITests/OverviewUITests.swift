@@ -1956,7 +1956,7 @@ final class OverviewUITests: XCTestCase {
         let record = app.descendants(matching: .any)["ledger-new"].firstMatch
         XCTAssertTrue(record.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         record.click()
-        let moneyInLabel = localized.localizedString(forKey: "catalog.ledger.kind.money_added", value: nil, table: nil)
+        let moneyInLabel = localized.localizedString(forKey: "catalog.ledger.action.recordIncome", value: nil, table: nil)
         let moneyIn = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR label == %@",
                                                          "ledger-post-money_added", moneyInLabel)).firstMatch
         XCTAssertTrue(moneyIn.waitForExistence(timeout: 5))
@@ -2004,7 +2004,8 @@ final class OverviewUITests: XCTestCase {
         let record = app.descendants(matching: .any)["ledger-new"].firstMatch
         XCTAssertTrue(record.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         record.click()
-        let moneyIn = app.menuItems["Money In"].firstMatch
+        let moneyIn = app.menuItems.matching(NSPredicate(format: "identifier == %@ OR label == %@",
+                                                         "ledger-post-money_added", "Record Income")).firstMatch
         XCTAssertTrue(moneyIn.waitForExistence(timeout: 5))
         moneyIn.click()
 
@@ -2104,6 +2105,7 @@ final class OverviewUITests: XCTestCase {
         app.buttons["ledger-entry-preview"].click()
         let expectedTimestamp = previousDay + " 23:59:59"
         label(app, "ledger-entry-review-time", contains: expectedTimestamp)
+        label(app, "ledger-entry-review-cash-flow", contains: "Counts as income in wealth reports.")
         app.buttons["ledger-entry-confirm"].click()
         XCTAssertTrue(trigger.waitForNonExistence(timeout: 8))
         let details = app.descendants(matching: .any)["ledger-record-details"].firstMatch

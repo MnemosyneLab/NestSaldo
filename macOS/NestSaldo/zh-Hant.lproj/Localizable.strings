@@ -2613,3 +2613,10 @@
 "catalog.wealthReports.milestones.net_positive" = "淨資產轉正";
 "catalog.wealthReports.milestones.debt_zero" = "負債歸零";
 "catalog.wealthReports.milestones.net_threshold" = "淨資產達到 %1$@";
+
+"catalog.ledger.action.recordIncome" = "記收入";
+"catalog.ledger.action.recordExpense" = "記支出";
+"catalog.ledger.entry.reportIncome" = "計入財富報告的已記錄收入。";
+"catalog.ledger.entry.reportSpending" = "計入財富報告的已記錄支出。";
+"catalog.ledger.entry.reportOutsideCashFlow" = "不計入財富報告的已記錄收支。";
+"catalog.ledger.entry.reportExcludedAccount" = "此帳戶目前未計入家庭淨資產。";

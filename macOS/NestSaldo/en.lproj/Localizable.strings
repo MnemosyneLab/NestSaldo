@@ -2613,3 +2613,10 @@
 "catalog.wealthReports.milestones.net_positive" = "Net worth turned positive";
 "catalog.wealthReports.milestones.debt_zero" = "Debt fell to zero";
 "catalog.wealthReports.milestones.net_threshold" = "Net worth reached %1$@";
+
+"catalog.ledger.action.recordIncome" = "Record Income";
+"catalog.ledger.action.recordExpense" = "Record Expense";
+"catalog.ledger.entry.reportIncome" = "Counts as income in wealth reports.";
+"catalog.ledger.entry.reportSpending" = "Counts as spending in wealth reports.";
+"catalog.ledger.entry.reportOutsideCashFlow" = "Excluded from recorded income and spending in wealth reports.";
+"catalog.ledger.entry.reportExcludedAccount" = "This account is currently excluded from household net worth.";
