@@ -10,6 +10,28 @@
 - Generate or refresh reports individually or in batches after backdating an
   entry. Compare retained versions and include them in local ledger backups.
 
+### Changed
+
+- Record income and expenses directly and review how each entry will count
+  in reports. Shared accounts show each member’s share alongside the full
+  account balance.
+- Open the first account from Overview and add members, institutions or
+  groups while filling in the account form.
+- Switch between asset changes and investment returns under In-depth analysis.
+  Report navigation keeps the selected currency and chart metric. Version
+  comparisons highlight changes to cash flows, attribution and returns.
+- Reconciliation history defaults to completed sessions. Data Maintenance
+  now offers manual entry from blocked repair plans and a separate review
+  before rebuilding all historical snapshots.
+
+### Fixed
+
+- Opening Asset Changes from Wealth History uses the dates between the
+  selected closing balances, even when the dates are reversed.
+- Previewing, pausing or resuming reconciliation no longer flags saved
+  reports for verification on its own. A report affected by a ledger change
+  keeps its verification prompt visible as you scroll.
+
 ## [2.0.1 Preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1) · 2026-12-11
 
 Build 2 for Apple silicon, with the standalone NestSaldo Skill 3.0.28.
