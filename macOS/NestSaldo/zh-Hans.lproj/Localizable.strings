@@ -2628,12 +2628,9 @@
 "catalog.account.edit.searchOwners" = "搜索成员姓名";
 "catalog.account.edit.equalShares" = "平均分配";
 "catalog.account.edit.byPercentage" = "自定义比例";
-"catalog.account.memberScope" = "这里列出成员持有的账户。概览只汇总该成员计入净值的资产份额。";
-"catalog.account.accountTotal" = "账户全额合计";
-"catalog.account.knownAccountTotal" = "已知账户金额合计";
 "catalog.account.fullAmount" = "账户全额";
 "catalog.account.memberShare" = "%1$@的份额（%2$@）";
-"catalog.account.knownMemberShare" = "%1$@的已知份额（%2$@）";
+"catalog.account.incompleteValuation" = "估值不完整";
 
 "catalog.ledger.menu.investments" = "投资交易";
 "catalog.ledger.menu.adjustments" = "其他资金变动与调整";

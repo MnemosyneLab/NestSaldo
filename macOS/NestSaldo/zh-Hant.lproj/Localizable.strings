@@ -2628,12 +2628,9 @@
 "catalog.account.edit.searchOwners" = "搜尋成員姓名";
 "catalog.account.edit.equalShares" = "平均分配";
 "catalog.account.edit.byPercentage" = "自訂比例";
-"catalog.account.memberScope" = "這裡列出成員持有的帳戶。概覽只彙總該成員計入淨值的資產份額。";
-"catalog.account.accountTotal" = "帳戶全額合計";
-"catalog.account.knownAccountTotal" = "已知帳戶金額合計";
 "catalog.account.fullAmount" = "帳戶全額";
 "catalog.account.memberShare" = "%1$@的份額（%2$@）";
-"catalog.account.knownMemberShare" = "%1$@的已知份額（%2$@）";
+"catalog.account.incompleteValuation" = "估值不完整";
 
 "catalog.ledger.menu.investments" = "投資交易";
 "catalog.ledger.menu.adjustments" = "其他資金變動與調整";

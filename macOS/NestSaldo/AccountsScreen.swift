@@ -6,6 +6,21 @@ extension AppLocalization {
     }
 }
 
+extension LedgerAccountRow {
+    func memberShare(for id: String?, ownerName: (String) -> String?, strings: AppLocalization) -> (label: String, amount: Money?)? {
+        guard let id, !account.archived, let share = ownership.first(where: { $0.memberId == id }) else { return nil }
+        let percentage = MoneyText.basisPoints(share.shareBps, strings: strings)
+        let label = strings.account("memberShare", ownerName(id) ?? strings.account("member"), percentage)
+        return (label, memberBaseValue)
+    }
+
+    func listValuationStatus(memberFiltered: Bool, strings: AppLocalization) -> String? {
+        guard !account.archived, !complete else { return nil }
+        guard displayValue?.value != nil || baseValue != nil else { return strings.text(.unavailable) }
+        return memberFiltered ? strings.account("incompleteValuation") : strings.text(.partial)
+    }
+}
+
 @MainActor
 final class AccountsNavigation: ObservableObject {
     func captureVisit() -> NavigationVisit {
@@ -271,12 +286,6 @@ struct AccountsScreen: View {
             } else {
                 VerticalScrollView {
                     LazyVStack(spacing: 12) {
-                        if navigation.filter.memberId != nil {
-                            Text(strings.account("memberScope"))
-                                .font(.caption).foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
                         if navigation.groupByInstitution, let displayedList {
                             let byID = Dictionary(uniqueKeysWithValues: displayedList.rows.map { ($0.id, $0) })
                             ForEach(displayedList.groups) { group in
@@ -340,10 +349,6 @@ struct AccountsScreen: View {
             Spacer(minLength: 8)
             if group.activeCount > 0 {
                 VStack(alignment: .trailing, spacing: 1) {
-                    if navigation.filter.memberId != nil {
-                        Text(strings.account(group.knownSubtotal != nil && group.total == nil ? "knownAccountTotal" : "accountTotal"))
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
                     FinancialValueText(group.total ?? group.knownSubtotal, strings: strings, tone: .neutral,
                                        unavailable: strings.text(.unavailable))
                     if group.missingCount > 0 {
@@ -390,17 +395,13 @@ struct AccountsScreen: View {
     }
 
     @ViewBuilder private func memberShare(_ row: LedgerAccountRow) -> some View {
-        if let id = navigation.filter.memberId, !row.account.archived,
-           let share = row.ownership.first(where: { $0.memberId == id }) {
-            let name = ownerName(id) ?? strings.account("member")
-            let percentage = MoneyText.basisPoints(share.shareBps, strings: strings)
-            let partial = row.memberBaseValue != nil && !row.complete
+        if let share = row.memberShare(for: navigation.filter.memberId, ownerName: ownerName, strings: strings) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(strings.account(partial ? "knownMemberShare" : "memberShare", name, percentage))
+                Text(share.label)
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                FinancialValueText(row.memberBaseValue, strings: strings, role: .rowMedium,
+                FinancialValueText(share.amount, strings: strings, role: .rowMedium,
                                    colorBySign: row.account.liability, unavailable: strings.text(.unavailable))
                     .fixedSize(horizontal: true, vertical: false)
             }
@@ -444,8 +445,8 @@ struct AccountsScreen: View {
                 if let base, let native, base.currency != native.currency {
                     FinancialValueText(base, strings: strings, role: .captionRegular, tone: .neutral)
                 }
-                if !row.complete {
-                    Text(strings.text(headline == nil ? .unavailable : .partial))
+                if let status = row.listValuationStatus(memberFiltered: navigation.filter.memberId != nil, strings: strings) {
+                    Text(status)
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }

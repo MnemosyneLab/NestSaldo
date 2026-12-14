@@ -32,6 +32,42 @@ final class InputModelTests: XCTestCase {
         XCTAssertFalse(clear(0, 0, 0, "partial"))
     }
 
+    func testFilteredMemberShareSeparatesOwnershipFromValuationStatus() throws {
+        let account = LedgerAccount(id: "shared", name: "Savings", accountType: "bank_account",
+                                    balanceSheetRole: "asset", trackingMode: "balance", defaultCurrency: "CNY", iconKey: "",
+                                    institutionId: nil, groupId: nil, note: nil, openedOn: nil, closedOn: nil,
+                                    archivedAt: nil, includeInNetWorth: true)
+        func row(total: String?, share: String?, complete: Bool) -> LedgerAccountRow {
+            LedgerAccountRow(account: account, displayIconKey: "", usesTypeIcon: nil, institutionIconType: nil,
+                             ownership: [.init(memberId: "a", shareBps: 5000), .init(memberId: "b", shareBps: 5000)],
+                             institutionName: nil, groupName: nil, displayValue: nil,
+                             baseValue: total.map { Money(amount: $0, currency: "CNY") },
+                             memberBaseValue: share.map { Money(amount: $0, currency: "CNY") }, complete: complete)
+        }
+        let strings = AppLocalization(.simplifiedChinese)
+        let name: (String) -> String? = { $0 == "a" ? "小林" : "小陈" }
+        let partial = row(total: "100", share: "50", complete: false)
+        let share = try XCTUnwrap(partial.memberShare(for: "a", ownerName: name, strings: strings))
+        XCTAssertEqual(share.label, "小林的份额（50.00%）")
+        XCTAssertEqual(share.amount?.amount, "50")
+        XCTAssertEqual(partial.baseValue?.amount, "100")
+        XCTAssertEqual(partial.listValuationStatus(memberFiltered: true, strings: strings), "估值不完整")
+        XCTAssertEqual(partial.listValuationStatus(memberFiltered: false, strings: strings), strings.text(.partial))
+        XCTAssertNil(partial.memberShare(for: nil, ownerName: name, strings: strings))
+        XCTAssertNil(partial.memberShare(for: "other", ownerName: name, strings: strings))
+
+        let missing = row(total: nil, share: nil, complete: false)
+        let unavailable = try XCTUnwrap(missing.memberShare(for: "a", ownerName: name, strings: strings))
+        XCTAssertEqual(unavailable.label, share.label)
+        XCTAssertNil(unavailable.amount)
+        XCTAssertEqual(missing.listValuationStatus(memberFiltered: true, strings: strings), strings.text(.unavailable))
+        let zero = row(total: "0", share: "0", complete: true)
+        let valued = try XCTUnwrap(zero.memberShare(for: "a", ownerName: name, strings: strings))
+        XCTAssertEqual(valued.label, share.label)
+        XCTAssertEqual(valued.amount?.amount, "0")
+        XCTAssertNil(zero.listValuationStatus(memberFiltered: true, strings: strings))
+    }
+
     func testAccountReferenceSelectionsStayLocalToTheDraft() throws {
         let options = try JSONDecoder().decode(AccountFormContext.self, from: Data("""
             {"accountTypes":[],"currencies":["USD"],"icons":[],"defaultIconsByType":{},"accountCombinations":[],

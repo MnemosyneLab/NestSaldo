@@ -2625,12 +2625,9 @@
 "catalog.account.edit.searchOwners" = "メンバー名で検索";
 "catalog.account.edit.equalShares" = "均等に分配";
 "catalog.account.edit.byPercentage" = "指定した割合で分配";
-"catalog.account.memberScope" = "このメンバーが所有する口座を表示しています。概要では、純資産に含まれる資産の持分のみを集計します。";
-"catalog.account.accountTotal" = "口座残高の合計";
-"catalog.account.knownAccountTotal" = "評価済みの口座残高の小計";
 "catalog.account.fullAmount" = "口座全体";
 "catalog.account.memberShare" = "%1$@の持分（%2$@）";
-"catalog.account.knownMemberShare" = "%1$@の評価済み持分（%2$@）";
+"catalog.account.incompleteValuation" = "一部未評価";
 
 "catalog.ledger.menu.investments" = "投資取引";
 "catalog.ledger.menu.adjustments" = "その他の入出金と調整";
