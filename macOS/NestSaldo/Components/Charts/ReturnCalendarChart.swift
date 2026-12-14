@@ -138,11 +138,28 @@ struct ReturnCalendarGrid: View {
     @State private var hover: ChartHover?
     @State private var gridWidth: CGFloat = 0
 
+    // A single denomination can move to the header when seven currency
+    // prefixes would crowd the daily amounts. Hover and AX keep full values.
+    private var sharedCurrency: String? {
+        guard case .month = period, gridWidth > 0, gridWidth < 650 else { return nil }
+        let codes = Set(values.values.compactMap { $0.amount?.currency })
+        return codes.count == 1 ? codes.first : nil
+    }
+
     var body: some View {
         let magnitude = maxMagnitude
         Group {
             switch period {
-            case .month(let month): monthGrid(month, magnitude: magnitude)
+            case .month(let month):
+                let currency = sharedCurrency
+                VStack(alignment: .leading, spacing: 6) {
+                    if let currency {
+                        Text(strings.catalog("catalog.calendar.amount") + " · " + currency)
+                            .font(.caption).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("return-calendar-currency")
+                    }
+                    monthGrid(month, magnitude: magnitude, compact: currency != nil)
+                }
             case .year(let year): yearGrid(year, magnitude: magnitude)
             }
         }
@@ -170,7 +187,7 @@ struct ReturnCalendarGrid: View {
         }
     }
 
-    private func monthGrid(_ monthID: String, magnitude: Double) -> some View {
+    private func monthGrid(_ monthID: String, magnitude: Double, compact: Bool) -> some View {
         var calendar = ChartCivilDay.calendar
         calendar.locale = strings.locale
         let first = weekStart.map { $0 == "sunday" ? 1 : 2 } ?? calendar.firstWeekday
@@ -193,7 +210,7 @@ struct ReturnCalendarGrid: View {
                    let date = calendar.date(byAdding: .day, value: index - leading, to: month) {
                     let id = civil.label(date)
                     cell(id, label: strings.count(calendar.component(.day, from: date)), dimmed: !id.hasPrefix(monthID),
-                         height: 69, magnitude: magnitude)
+                         height: 69, magnitude: magnitude, compact: compact)
                 } else {
                     Color.clear.frame(height: 1).accessibilityHidden(true)
                 }
@@ -215,7 +232,7 @@ struct ReturnCalendarGrid: View {
         return palette.increasedContrast ? 0.04 + 0.25 * sqrt(ratio) : 0.06 + 0.24 * sqrt(ratio)
     }
 
-    private func cell(_ id: String, label: String, dimmed: Bool, height: CGFloat, magnitude: Double) -> some View {
+    private func cell(_ id: String, label: String, dimmed: Bool, height: CGFloat, magnitude: Double, compact: Bool = false) -> some View {
         let value = values[id]
         let amount = value?.row(id: id, metric: .amount)
         let rate = value?.row(id: id, metric: .rate)
@@ -240,12 +257,13 @@ struct ReturnCalendarGrid: View {
             }
             .font(.caption)
             Spacer(minLength: 0)
-            metricText(amount, font: .financialAmount(.callout), minimumScale: 0.82)
+            metricText(amount, font: .financialAmount(compact ? .caption : .callout),
+                       minimumScale: compact ? 0.72 : 0.82, showsCurrency: !compact)
             if value != nil {
                 metricText(rate, font: .caption.weight(.medium), minimumScale: 0.72)
             }
         }
-        .padding(.horizontal, 7)
+        .padding(.horizontal, compact ? 3 : 7)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
         .background(palette.chartTone(tone).opacity(heatmapOpacity(for: value, maxMagnitude: magnitude)), in: shape)
@@ -281,13 +299,14 @@ struct ReturnCalendarGrid: View {
         .chartItemHover(cellHover(id, value: value), in: hoverSpace, hover: $hover)
     }
 
-    private func metricText(_ row: FinancialChartRow?, font: Font, minimumScale: CGFloat = 0.72) -> some View {
+    private func metricText(_ row: FinancialChartRow?, font: Font, minimumScale: CGFloat = 0.72, showsCurrency: Bool = true) -> some View {
         let digits = row?.percentage ?? row?.amount?.amount
         let tone = MoneyText.changeTone(for: digits)
         let shown = if let rate = row?.percentage {
             (row?.state == .provisional ? "≈ " : "") + MoneyText.percentage(rate, strings: strings, signed: true)
         } else if let money = row?.amount {
-            money.display(strings, style: amountStyle, signed: true)
+            MoneyText.format(money.amount, currency: money.currency, strings: strings,
+                             style: amountStyle, signed: true, showsCurrency: showsCurrency)
         } else {
             strings.text(.notAvailableMark)
         }

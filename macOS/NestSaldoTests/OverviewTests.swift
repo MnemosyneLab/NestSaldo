@@ -29,6 +29,9 @@ final class OverviewTests: XCTestCase {
         XCTAssertEqual(MoneyText.axis(2.674, strings: strings, percentage: true), "2.67%")
     }
     func testMoneyUsesCurrencyScaleAndRoundsTiesToEven() {
+        XCTAssertEqual(MoneyText.format("0", currency: "CNY", showsCurrency: false), "0.00")
+        XCTAssertEqual(MoneyText.format("-12.35", currency: "USD", showsCurrency: false), "−12.35")
+        XCTAssertEqual(MoneyText.format("120", currency: "JPY", signed: true, showsCurrency: false), "+120")
         XCTAssertEqual(MoneyText.format("120.0000", currency: "CNY"), "CN¥\u{00A0}120.00")
         XCTAssertEqual(MoneyText.format("-1234.2500", currency: "CNY"), "−CN¥\u{00A0}1,234.25")
         XCTAssertEqual(MoneyText.format("1.225", currency: "CNY"), "CN¥\u{00A0}1.22")
