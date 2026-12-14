@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import NestSaldo
 
@@ -375,6 +376,69 @@ extension OverviewTests {
         navigation.prepare(other)
         XCTAssertNil(navigation.takeMonthRequest(for: other))
         XCTAssertNil(navigation.generation)
+    }
+
+    @MainActor
+    func testOverviewMonthSurvivesFailedListReadsUntilSuccessfulRetry() async throws {
+        let paths = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/reports", "NESTSALDO_SETTINGS_PATH": "/synthetic/settings"
+        ]))
+        let navigation = WealthReportsNavigation()
+        let scope = WealthReportsNavigation.ListScope(paths: paths, weekStart: "monday")
+        var result = WealthReportsNavigation.ListRead()
+        let read = Binding(get: { result }, set: { result = $0 })
+        func load(_ operation: () throws -> WealthReportList) async {
+            navigation.revision += 1
+            let task = ReportReadTask(scope: scope, revision: navigation.revision, retry: 0)
+            await navigation.loadList(task, into: read) { try operation() }
+        }
+        func month(_ start: String, _ end: String) -> WealthReportRow {
+            let period = WealthReportPeriod(id: "month/\(start)/\(end)/", kind: "month", weekStart: "",
+                                            start: start, end: end, from: start, to: end, openingDate: "",
+                                            openingBasis: "starting_point", preview: false, available: true)
+            return WealthReportRow(period: period, version: 1, stale: false, staleFrom: nil, staleReason: nil,
+                                   generatedAt: "", closing: nil, change: nil)
+        }
+        let target = month("2026-11-01", "2026-11-30")
+        let list = WealthReportList(timezone: "UTC", today: "2027-01-01", originDate: "2026-10-01",
+                                    householdName: "Test", baseCurrency: "CNY",
+                                    rows: [month("2026-12-01", "2026-12-31"), target])
+        navigation.openMonth(target.period.start, paths: paths)
+        for _ in 0..<2 {
+            await load { throw CocoaError(.fileReadUnknown) }
+            XCTAssertTrue(result.failed(for: scope, revision: navigation.revision))
+            XCTAssertNil(navigation.selection.periodID)
+            XCTAssertFalse(navigation.selection.noLastMonth)
+            XCTAssertNil(navigation.generation)
+        }
+        await load { list }
+        XCTAssertEqual(navigation.selection.periodID, target.id)
+        XCTAssertNil(navigation.generation)
+        XCTAssertNil(navigation.takeMonthRequest(for: paths))
+
+        // A failed refresh must not fulfill the next request from the retained list.
+        navigation.openMonth("2026-10-01", paths: paths)
+        await load { throw CocoaError(.fileReadUnknown) }
+        XCTAssertNotNil(result.retainedValue(for: scope))
+        XCTAssertFalse(navigation.selection.noLastMonth)
+        await load { list }
+        XCTAssertTrue(navigation.selection.noLastMonth)
+        XCTAssertNil(navigation.selection.periodID)
+        XCTAssertNil(navigation.takeMonthRequest(for: paths))
+    }
+
+    @MainActor
+    func testLeavingReportsDiscardsPendingMonthBeforeReturning() throws {
+        let paths = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/reports", "NESTSALDO_SETTINGS_PATH": "/synthetic/settings"
+        ]))
+        let router = WindowRouter()
+        router.navigate(.wealthReports) { router.reportsNavigation.openMonth("2026-11-01", paths: paths) }
+        router.move(backward: true)
+        router.move(backward: false)
+        XCTAssertEqual(router.selection, .wealthReports)
+        XCTAssertNil(router.reportsNavigation.takeMonthRequest(for: paths))
+        XCTAssertNil(router.reportsNavigation.generation)
     }
 
     @MainActor

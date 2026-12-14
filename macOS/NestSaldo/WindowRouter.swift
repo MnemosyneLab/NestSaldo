@@ -5,6 +5,7 @@ import SwiftUI
 final class WindowRouter: ObservableObject {
     @Published private(set) var selection: SidebarPage = .overview {
         didSet {
+            if oldValue == .wealthReports && selection != .wealthReports { reportsNavigation.cancelMonthRequest() }
             if selection.sidebarItem == .assetChanges { lastAnalysis = selection }
         }
     }
