@@ -166,8 +166,14 @@ func periodMetrics(series WealthReportSeries, a WealthReportAnalysis) reportMetr
 }
 
 func comparePeriodMetrics(current, reference reportMetrics, comparable bool) ([]WealthReportComparisonMetric, error) {
+	return compareReportMetrics(current, reference, comparable, []string{
+		"netWorth", "change", "income", "expenses", "savings", "savingsRate", "investmentReturn", "returnRate",
+	})
+}
+
+func compareReportMetrics(current, reference reportMetrics, comparable bool, keys []string) ([]WealthReportComparisonMetric, error) {
 	rows := []WealthReportComparisonMetric{}
-	for _, key := range []string{"netWorth", "change", "income", "expenses", "savings", "savingsRate", "investmentReturn", "returnRate"} {
+	for _, key := range keys {
 		a, b := current[key], reference[key]
 		if a == "" && b == "" {
 			continue

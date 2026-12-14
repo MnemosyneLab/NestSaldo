@@ -16,12 +16,13 @@ type WealthReportComparison struct {
 }
 
 type WealthReportSeriesComparison struct {
-	Currency       string                       `json:"currency"`
-	Opening        WealthReportAmountComparison `json:"opening"`
-	Closing        WealthReportAmountComparison `json:"closing"`
-	Change         WealthReportAmountComparison `json:"change"`
-	FromGrowthRate *string                      `json:"fromGrowthRate,omitempty"`
-	ToGrowthRate   *string                      `json:"toGrowthRate,omitempty"`
+	AnalysisChanges []WealthReportComparisonMetric `json:"analysisChanges,omitempty"`
+	Currency        string                         `json:"currency"`
+	Opening         WealthReportAmountComparison   `json:"opening"`
+	Closing         WealthReportAmountComparison   `json:"closing"`
+	Change          WealthReportAmountComparison   `json:"change"`
+	FromGrowthRate  *string                        `json:"fromGrowthRate,omitempty"`
+	ToGrowthRate    *string                        `json:"toGrowthRate,omitempty"`
 }
 
 // A nil side denotes an absent currency series. An existing series with a
@@ -74,6 +75,15 @@ func compareWealthReportVersions(from, to WealthReportDetail) (WealthReportCompa
 	if err != nil {
 		return WealthReportComparison{}, err
 	}
+	// A new analysis policy may change the meaning of a cash flow even when
+	// the balance policy is compatible. Compare only like-for-like archives.
+	compareAnalysis := compatible && from.Policy == to.Policy
+	if compareAnalysis && from.Balances.Household.Currency == to.Balances.Household.Currency {
+		household.AnalysisChanges, err = compareArchivedAnalysis(from.Analysis, to.Analysis, household.Currency)
+		if err != nil {
+			return WealthReportComparison{}, err
+		}
+	}
 	// Pair by native denomination even when only one version held it.
 	type pair struct{ before, after *WealthReportSeries }
 	pairs := make(map[string]pair)
@@ -101,6 +111,15 @@ func compareWealthReportVersions(from, to WealthReportDetail) (WealthReportCompa
 		currency, err := compareWealthSeries(p.before, p.after, compatible)
 		if err != nil {
 			return WealthReportComparison{}, err
+		}
+		if compareAnalysis && p.before != nil && p.after != nil {
+			before, after := nativeAnalysisFor(from.NativeAnalysis, currency.Currency), nativeAnalysisFor(to.NativeAnalysis, currency.Currency)
+			if before != nil && after != nil {
+				currency.AnalysisChanges, err = compareArchivedAnalysis(*before, *after, currency.Currency)
+				if err != nil {
+					return WealthReportComparison{}, err
+				}
+			}
 		}
 		out.Currencies = append(out.Currencies, currency)
 	}
@@ -176,4 +195,69 @@ func (item *WealthReportAmountComparison) compare(compatible bool) error {
 		item.Status, item.Delta = "comparable", new(delta.CanonicalAmount())
 	}
 	return nil
+}
+
+func nativeAnalysisFor(rows []WealthReportNativeAnalysis, currency string) *WealthReportAnalysis {
+	for i := range rows {
+		if rows[i].Currency == currency {
+			return &rows[i].Analysis
+		}
+	}
+	return nil
+}
+
+// Reuse period comparison eligibility. Unknown figures stay absent, including
+// for an incomplete attribution. A missing driver is zero only when the entire
+// waterfall on that side was reconciled.
+func compareArchivedAnalysis(from, to WealthReportAnalysis, currency string) ([]WealthReportComparisonMetric, error) {
+	keys := []string{"income", "expenses", "savings", "savingsRate", "investmentReturn", "returnRate"}
+	before, after := periodMetrics(WealthReportSeries{}, from), periodMetrics(WealthReportSeries{}, to)
+	drivers := []string{}
+	for _, side := range []struct {
+		analysis WealthReportAnalysis
+		values   reportMetrics
+	}{{from, before}, {to, after}} {
+		analysis, values := side.analysis, side.values
+		for _, m := range []*domain.MoneyView{analysis.Income, analysis.Expenses, analysis.Savings, analysis.InvestmentReturn} {
+			if m != nil && string(m.Currency) != currency {
+				return nil, &domain.Error{Code: domain.ErrIntegrity, Field: "currency", Message: "inconsistent analysis currency"}
+			}
+		}
+		if before["savings"] == "" || after["savings"] == "" {
+			continue
+		}
+		for _, row := range analysis.Drivers {
+			if row.Key == "income" || row.Key == "spending" {
+				continue
+			}
+			key := "driver." + row.Key
+			if row.Money == nil {
+				// A present but unavailable amount is distinct from a missing bucket.
+				values[key] = ""
+				continue
+			}
+			if string(row.Money.Currency) != currency {
+				return nil, &domain.Error{Code: domain.ErrIntegrity, Field: "currency", Message: "inconsistent driver currency"}
+			}
+			if !slices.Contains(drivers, key) {
+				drivers = append(drivers, key)
+			}
+			values[key] = row.Money.Amount
+		}
+	}
+	for _, key := range drivers {
+		if _, exists := before[key]; !exists {
+			before[key] = "0"
+		}
+		if _, exists := after[key]; !exists {
+			after[key] = "0"
+		}
+	}
+	rows, err := compareReportMetrics(after, before, true, append(keys, drivers...))
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(row WealthReportComparisonMetric) bool {
+		return row.Delta != nil && *row.Delta == "0"
+	}), nil
 }

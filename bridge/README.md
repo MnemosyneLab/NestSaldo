@@ -113,7 +113,15 @@ For a published period, `nestsaldo_wealth_report_read` takes `id` and `version`.
 Zero reads the current version. To compare two published versions, call
 `nestsaldo_wealth_report_compare` with `id`, a positive `fromVersion` and
 `toVersion` (zero selects the latest). The response identifies the versions
-used and omits deltas between incomparable amounts. A detail contains one household balance sheet,
+used and omits deltas between incomparable amounts. Each comparison series
+can include `analysisChanges` for matching analysis policies. These rows
+use the period comparison metric fields, with `reference` from the old
+version and `current` from the new one. A `driver.` prefix identifies an
+attribution bucket. Omitted measurements stay unknown. A bucket absent
+from a fully reconciled breakdown contributes zero when comparing it
+with another fully reconciled breakdown.
+
+A detail contains one household balance sheet,
 separate native-currency series, price and FX references, attribution, paired
 exchanges and independently calculated investment returns including cash.
 Amounts use decimal strings and carry their own currency. A partial change
