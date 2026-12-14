@@ -3,8 +3,9 @@
 "navigation" = "Main navigation";
 "collapseSidebar" = "Collapse Sidebar";
 "expandSidebar" = "Expand Sidebar";
-"activity" = "Activity";
-"insights" = "Insights";
+"activity" = "Everyday";
+"insights" = "Review";
+"analysis" = "In-depth analysis";
 "manage" = "Manage";
 "overview" = "Overview";
 "accounts" = "Accounts";
@@ -2449,6 +2450,7 @@
 "catalog.wealthReports.refresh" = "Refresh wealth reports";
 "catalog.wealthReports.create" = "Generate report";
 "catalog.wealthReports.createHint" = "Generate a report from the local ledger for this period. Your ledger entries stay unchanged.";
+"catalog.wealthReports.update" = "Verify and update";
 "catalog.wealthReports.regenerate" = "Regenerate";
 "catalog.wealthReports.refreshPreview" = "Refresh preview";
 "catalog.wealthReports.generated" = "Report saved.";
@@ -2505,7 +2507,7 @@
 "catalog.wealthReports.holdingAmount" = "Holding value needs verification";
 "catalog.wealthReports.verify" = "Valuation needs verification";
 "catalog.wealthReports.growth" = "Net worth growth %1$@ · Includes cash flows";
-"catalog.wealthReports.compareHint" = "Net worth in the earlier and later versions, with the revision shown separately.";
+"catalog.wealthReports.compareHint" = "Changes to cash flow, attribution and returns appear before net worth. Differences show the newer version minus the older one.";
 "catalog.wealthReports.compareWith" = "Compare with";
 "catalog.wealthReports.delta" = "Version difference";
 "catalog.wealthReports.currencyCompareHint" = "Each amount is the revision to closing net worth in that currency. Select a currency for details.";
@@ -2642,6 +2644,8 @@
 "catalog.investment.empty.instrument" = "Add a tradable instrument before recording a purchase or an existing position.";
 "catalog.investment.empty.unavailable" = "No transactions are available for this selection.";
 
+"catalog.overview.startAccount" = "Add a bank account to record its balance and who owns it.";
+"catalog.overview.monthReport" = "Open or generate the %1$@ report";
 "catalog.account.edit.bankTrackingHint" = "Choose Balance for a single balance. For term deposits, choose Holdings and use Add Product in the account details after setup.";
 "catalog.account.edit.trackingLocked" = "The tracking method is fixed once you create the account.";
 "catalog.account.edit.referenceNote" = "The new entry will be selected automatically and kept even if you cancel account creation.";

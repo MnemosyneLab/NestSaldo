@@ -99,18 +99,25 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    private func selectReturnsTab(_ app: XCUIApplication) {
+        let tab = app.buttons["analysis-tab-returns"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        tab.click()
+    }
+
+    @MainActor
     func testAnalysisCompactsChangesAndKeepsBalances() throws {
         let app = try runningApp()
         defer { app.terminate() }
         let closing = "CN¥\u{00A0}24,401,229,284.46"
         let zero = "CN¥\u{00A0}0.00"
 
-        app.buttons["sidebar-assetChanges"].click()
+        app.buttons["sidebar-analysis"].click()
         label(app, "asset-changes-total-beginning", contains: zero)
         label(app, "asset-changes-total-ending", contains: closing)
         label(app, "asset-changes-total-change", contains: "+CN¥\u{00A0}24.40B")
 
-        app.buttons["asset-changes-to-returns"].click()
+        selectReturnsTab(app)
         label(app, "return-analysis-amount", contains: "+CN¥\u{00A0}4.40B")
         label(app, "return-analysis-invested-beginning", contains: zero)
         label(app, "return-analysis-invested-ending", contains: closing)
@@ -1426,7 +1433,8 @@ final class OverviewUITests: XCTestCase {
 
         let app = try runningApp()
         defer { app.terminate() }
-        app.buttons["sidebar-returns"].click()
+        app.buttons["sidebar-analysis"].click()
+        selectReturnsTab(app)
         let prefix = "return-analysis-range"
         let trigger = app.buttons[prefix]
         XCTAssertTrue(trigger.waitForExistence(timeout: 10))
@@ -1472,9 +1480,10 @@ final class OverviewUITests: XCTestCase {
         let app = try runningApp()
         defer { app.terminate() }
         app.activate()
-        let returns = app.buttons["sidebar-returns"]
+        let returns = app.buttons["sidebar-analysis"]
         XCTAssertTrue(returns.waitForExistence(timeout: 5))
         center(returns, in: app).click()
+        selectReturnsTab(app)
 
         let range = app.buttons["return-analysis-range"]
         XCTAssertTrue(range.waitForExistence(timeout: 10))
@@ -1548,9 +1557,10 @@ final class OverviewUITests: XCTestCase {
         defer { app.terminate() }
         app.activate()
         XCTAssertEqual(app.windows.firstMatch.frame.width, width, accuracy: 5)
-        let returns = app.buttons["sidebar-returns"]
+        let returns = app.buttons["sidebar-analysis"]
         XCTAssertTrue(returns.waitForExistence(timeout: 5))
         center(returns, in: app).click()
+        selectReturnsTab(app)
 
         let prefix = "return-analysis-range"
         let range = app.buttons[prefix]
@@ -1695,7 +1705,8 @@ final class OverviewUITests: XCTestCase {
 
         let app = try runningApp()
         defer { app.terminate() }
-        app.buttons["sidebar-returns"].click()
+        app.buttons["sidebar-analysis"].click()
+        selectReturnsTab(app)
         let prefix = "return-analysis-range"
         let trigger = app.buttons[prefix]
         XCTAssertTrue(trigger.waitForExistence(timeout: 10))

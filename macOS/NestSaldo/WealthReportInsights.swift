@@ -161,32 +161,50 @@ struct WealthReportPeriodComparisons: View {
                 Text(strings.wealthReport("period.differentDays")).font(.callout).foregroundStyle(.secondary)
             }
             ReportFigures(columns: columns.map { strings.wealthReport("period." + $0) },
-                          rows: metrics.compactMap { line($0, comparable: item.comparable) })
+                          rows: metrics.compactMap { $0.figures(strings: strings, currency: currency, comparable: item.comparable) })
         }
     }
+}
 
-    private func line(_ metric: WealthReportComparisonMetric, comparable: Bool) -> ReportFigures.Row? {
+struct WealthReportVersionChanges: View {
+    let strings: AppLocalization
+    let currency: String
+    let previous, latest: String
+    let changes: [WealthReportComparisonMetric]
+
+    var body: some View {
+        ReportFigures(columns: [previous, latest, strings.wealthReport("delta")],
+                      rows: changes.compactMap { $0.figures(strings: strings, currency: currency, comparable: true, versions: true) })
+            .accessibilityIdentifier("wealth-report-analysis-changes")
+    }
+}
+
+private extension WealthReportComparisonMetric {
+    @MainActor
+    func figures(strings: AppLocalization, currency: String, comparable: Bool, versions: Bool = false) -> ReportFigures.Row? {
         let title: String
-        switch metric.key {
+        switch key {
         case "netWorth": title = strings.wealthReport("period.closing")
         case "change": title = strings.asset("change")
         case "income": title = strings.asset("driver.income")
         case "expenses": title = strings.asset("driver.spending")
-        case "savings", "savingsRate": title = strings.wealthReport(metric.key)
+        case "savings", "savingsRate": title = strings.wealthReport(key)
         case "investmentReturn": title = strings.performance("returnAmount")
         case "returnRate": title = strings.performance("returnRate")
-        default: return nil
+        default:
+            guard versions, key.hasPrefix("driver.") else { return nil }
+            title = strings.reportDriver(String(key.dropFirst("driver.".count)))
         }
-        let isRatio = metric.key == "savingsRate" || metric.key == "returnRate"
+        let isRatio = key == "savingsRate" || key == "returnRate"
         func value(_ decimal: String?, delta: Bool = false) -> FinancialValueText {
             if isRatio { return FinancialValueText(reportRatio: decimal, strings: strings, signed: delta, points: delta) }
             let money = decimal.map { Money(amount: $0, currency: currency) }
             return FinancialValueText(reportAmount: money, strings: strings, signed: delta)
         }
-        var cells = [value(metric.current), value(metric.reference)]
+        var cells = versions ? [value(reference), value(current)] : [value(current), value(reference)]
         if comparable {
-            cells.append(value(metric.delta, delta: true))
-            cells.append(FinancialValueText(reportRatio: metric.rate, strings: strings, signed: true))
+            cells.append(value(delta, delta: true))
+            if !versions { cells.append(FinancialValueText(reportRatio: rate, strings: strings, signed: true)) }
         }
         return .init(title: title, cells: cells)
     }

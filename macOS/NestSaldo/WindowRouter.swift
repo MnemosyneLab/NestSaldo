@@ -3,7 +3,17 @@ import SwiftUI
 
 @MainActor
 final class WindowRouter: ObservableObject {
-    @Published private(set) var selection: SidebarPage = .overview
+    @Published private(set) var selection: SidebarPage = .overview {
+        didSet {
+            if selection.sidebarItem == .assetChanges { lastAnalysis = selection }
+        }
+    }
+    private var lastAnalysis: SidebarPage = .assetChanges
+
+    // Only the sidebar resumes the last tab. Deep links and history have an exact destination.
+    func sidebarDestination(_ item: SidebarPage) -> SidebarPage {
+        item == .assetChanges ? lastAnalysis : item
+    }
     @Published var settingsSection = PreferenceSection.general
     let invalidation = LedgerInvalidationCenter()
     private var history = NavigationHistory<NavigationVisit>()

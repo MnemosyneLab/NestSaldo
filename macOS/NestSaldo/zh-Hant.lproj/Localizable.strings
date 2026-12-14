@@ -3,8 +3,9 @@
 "expandSidebar" = "展開側邊欄";
 "aboutApp" = "關於 NestSaldo";
 "navigation" = "主導覽";
-"activity" = "活動";
-"insights" = "洞察";
+"activity" = "日常";
+"insights" = "回顧";
+"analysis" = "深入分析";
 "manage" = "管理";
 "overview" = "總覽";
 "accounts" = "帳戶";
@@ -2449,6 +2450,7 @@
 "catalog.wealthReports.refresh" = "重新整理財富報告";
 "catalog.wealthReports.create" = "產生報告";
 "catalog.wealthReports.createHint" = "從本機帳本產生本期報告，原始帳務記錄保持不變。";
+"catalog.wealthReports.update" = "核驗並更新";
 "catalog.wealthReports.regenerate" = "重新產生";
 "catalog.wealthReports.refreshPreview" = "重新整理預覽";
 "catalog.wealthReports.generated" = "報告已儲存。";
@@ -2505,7 +2507,7 @@
 "catalog.wealthReports.holdingAmount" = "持倉金額待核實";
 "catalog.wealthReports.verify" = "估值依據待核實";
 "catalog.wealthReports.growth" = "淨資產成長率 %1$@ · 含資金進出";
-"catalog.wealthReports.compareHint" = "按版本先後列出淨資產，另列新版相對舊版的差額。";
+"catalog.wealthReports.compareHint" = "先列出有變化的收支、歸因和收益，再比較淨資產。差額為新版減舊版。";
 "catalog.wealthReports.compareWith" = "比較對象";
 "catalog.wealthReports.delta" = "版本差額";
 "catalog.wealthReports.currencyCompareHint" = "各列顯示該幣別期末淨資產的版本差額。選擇幣別檢視明細。";
@@ -2630,8 +2632,8 @@
 "catalog.account.accountTotal" = "帳戶全額合計";
 "catalog.account.knownAccountTotal" = "已知帳戶金額合計";
 "catalog.account.fullAmount" = "帳戶全額";
-"catalog.account.memberShare" = "%1$@ 的份額（%2$@）";
-"catalog.account.knownMemberShare" = "%1$@ 的已知份額（%2$@）";
+"catalog.account.memberShare" = "%1$@的份額（%2$@）";
+"catalog.account.knownMemberShare" = "%1$@的已知份額（%2$@）";
 
 "catalog.ledger.menu.investments" = "投資交易";
 "catalog.ledger.menu.adjustments" = "其他資金變動與調整";
@@ -2642,6 +2644,8 @@
 "catalog.investment.empty.instrument" = "先新增可交易的標的，再記錄買入或匯入現有持倉。";
 "catalog.investment.empty.unavailable" = "目前的選擇沒有可記錄的投資交易。";
 
+"catalog.overview.startAccount" = "先新增一個銀行帳戶，記錄餘額和持有人。";
+"catalog.overview.monthReport" = "開啟或產生%1$@報告";
 "catalog.account.edit.bankTrackingHint" = "只記餘額選「餘額」。有定期存款請選「持倉」，開戶後在帳戶詳情中點「新增商品」。";
 "catalog.account.edit.trackingLocked" = "建立後無法變更核算方式。";
 "catalog.account.edit.referenceNote" = "新增後將自動選取。即使取消開戶，這筆資料仍會保留。";

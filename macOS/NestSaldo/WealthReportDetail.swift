@@ -96,12 +96,27 @@ struct WealthReportReadingView: View {
         let task = ReportReadTask(scope: request, revision: navigation.revision, retry: 0)
         let result = read.retainedValue(for: request)
         let failed = read.failed(for: request, revision: navigation.revision)
+        let impact = verification(result)
+        if let impact {
+            let version = strings.wealthReport("version", strings.count(row.version))
+            SemanticBanner(message: version + " · " + strings.wealthReport("stale"),
+                           detail: strings.wealthReport("recheck", impact.label(strings)),
+                           tone: .warning, symbol: "clock.arrow.circlepath",
+                           actionTitle: strings.wealthReport("update"), actionID: "wealth-report-update",
+                           action: regenerate)
+                .disabled(navigation.busy)
+                .padding(.horizontal, MainPageLayout.inset)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("wealth-report-verification")
+        }
         MaintenancePageScroll(offset: $navigation.detailOffset, accessibilityID: "wealth-report-detail") {
             VStack(alignment: .leading, spacing: 14) {
-                header(result)
+                header(result, needsUpdate: impact != nil)
                 if !period.available {
                     PanelEmptyState(title: strings.wealthReport("noClosed"), symbol: "calendar")
-                } else if !period.preview && row.version == 0 {
+                } else if row.canCreate && navigation.isGenerating(period) {
+                    PanelLoadingState(title: strings.text(.ledgerLoading))
+                } else if row.canCreate {
                     SectionPanel {
                         PanelEmptyState(title: strings.wealthReport("missing"), symbol: "doc.badge.plus",
                                         detail: strings.wealthReport("createHint"))
@@ -110,14 +125,6 @@ struct WealthReportReadingView: View {
                     if failed {
                         InlineErrorBanner(message: strings.wealthReport("loadFailed"), retryTitle: strings.text(.retry)) {
                             navigation.revision += 1
-                        }
-                        if reading.pinnedVersion != nil {
-                            Button(strings.wealthReport("viewLatest")) {
-                                navigation.reading.followLatest()
-                                navigation.revision += 1
-                            }
-                            .buttonStyle(.link)
-                            .accessibilityIdentifier("wealth-report-view-latest")
                         }
                     }
                     if let result {
@@ -140,23 +147,17 @@ struct WealthReportReadingView: View {
         }
     }
 
-    private func header(_ detail: WealthReportDetail?) -> some View {
+    private func header(_ detail: WealthReportDetail?, needsUpdate: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ChartHeader(title: strings.wealthReport(period.kind) + " · " + (detail?.householdName ?? list.householdName),
                         subtitle: strings.reportRange(detail?.period ?? period) + " · " + (detail?.timezone ?? list.timezone)) {
-                periodControls
+                periodControls(needsUpdate: needsUpdate)
             }
             if period.preview {
                 if period.available {
                     Text(strings.wealthReport("asOf", strings.civilDate(period.to)))
                         .font(.callout).foregroundStyle(.secondary)
                 }
-            } else if let verification = verification(detail) {
-                Label(strings.wealthReport("stale") + " · " + strings.wealthReport("recheck", verification.label(strings)),
-                      systemImage: "clock.arrow.circlepath")
-                    .font(.callout).financialValueTone(.warning)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("wealth-report-verification")
             }
             if period.from > period.start {
                 Text(strings.wealthReport("sinceOpening")).font(.caption).foregroundStyle(.secondary)
@@ -170,7 +171,7 @@ struct WealthReportReadingView: View {
                     Text(strings.wealthReport("verifiedAt", strings.historyTime(detail.verifiedAt, timezone: detail.timezone)))
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                if !period.preview {
+                if !period.preview && (detail.versions.count > 1 || detail.version != row.version || detail.staleReason == "history") {
                     versions(detail)
                 }
             }
@@ -188,16 +189,23 @@ struct WealthReportReadingView: View {
         return row.stale ? row.verification : nil
     }
 
-    private var periodControls: some View {
+    private func regenerate() {
+        navigation.generate([period], paths: paths, single: true, comparingTo: row.version > 0 ? row.version : nil)
+    }
+
+    private func periodControls(needsUpdate: Bool) -> some View {
         HStack(spacing: 6) {
             if let index = series.firstIndex(where: { $0.period.id == period.id }) {
                 step(index + 1, previous: true)
                 step(index - 1, previous: false)
             }
-            if period.available {
+            if reading.pinnedVersion != nil {
+                Button(strings.wealthReport("viewLatest")) { navigation.reading.followLatest() }
+                    .accessibilityIdentifier("wealth-report-view-latest")
+            } else if period.available && !needsUpdate {
                 Button(strings.wealthReport(period.preview ? "refreshPreview" : row.version > 0 ? "regenerate" : "create")) {
                     if period.preview { navigation.revision += 1 }
-                    else { navigation.generate([period], paths: paths, single: true) }
+                    else { regenerate() }
                 }
                 .disabled(navigation.busy)
                 .buttonStyle(.borderedProminent)
@@ -209,7 +217,7 @@ struct WealthReportReadingView: View {
     private func step(_ index: Int, previous: Bool) -> some View {
         let label = strings.catalog(previous ? "catalog.inputPreviousPeriod" : "catalog.inputNextPeriod")
         return Button {
-            if series.indices.contains(index) { navigation.open(series[index]) }
+            if series.indices.contains(index) { navigation.step(to: series[index]) }
         } label: {
             Label(label, systemImage: previous ? "chevron.backward" : "chevron.forward")
         }
@@ -743,6 +751,10 @@ struct WealthReportReadingView: View {
         let old = strings.wealthReport("version", strings.count(result.fromVersion))
         let new = strings.wealthReport("version", strings.count(result.toVersion))
         return VStack(alignment: .leading, spacing: 12) {
+            if let changes = value.analysisChanges, !changes.isEmpty {
+                WealthReportVersionChanges(strings: strings, currency: value.currency, previous: old, latest: new, changes: changes)
+                Divider()
+            }
             comparisonRow(strings.asset("beginning"), amount: value.opening, before: old, after: new, currency: value.currency)
             comparisonRow(strings.asset("ending"), amount: value.closing, before: old, after: new, currency: value.currency)
             comparisonRow(strings.asset("change"), amount: value.change, before: old, after: new, currency: value.currency, change: true)

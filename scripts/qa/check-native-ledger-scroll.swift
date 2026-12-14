@@ -158,7 +158,7 @@ let beforeHover = try sample("before hover")
 var observedJump = false
 let anchor = try named(beforeHover.id)
 let beforeY = frame(anchor).minY
-for button in ["overview", "accounts", "investments", "reviews", "transactions", "assetHistory", "returns", "assetChanges", "directory", "maintenance", "settings", "overview", "transactions"] {
+for button in ["overview", "accounts", "investments", "reviews", "transactions", "wealthReports", "assetHistory", "analysis", "directory", "maintenance", "settings", "overview", "transactions"] {
     try hover(try named("sidebar-" + button))
     Thread.sleep(forTimeInterval: 0.36)
     let next = try sample("hover " + button)

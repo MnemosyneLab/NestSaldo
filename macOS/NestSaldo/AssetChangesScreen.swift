@@ -179,7 +179,7 @@ struct AssetChangesScreen: View {
     let openLedger: (AssetChangeDayLink, WealthHistoryRange) -> Void
     let openWealthHistory: (String, WealthHistoryRange) -> Void
     let openMaintenance: (WealthHistoryRange) -> Void
-    let openReturns: (ReturnAnalysisNavigation.Handoff) -> Void
+    let openReturns: (ReturnAnalysisNavigation.Handoff?) -> Void
 
     private struct Request: Equatable {
         let query: AssetChangesQuery?
@@ -272,6 +272,7 @@ struct AssetChangesScreen: View {
     private func content(_ paths: LedgerPaths) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if contextError != nil && navigation.context == nil { analysisTabs }
                 if let contextError {
                     failure(contextError, title: "calendarError") { revision += 1 }
                 }
@@ -311,6 +312,12 @@ struct AssetChangesScreen: View {
         .accessibilityIdentifier("asset-changes-page")
     }
 
+    private var analysisTabs: some View {
+        AnalysisTabs(strings: strings, current: .assetChanges) {
+            openReturns(navigation.readyQuery.map { .init(query: $0) })
+        }
+    }
+
     private func topModeBar(_ context: AssetChangesContext, query: AssetChangesQuery) -> some View {
         let scopeText = scopeDescription(query, context: context)
         let actions = Group {
@@ -320,8 +327,9 @@ struct AssetChangesScreen: View {
             }
         }
         return InsightModeBar(scope: scopeText, scopeID: "asset-changes-scope") {
-            modePicker
+            analysisTabs
         } actions: {
+            modePicker
             actions
         }
         .id("asset-changes-heading")
@@ -433,12 +441,6 @@ struct AssetChangesScreen: View {
             Label(strings.asset("openClosingHistory"), systemImage: "calendar")
         }
         .accessibilityIdentifier("asset-changes-to-history")
-        Button {
-            openReturns(.init(query: query))
-        } label: {
-            Label(strings.performance("viewInvestmentReturns"), systemImage: "chart.xyaxis.line")
-        }
-        .accessibilityIdentifier("asset-changes-to-returns")
         if let report, report.status != "ok" || report.residualIssueCount > 0 {
             Button(strings.asset("reviewData")) { openMaintenance(query.range) }
                 .accessibilityIdentifier("asset-changes-to-maintenance")

@@ -3,8 +3,9 @@
 "expandSidebar" = "サイドバーを展開";
 "aboutApp" = "NestSaldo について";
 "navigation" = "メインナビゲーション";
-"activity" = "アクティビティ";
-"insights" = "分析";
+"activity" = "日常";
+"insights" = "振り返り";
+"analysis" = "詳細分析";
 "manage" = "管理";
 "overview" = "概要";
 "accounts" = "口座";
@@ -2446,6 +2447,7 @@
 "catalog.wealthReports.refresh" = "資産レポートを更新";
 "catalog.wealthReports.create" = "レポートを作成";
 "catalog.wealthReports.createHint" = "ローカルの帳簿からこの期間のレポートを作成します。帳簿の記録は変更されません。";
+"catalog.wealthReports.update" = "確認して更新";
 "catalog.wealthReports.regenerate" = "再作成";
 "catalog.wealthReports.refreshPreview" = "プレビューを更新";
 "catalog.wealthReports.generated" = "レポートを保存しました。";
@@ -2502,7 +2504,7 @@
 "catalog.wealthReports.holdingAmount" = "保有額の確認が必要です";
 "catalog.wealthReports.verify" = "評価の根拠の確認が必要です";
 "catalog.wealthReports.growth" = "純資産の増減率 %1$@ · 資金の出入りを含む";
-"catalog.wealthReports.compareHint" = "古い順に純資産を並べ、改訂による差額を表示します。";
+"catalog.wealthReports.compareHint" = "収支、要因、運用成績の変更点に続いて純資産を比較します。差額は新版から旧版を引いた値です。";
 "catalog.wealthReports.compareWith" = "比較対象";
 "catalog.wealthReports.delta" = "改訂差額";
 "catalog.wealthReports.currencyCompareHint" = "各通貨の期末純資産の改訂差額です。通貨を選ぶと詳細を確認できます。";
@@ -2639,6 +2641,8 @@
 "catalog.investment.empty.instrument" = "取引可能な銘柄を作成すると、買付や保有残高を記録できます。";
 "catalog.investment.empty.unavailable" = "現在の選択では記録できる投資取引がありません。";
 
+"catalog.overview.startAccount" = "まず銀行口座を追加して、残高と所有者を記録しましょう。";
+"catalog.overview.monthReport" = "%1$@のレポートを開く・作成する";
 "catalog.account.edit.bankTrackingHint" = "残高のみなら「残高」を選びます。定期預金は「保有資産」を選び、作成後に口座の詳細から「商品を追加」を選びます。";
 "catalog.account.edit.trackingLocked" = "作成後は記録方式を変更できません。";
 "catalog.account.edit.referenceNote" = "追加した項目は自動で選択されます。口座の作成を取り消しても項目は残ります。";

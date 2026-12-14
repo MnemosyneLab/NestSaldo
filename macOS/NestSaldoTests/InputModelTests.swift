@@ -6,6 +6,32 @@ final class InputModelTests: XCTestCase {
     private let english = Locale(identifier: "en_US")
     private let rules = DecimalDraftRules(allowsNegative: true, integerDigits: 24, fractionDigits: 8)
 
+    func testOverviewMonthShortcutRequiresClosedHistoryBeforeThisMonth() {
+        func month(today: String, first: String, last: String?) -> String? {
+            Overview.previousReportMonth(valuationDay: today, origin: first, lastClosed: last)
+                .map(LedgerCalendar(timeZone: .gmt).label)
+        }
+        XCTAssertNil(month(today: "2026-12-13", first: "2026-12-13", last: nil))
+        XCTAssertNil(month(today: "2026-12-13", first: "2026-12-01", last: "2026-12-12"))
+        XCTAssertNil(month(today: "2026-12-13", first: "2026-10-01", last: "2026-10-31"))
+        XCTAssertEqual(month(today: "2026-12-13", first: "2026-11-28", last: "2026-12-12"), "2026-11-01")
+        XCTAssertEqual(month(today: "2027-01-01", first: "2026-12-31", last: "2026-12-31"), "2026-12-01")
+        XCTAssertEqual(month(today: "2024-03-01", first: "2024-02-29", last: "2024-02-29"), "2024-02-01")
+    }
+
+    func testUpcomingSummaryCollapsesOnlyCompleteEmptyWindows() {
+        func clear(_ attention: Int, _ checks: Int, _ scheduled: Int, _ completeness: String = "complete") -> Bool {
+            OverviewOperatingSummary.Upcoming(attention: attention, dataChecks: checks, scheduled: scheduled,
+                                              completeness: completeness, windowStartOn: "2026-12-01",
+                                              windowEndOn: "2026-12-31").isClear
+        }
+        XCTAssertTrue(clear(0, 0, 0))
+        XCTAssertFalse(clear(1, 0, 0))
+        XCTAssertFalse(clear(0, 1, 0))
+        XCTAssertFalse(clear(0, 0, 1))
+        XCTAssertFalse(clear(0, 0, 0, "partial"))
+    }
+
     func testAccountReferenceSelectionsStayLocalToTheDraft() throws {
         let options = try JSONDecoder().decode(AccountFormContext.self, from: Data("""
             {"accountTypes":[],"currencies":["USD"],"icons":[],"defaultIconsByType":{},"accountCombinations":[],

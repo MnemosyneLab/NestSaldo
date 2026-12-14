@@ -344,6 +344,63 @@ extension OverviewTests {
     }
 
     @MainActor
+    func testAnalysisSharesOneSidebarItemAndResumesTheLastVisit() {
+        let router = WindowRouter()
+        XCTAssertEqual(SidebarPage.returns.sidebarItem, .assetChanges)
+        XCTAssertEqual(router.sidebarDestination(.assetChanges), .assetChanges)
+        router.navigate(.returns) {}
+        router.navigate(.overview) {}
+        XCTAssertEqual(router.sidebarDestination(.assetChanges), .returns)
+        router.navigate(.assetChanges) {}
+        XCTAssertEqual(router.sidebarDestination(.assetChanges), .assetChanges)
+        router.move(backward: true)
+        router.move(backward: true)
+        XCTAssertEqual(router.selection, .returns)
+        XCTAssertEqual(router.sidebarDestination(.assetChanges), .returns)
+    }
+
+    @MainActor
+    func testOverviewReportRequestIsBoundToOneMonthAndLedgerAndNeverReplayed() throws {
+        func paths(_ ledger: String) throws -> LedgerPaths {
+            try XCTUnwrap(LedgerPaths(environment: ["NESTSALDO_DATABASE_PATH": ledger, "NESTSALDO_SETTINGS_PATH": "test"]))
+        }
+        let original = try paths("original"), other = try paths("other")
+        let navigation = WealthReportsNavigation()
+        navigation.openMonth("2026-11-01", paths: original)
+        let visit = navigation.captureVisit()
+        XCTAssertEqual(navigation.takeMonthRequest(for: original), "2026-11-01")
+        visit.restore()
+        XCTAssertNil(navigation.takeMonthRequest(for: original))
+        navigation.openMonth("2026-11-01", paths: original)
+        navigation.prepare(other)
+        XCTAssertNil(navigation.takeMonthRequest(for: other))
+        XCTAssertNil(navigation.generation)
+    }
+
+    @MainActor
+    func testSteppingToAdjacentReportKeepsCurrencyAndMetricButReleasesVersionAndDate() {
+        let navigation = WealthReportsNavigation()
+        navigation.open(reportWeek("monday", version: 2))
+        navigation.reading.currency = "USD"
+        navigation.reading.metric = .liabilities
+        navigation.reading.selectedDay = "2026-11-25"
+        navigation.reading.selectVersion(1, latest: 2)
+        navigation.reading.compare = true
+        let missing = reportWeek("sunday")
+        XCTAssertTrue(missing.canCreate)
+        XCTAssertFalse(reportWeek("monday", version: 2).canCreate)
+        navigation.step(to: missing)
+        XCTAssertEqual(navigation.reading.currency, "USD")
+        XCTAssertEqual(navigation.reading.metric, .liabilities)
+        XCTAssertNil(navigation.reading.selectedDay)
+        XCTAssertNil(navigation.reading.pinnedVersion)
+        XCTAssertFalse(navigation.reading.compare)
+        XCTAssertNil(navigation.generation)
+        navigation.open(nil)
+        XCTAssertNil(navigation.reading.currency)
+    }
+
+    @MainActor
     func testWealthReportFollowsBatchUpdatesUnlessReadingHistory() {
         let navigation = WealthReportsNavigation()
         navigation.open(reportWeek("monday", version: 1))
