@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
@@ -85,7 +86,7 @@ func compareEncoding(t *testing.T, value any) {
 
 func TestDifferentialEncoding(t *testing.T) {
 	stamp := time.Date(2026, 10, 20, 12, 34, 56, 123456789, time.UTC)
-	values := []any{nil, []string(nil), []string{}, map[string]any(nil), map[string]any{}, true, "<>&\u2028\u2029\n\t\x00\"\\中文", string([]byte{0xff, 0xfe, 'x'}), math.SmallestNonzeroFloat64, math.MaxFloat64, 1e-7, 1e-6, 1e20, 1e21, stdjson.Number("9007199254740993"), stdjson.RawMessage(` {"z":1, "a":"<>&"} `), spacedJSON{}, invalidJSON{}, decimal.RequireFromString("999999999999.99990000"), stamp, map[int]string{10: "x", 2: "y", -1: "z"}, map[string]any{"z": nil, "a": []byte{0, 1, 255}, "n": stdjson.Number("1.2300e+20")}, domain.ReviewTemporalCertificate{EvaluatedAt: stamp, NextTransitionAt: stamp.Add(time.Hour), PolicyVersion: domain.ReviewTemporalPolicyVersion, ClockEpoch: "<epoch>", CertifiedMAC: "synthetic", ConfigRevision: 9007199254740993}, domain.ReviewHistoricalBatch{}, domain.ReviewSuffixCapture{}}
+	values := []any{nil, []string(nil), []string{}, map[string]any(nil), map[string]any{}, true, "<>&\u2028\u2029\n\t\x00\"\\中文", math.SmallestNonzeroFloat64, math.MaxFloat64, 1e-7, 1e-6, 1e20, 1e21, stdjson.Number("9007199254740993"), stdjson.RawMessage(` {"z":1, "a":"<>&"} `), spacedJSON{}, invalidJSON{}, decimal.RequireFromString("999999999999.99990000"), stamp, map[int]string{10: "x", 2: "y", -1: "z"}, map[string]any{"z": nil, "a": []byte{0, 1, 255}, "n": stdjson.Number("1.2300e+20")}, domain.ReviewTemporalCertificate{EvaluatedAt: stamp, NextTransitionAt: stamp.Add(time.Hour), PolicyVersion: domain.ReviewTemporalPolicyVersion, ClockEpoch: "<epoch>", CertifiedMAC: "synthetic", ConfigRevision: 9007199254740993}, domain.ReviewHistoricalBatch{}, domain.ReviewSuffixCapture{}, "\ufffd\ufffdx"}
 	for i, v := range values {
 		t.Run(fmt.Sprint(i), func(t *testing.T) { compareEncoding(t, v) })
 	}
@@ -99,6 +100,42 @@ func TestDifferentialEncoding(t *testing.T) {
 				t.Fatalf("float %g: %s != %s", f, a, b)
 			}
 		}
+	}
+}
+
+func TestDifferentialEncodingMalformedUTF8(t *testing.T) {
+	// For this malformed generic string, Go 1.27.4 can emit literal U+FFFD
+	// while Sonic can emit JSON escapes. Each invalid byte must become one U+FFFD.
+	value := "\xff\xfex"
+	const want = "\ufffd\ufffdx"
+	check := func(label string, encoded []byte, err error) {
+		t.Helper()
+		if err != nil || !utf8.Valid(encoded) {
+			t.Fatalf("%s: want valid UTF-8 JSON, got %q (%v)", label, encoded, err)
+		}
+		var decoded string
+		if err := stdjson.Unmarshal(encoded, &decoded); err != nil || decoded != want {
+			t.Fatalf("%s: decoded %q from %q (%v), want %q", label, decoded, encoded, err, want)
+		}
+	}
+	old, oldErr := stdjson.Marshal(value)
+	got, err := jsoncodec.Marshal(value)
+	check("stdlib marshal", old, oldErr)
+	check("Sonic marshal", got, err)
+	old, oldErr = stdjson.MarshalIndent(value, "prefix", "\t")
+	got, err = jsoncodec.MarshalIndent(value, "prefix", "\t")
+	check("stdlib marshal indent", old, oldErr)
+	check("Sonic marshal indent", got, err)
+	for _, escape := range []bool{true, false} {
+		var ob, nb bytes.Buffer
+		oe, ne := stdjson.NewEncoder(&ob), jsoncodec.NewEncoder(&nb)
+		oe.SetEscapeHTML(escape)
+		ne.SetEscapeHTML(escape)
+		oe.SetIndent("", "  ")
+		ne.SetIndent("", "  ")
+		oldErr, err = oe.Encode(value), ne.Encode(value)
+		check(fmt.Sprintf("stdlib stream escape=%t", escape), ob.Bytes(), oldErr)
+		check(fmt.Sprintf("Sonic stream escape=%t", escape), nb.Bytes(), err)
 	}
 }
 
