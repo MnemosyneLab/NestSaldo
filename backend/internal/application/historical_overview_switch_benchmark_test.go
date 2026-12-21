@@ -117,8 +117,27 @@ func runHistoricalSwitchBurst(t testing.TB, s *Service, db *sqlite.DB, count int
 			t.Fatal(received.err)
 		}
 		out := received.out
-		if out.Left.Assets == nil || *out.Left.Assets != "0.108" || len(out.Rows) != 1100 || !out.Left.Complete || out.Left.Date != fmt.Sprintf("2026-08-%02d", received.index+1) {
-			t.Fatalf("wrong full dense result: date=%s rows=%d assets=%v", out.Left.Date, len(out.Rows), out.Left.Assets)
+		assets := "<nil>"
+		if out.Left.Assets != nil {
+			assets = *out.Left.Assets
+		}
+		if wantDate := fmt.Sprintf("2026-08-%02d", received.index+1); assets != "0.108" || !out.Left.Complete || out.Left.Date != wantDate {
+			t.Fatalf("wrong dense result: date=%s assets=%s complete=%t; want date=%s assets=0.108 complete=true", out.Left.Date, assets, out.Left.Complete, wantDate)
+		}
+		// Each account has a known-zero cash sleeve that is hidden from the overview.
+		var accounts, holdings int
+		for _, row := range out.Rows {
+			switch row.Kind {
+			case "account":
+				accounts++
+			case "holding":
+				holdings++
+			default:
+				t.Fatalf("unexpected dense overview row kind %q for %s", row.Kind, row.Key)
+			}
+		}
+		if accounts != 100 || holdings != 900 {
+			t.Fatalf("wrong dense row counts: accounts=%d holdings=%d; want 100 accounts and 900 holdings", accounts, holdings)
 		}
 		if compare != "" && (out.Right == nil || out.Right.Date != compare || out.Change == nil || out.Change.NetWorth == nil || *out.Change.NetWorth != "0") {
 			t.Fatal("wrong comparison endpoint/change")

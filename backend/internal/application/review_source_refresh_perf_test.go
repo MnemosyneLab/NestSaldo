@@ -33,6 +33,18 @@ func TestSourceTrackingProviderRefreshEvidence(t *testing.T) {
 			err   error
 		}{quote: LatestInstrumentQuote{Price: price, Currency: "CNY", SourceKey: "fake", QuotedAt: now}}
 	}
+	// Staging sets quantities only. Supply opening costs without priming the quote cache.
+	holdings, err := service.ListHoldings(t.Context(), account.Account.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	costs := make(map[domain.HoldingID]string, len(holdings))
+	for _, holding := range holdings {
+		costs[holding.ID] = "100"
+	}
+	if _, err := service.CaptureSyntheticOriginWithCosts(t.Context(), "UTC", costs); err != nil {
+		t.Fatal(err)
+	}
 	for repeat := 0; repeat < 2; repeat++ {
 		if err = db.CheckpointWAL(t.Context()); err != nil {
 			t.Fatal(err)
