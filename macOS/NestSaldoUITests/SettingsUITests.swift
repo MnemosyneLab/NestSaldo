@@ -80,6 +80,42 @@ final class SettingsUITests: XCTestCase {
         try app.windows.firstMatch.screenshot().pngRepresentation.write(to: path, options: .atomic)
     }
 
+    @MainActor func testAutomaticWealthReports() throws {
+        let app = try start()
+        defer { app.terminate() }
+        let scroll = app.scrollViews["settings-scroll"]
+        let create = app.checkBoxes["settings-autoGenerateReports"]
+        let update = app.checkBoxes["settings-autoUpdateReports"]
+        XCTAssertTrue(create.waitForExistence(timeout: 5))
+        for _ in 0..<5 where !update.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: -360)
+        }
+        XCTAssertEqual(create.value as? Int, 0)
+        XCTAssertEqual(update.value as? Int, 0)
+        update.click()
+        XCTAssertEqual(create.value as? Int, 0)
+        XCTAssertEqual(update.value as? Int, 1)
+        app.buttons["settings-discard"].click()
+        XCTAssertEqual(update.value as? Int, 0)
+        create.click()
+        try save(app)
+        func attachWindow(_ name: String) {
+            guard ProcessInfo.processInfo.environment["NATIVE_OVERVIEW_QA_SKIP_SCREENSHOTS"] != "1" else { return }
+            let image = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        attachWindow("settings-wealth-reports")
+        app.buttons["sidebar-wealthReports"].click()
+        // Do not click a missing row: that would generate it manually.
+        let current = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'wealth-report-month-' AND (label CONTAINS 'V1' OR title CONTAINS 'V1')"
+        )).firstMatch
+        XCTAssertTrue(current.waitForExistence(timeout: 20))
+        attachWindow("automatic-wealth-report")
+    }
+
     @MainActor func testSettingsSaveAndApply() throws {
         let app = try start()
         defer { app.terminate() }

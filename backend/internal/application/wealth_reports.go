@@ -18,6 +18,7 @@ const wealthReportPolicy = "household-closed-days/5"
 
 type wealthReportArchive interface {
 	WealthReportSource(context.Context) (domain.WealthReportSource, error)
+	WealthReportIndexes(context.Context, []string) (map[string]domain.WealthReportRecord, error)
 	ListWealthReports(context.Context) ([]domain.WealthReportRecord, error)
 	ReadWealthReport(context.Context, string, int) (domain.WealthReportRecord, error)
 	PublishWealthReport(context.Context, domain.WealthReportCandidate) (domain.WealthReportRecord, error)
@@ -149,9 +150,9 @@ func (s *Service) ListWealthReports(ctx context.Context, weekStart string) (resu
 			if c.archivePending(r.Key) {
 				continue
 			}
-			var summary wealthReportSummary
-			if jsoncodec.Unmarshal(r.Summary, &summary) != nil || summary.Policy == "" {
-				return &domain.Error{Code: domain.ErrIntegrity, Field: "report", Message: "invalid report summary"}
+			summary, err := decodeReportSummary(r)
+			if err != nil {
+				return err
 			}
 			i, ok := index[r.Key]
 			if !ok {
@@ -202,6 +203,14 @@ func (s *Service) ReadWealthReport(ctx context.Context, id string, version int) 
 		return nil
 	})
 	return result, err
+}
+
+func decodeReportSummary(r domain.WealthReportRecord) (wealthReportSummary, error) {
+	var summary wealthReportSummary
+	if jsoncodec.Unmarshal(r.Summary, &summary) != nil || summary.Policy == "" {
+		return summary, &domain.Error{Code: domain.ErrIntegrity, Field: "report", Message: "invalid report summary"}
+	}
+	return summary, nil
 }
 
 // A backfill can affect opening balances in every later period. Never use

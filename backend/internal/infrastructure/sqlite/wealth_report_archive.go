@@ -27,7 +27,7 @@ const (
 )
 
 // app_configuration is itself a tracked source. Only verified, contiguous
-// archive or reconciliation preview writes are folded out of the report
+// archive, scheduling or reconciliation preview writes are folded out of the report
 // input revision. All other consumers keep seeing the real source journal.
 type reportAnchor struct {
 	Source     domain.WealthReportSource `json:"source"`
@@ -207,6 +207,31 @@ func (r *Repository) ListWealthReports(ctx context.Context) ([]domain.WealthRepo
 	})
 	if err != nil {
 		return nil, err
+	}
+	return records, nil
+}
+
+// WealthReportIndexes loads only the requested calendar window, without
+// scanning the household archive or decoding any version bodies.
+func (r *Repository) WealthReportIndexes(ctx context.Context, keys []string) (map[string]domain.WealthReportRecord, error) {
+	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	state, err := reportSource(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	records := make(map[string]domain.WealthReportRecord, len(keys))
+	for _, key := range keys {
+		index, err := loadReportIndex(ctx, tx, state.Source.HouseholdID, key)
+		if err != nil {
+			return nil, err
+		}
+		if len(index.History) > 0 {
+			records[key] = index.record(state, index.History[0])
+		}
 	}
 	return records, nil
 }

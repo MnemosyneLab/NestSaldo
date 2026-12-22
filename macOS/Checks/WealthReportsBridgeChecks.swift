@@ -18,7 +18,10 @@ enum WealthReportsBridgeChecks {
         }
         defer { ManagementConnection.shared.close() }
         switch CommandLine.arguments[1] {
-        case "report-setup": try await setup(paths)
+        case "report-setup", "report-auto-setup": try await setup(paths)
+        case "report-auto-create": try await automaticCreation(paths)
+        case "report-auto-post": try await automaticBackfill(paths)
+        case "report-auto-update": try await automaticUpdate(paths)
         case "report-first": try await generate(paths, updating: false)
         case "report-backfill": try await deposit(paths, day: "2024-02-29", amount: "12.3456")
         case "report-update": try await generate(paths, updating: true)
@@ -69,6 +72,75 @@ enum WealthReportsBridgeChecks {
             initialAmount: "0", includeInNetWorth: true, includeInPortfolio: false, includeInLiquidAssets: false,
             ownerIds: [owner.id], ownershipPercentages: nil))
         try await deposit(paths, day: "2024-02-28", amount: "100")
+    }
+
+    private static func waitForReports(_ paths: LedgerPaths, until ready: (WealthReportList) -> Bool) async throws -> WealthReportList {
+        for _ in 0..<100 {
+            let list = try await WealthReportsClient.list(paths, weekStart: "monday")
+            if ready(list) { return list }
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        throw ReportCheckFailure(description: "Timed out waiting for automatic publication")
+    }
+
+    private static func automaticCreation(_ paths: LedgerPaths) async throws {
+        let initial = try await PreferencesClient.load(paths: paths).preferences
+        try require(!initial.autoGenerateReports && !initial.autoUpdateReports, "new ledger opted in")
+        let list = try await WealthReportsClient.list(paths, weekStart: "monday")
+        let previous = try targets(list)[0].period
+        try require(list.rows.allSatisfy { $0.version == 0 }, "unexpected initial archive")
+        do {
+            _ = try await PreferencesClient.save(paths: paths, changes: ["autoGenerateReports": "yes"])
+            throw ReportCheckFailure(description: "invalid report switch accepted")
+        } catch is LedgerFieldFailure {}
+        let saved = try await PreferencesClient.save(paths: paths, changes: ["autoGenerateReports": "true"]).preferences
+        try require(saved.autoGenerateReports && !saved.autoUpdateReports, "creation changed update policy")
+        _ = try await ManagementConnection.shared.startup(paths: paths, timezone: "UTC", reopening: true)
+        do {
+            _ = try await WealthReportsClient.generate(paths, previous)
+            throw ReportCheckFailure(description: "old report selection reused in a reopened ledger")
+        } catch is CancellationError {}
+        let caughtUp = try await waitForReports(paths) { $0.rows.contains { $0.version > 0 && $0.period.kind == "week" } }
+        try require(caughtUp.rows.allSatisfy { $0.version == 0 || ($0.version == 1 && !$0.period.preview && $0.period.available) },
+                    "duplicate or ineligible automatic publication")
+        print("Creation is opt-in. Reopening cancelled the old selection and caught up closed periods.")
+    }
+
+    private static func automaticBackfill(_ paths: LedgerPaths) async throws {
+        let saved = try await PreferencesClient.load(paths: paths).preferences
+        try require(saved.autoGenerateReports && !saved.autoUpdateReports, "creation switch lost on restart")
+        let list = try await WealthReportsClient.list(paths, weekStart: "monday")
+        guard let week = list.rows.first(where: { $0.version == 1 && $0.period.kind == "week" }) else {
+            throw ReportCheckFailure(description: "missing automatic week")
+        }
+        try await deposit(paths, day: week.period.to, amount: "7.89")
+        let during = try await waitForReports(paths) { current in
+            current.rows.filter { $0.version > 0 }.count > list.rows.filter { $0.version > 0 }.count
+        }
+        try require(during.rows.contains { $0.id == week.id && $0.version == 1 && $0.stale },
+                    "creation-only sweep updated a saved report")
+        _ = try await PreferencesClient.save(paths: paths, changes: ["autoGenerateReports": "false"])
+    }
+
+    private static func automaticUpdate(_ paths: LedgerPaths) async throws {
+        let list = try await WealthReportsClient.list(paths, weekStart: "monday")
+        guard let week = list.rows.first(where: { $0.stale && $0.period.kind == "week" }) else {
+            throw ReportCheckFailure(description: "backfill was not pending after restart")
+        }
+        let changed = try await PreferencesClient.save(paths: paths, changes: ["autoUpdateReports": "true"]).preferences
+        try require(changed.autoUpdateReports && !changed.autoGenerateReports, "update changed creation policy")
+        let updated = try await waitForReports(paths) { !$0.rows.contains(where: { $0.stale }) }
+        try require(updated.rows.filter { $0.version > 0 }.count == list.rows.filter { $0.version > 0 }.count,
+                    "update-only switch created missing reports")
+        let old = try await WealthReportsClient.read(paths, week.period, version: 1)
+        let latest = try await WealthReportsClient.read(paths, week.period)
+        let duplicate = try await WealthReportsClient.generate(paths, week.period)
+        try require(old.balances.household.closing.netWorth.amount == "100" && latest.versions == [2, 1] &&
+                    latest.balances.household.closing.netWorth.amount == "107.89" &&
+                    duplicate.version == 2 && !duplicate.changed, "incorrect automatic history or no-op behavior")
+        let reset = try await PreferencesClient.reset(paths: paths).preferences
+        try require(!reset.autoGenerateReports && !reset.autoUpdateReports, "reset left automation on")
+        print("Update-only rechecked the backfill, preserved V1 and deduplicated manual regeneration.")
     }
 
     // A separate ledger leaves the leap-day version and freshness checks intact.

@@ -266,11 +266,13 @@ final class ManagementConnection: @unchecked Sendable {
         }
     }
 
-    func performRead<T: Sendable>(paths: LedgerPaths, _ operation: @escaping @Sendable (UInt64) throws -> T) async throws -> T {
+    func performRead<T: Sendable>(paths: LedgerPaths, requiring session: UInt64? = nil,
+                                  _ operation: @escaping @Sendable (UInt64) throws -> T) async throws -> T {
         // Admission is checked at the head of the serial queue, before opening
         // a handle or entering C. Started operations still report their result.
         try await QueuedLedgerRead.perform(on: queue) {
-            try operation(self.handle(for: paths))
+            if let session, self.current?.handle != session { throw CancellationError() }
+            return try operation(self.handle(for: paths))
         }
     }
 

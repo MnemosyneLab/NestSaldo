@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"bytes"
 	"errors"
 	"log/slog"
 	"time"
@@ -22,7 +23,8 @@ type ConfigurationRepository interface {
 	CoreSettings() (currency, timezone string, err error)
 }
 
-const durableSettingsKey = "settings"
+// DurableSettingsKey stores private ledger preferences in app_configuration.
+const DurableSettingsKey = "settings"
 
 // MCPConnectionKey holds the active listener identity and authorization.
 // Backups retain the row, but restoring onto a host requires fresh consent.
@@ -42,10 +44,17 @@ type durableSettings struct {
 	FXProvider      string `json:"fx_provider"`
 	QuoteCacheTTL   string `json:"quote_cache_ttl"`
 	CoinGeckoAPIKey string `json:"coingecko_api_key"`
+
+	AutoGenerateReports bool `json:"auto_generate_reports,omitempty"`
+	AutoUpdateReports   bool `json:"auto_update_reports,omitempty"`
 }
 
 func durable(value Settings) durableSettings {
-	return durableSettings{value.Currency, value.Timezone, value.FXProvider, value.QuoteCacheTTL, value.CoinGeckoAPIKey}
+	return durableSettings{
+		Currency: value.Currency, Timezone: value.Timezone, FXProvider: value.FXProvider,
+		QuoteCacheTTL: value.QuoteCacheTTL, CoinGeckoAPIKey: value.CoinGeckoAPIKey,
+		AutoGenerateReports: value.AutoGenerateReports, AutoUpdateReports: value.AutoUpdateReports,
+	}
 }
 func (d durableSettings) apply(value *Settings) {
 	value.Currency = d.Currency
@@ -53,10 +62,28 @@ func (d durableSettings) apply(value *Settings) {
 	value.FXProvider = d.FXProvider
 	value.QuoteCacheTTL = d.QuoteCacheTTL
 	value.CoinGeckoAPIKey = d.CoinGeckoAPIKey
+	value.AutoGenerateReports = d.AutoGenerateReports
+	value.AutoUpdateReports = d.AutoUpdateReports
+}
+
+// OnlyReportAutomationChanged proves that both documents are canonical and
+// differ only in the scheduling switches. Unknown settings fail closed.
+func OnlyReportAutomationChanged(before, after []byte) bool {
+	var old, next durableSettings
+	if jsoncodec.Unmarshal(before, &old) != nil || jsoncodec.Unmarshal(after, &next) != nil || old == next {
+		return false
+	}
+	canonical, err := jsoncodec.Marshal(old)
+	if err != nil || !bytes.Equal(canonical, before) {
+		return false
+	}
+	old.AutoGenerateReports, old.AutoUpdateReports = next.AutoGenerateReports, next.AutoUpdateReports
+	expected, err := jsoncodec.Marshal(old)
+	return err == nil && bytes.Equal(expected, after)
 }
 
 func readDurableSettings(repository ConfigurationReader, value *Settings) (bool, error) {
-	raw, found, err := repository.LoadConfiguration(durableSettingsKey)
+	raw, found, err := repository.LoadConfiguration(DurableSettingsKey)
 	if err != nil || !found {
 		return found, err
 	}
@@ -133,7 +160,7 @@ func (s *Store) Attach(repository ConfigurationRepository) error {
 		if err != nil {
 			return err
 		}
-		if err := repository.SaveConfiguration(durableSettingsKey, raw); err != nil {
+		if err := repository.SaveConfiguration(DurableSettingsKey, raw); err != nil {
 			return err
 		}
 	}

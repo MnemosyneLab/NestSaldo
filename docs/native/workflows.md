@@ -39,6 +39,18 @@ finished period. You can generate a year before generating any of its months.
 Missing weeks use the current first day of the week. Previously saved weeks
 keep their original boundaries when you view or regenerate them.
 
+Under **Settings → General → Wealth reports**, choose either or both options
+and click **Save**. Both are off by default and saved with the ledger.
+
+- **Automatically create missing reports** fills in closed weeks, months,
+  quarters and years back to the ledger start, including periods before you
+  enabled it. The app catches up when you reopen the ledger.
+- **Automatically update affected reports** rechecks saved reports flagged
+  for review. It keeps the version number when the contents are unchanged.
+
+Both options work while the app is running, even with the reports page
+closed. Manual generation and review remain available with either setting.
+
 **Household total** translates balances to the base currency. Choose a
 currency under **Net worth by currency** to see balances and holdings
 in that currency, including their changes, recorded cash flows
@@ -124,8 +136,8 @@ of each report and includes them in backups.
 Reading a report follows the latest saved version after a batch finishes.
 Selecting an older version keeps it open until you switch versions. If that
 version has since been removed, return to the latest version. After quitting
-the app, reopen the batch sheet to select any remaining work. Generation and
-updates are manual.
+the app, reopen the batch sheet to select any remaining manual work. Automatic
+checks resume from the saved reports and the current ledger settings.
 
 ## Accounts, Ledger Activity and Investment Assets
 

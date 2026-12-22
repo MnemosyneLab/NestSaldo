@@ -3,15 +3,18 @@ import Foundation
 struct WealthReportPeriod: Codable, Hashable, Identifiable, Sendable {
     let id, kind, weekStart, start, end, from, to, openingDate, openingBasis: String
     let preview, available: Bool
+    // Bound at list admission. A queued batch must never open a database
+    // or carry its selected periods across a same-path restore.
+    var session: UInt64?
 }
 
 struct WealthReportList: Decodable, Sendable {
     let timezone, today, originDate, householdName, baseCurrency: String
-    let rows: [WealthReportRow]
+    var rows: [WealthReportRow]
 }
 
 struct WealthReportRow: Decodable, Identifiable, Sendable {
-    let period: WealthReportPeriod
+    var period: WealthReportPeriod
     let version: Int
     let stale: Bool
     let staleFrom, staleReason: String?
@@ -218,7 +221,7 @@ struct WealthReportMilestone: Decodable, Sendable {
 }
 
 struct WealthReportDetail: Decodable, Sendable {
-    let period: WealthReportPeriod
+    var period: WealthReportPeriod
     let timezone, householdName: String
     let version: Int
     let versions: [Int]
@@ -270,32 +273,40 @@ enum WealthReportsClient {
     private struct GenerateRequest: Encodable { let id: String; let preview: Bool }
 
     static func list(_ paths: LedgerPaths, weekStart: String) async throws -> WealthReportList {
-        try await request(paths, ListRequest(weekStart: weekStart), nestsaldo_wealth_reports_list)
+        try await request(paths, ListRequest(weekStart: weekStart), nestsaldo_wealth_reports_list) { list, handle in
+            for i in list.rows.indices { list.rows[i].period.session = handle }
+        }
     }
 
     static func read(_ paths: LedgerPaths, _ period: WealthReportPeriod, version: Int = 0) async throws -> WealthReportDetail {
-        try await request(paths, ReadRequest(id: period.id, version: version), nestsaldo_wealth_report_read)
+        try await request(paths, ReadRequest(id: period.id, version: version), nestsaldo_wealth_report_read,
+                          requiring: period.session) { $0.period.session = $1 }
     }
 
     static func compare(_ paths: LedgerPaths, _ period: WealthReportPeriod, fromVersion: Int, toVersion: Int) async throws -> WealthReportComparison {
         let comparison = CompareRequest(id: period.id, fromVersion: fromVersion, toVersion: toVersion)
-        return try await request(paths, comparison, nestsaldo_wealth_report_compare)
+        return try await request(paths, comparison, nestsaldo_wealth_report_compare, requiring: period.session)
     }
 
     static func generate(_ paths: LedgerPaths, _ period: WealthReportPeriod) async throws -> WealthReportDetail {
-        try await request(paths, GenerateRequest(id: period.id, preview: period.preview), nestsaldo_wealth_report_generate)
+        guard let session = period.session else { throw CancellationError() }
+        return try await request(paths, GenerateRequest(id: period.id, preview: period.preview),
+                                 nestsaldo_wealth_report_generate, requiring: session) { $0.period.session = $1 }
     }
 
     private static func request<Response: Decodable & Sendable>(
         _ paths: LedgerPaths, _ request: some Encodable,
         _ operation: @escaping @Sendable (UInt64, nestsaldo_text, UnsafeMutablePointer<nestsaldo_buffer>?) -> Int32,
-        endpoint: StaticString = #function
+        requiring session: UInt64? = nil, endpoint: StaticString = #function,
+        bind: @escaping @Sendable (inout Response, UInt64) -> Void = { _, _ in }
     ) async throws -> Response {
         let payload = try String(decoding: JSONEncoder().encode(request), as: UTF8.self)
-        return try await BridgeClient.withManagementRead(paths: paths) { handle in
-            try BridgeClient.withText(payload) { input in
+        return try await ManagementConnection.shared.performRead(paths: paths, requiring: session) { handle in
+            var result: Response = try BridgeClient.withText(payload) { input in
                 try BridgeClient.read(endpoint: endpoint) { operation(handle, input, $0) }
             }
+            bind(&result, handle)
+            return result
         }
     }
 }

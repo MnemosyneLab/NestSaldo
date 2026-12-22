@@ -34,6 +34,7 @@ var managementOwner sync.Mutex
 
 type managementSession struct {
 	pendingBackup   *backupReplacement
+	cancelReports   func()
 	revision        atomic.Uint64
 	database        string
 	emptyFile       os.FileInfo
@@ -116,6 +117,7 @@ func (m *managementSession) start(db *sqlite.DB, repo *sqlite.Repository, popula
 	m.mcp.SetReconciliationChanged(notifyChanged)
 	m.recovery = application.NewRecovery(m.database, backup.NewRuntime(), app)
 	m.recovery.SetBeforeRestore(func(ctx context.Context) error {
+		m.stopReports()
 		if err := m.mcp.RevokeForRestore(ctx); err != nil {
 			return err
 		}
@@ -124,6 +126,7 @@ func (m *managementSession) start(db *sqlite.DB, repo *sqlite.Repository, popula
 		return nil
 	})
 	if populated {
+		m.startReports(prefs)
 		if err := m.mcp.Resume(); err != nil {
 			// Status retains the specific startup failure so Settings can repair it.
 			slog.Warn("external MCP could not resume")
@@ -137,6 +140,7 @@ func (m *managementSession) shutdown() {
 	if m.app == nil {
 		return
 	}
+	m.stopReports()
 	m.mcp.Close()
 	m.app.QuiesceWritesForShutdown()
 	m.app.CancelMarketDataSyncAndWait()

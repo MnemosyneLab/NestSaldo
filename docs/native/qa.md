@@ -558,6 +558,22 @@ Run the report checks on isolated ledgers with the pinned Go toolchain.
 scripts/tests/test-native-wealth-reports
 ```
 
+The automation checks cover both switches, ledger midnight, ten years of
+calendar windows, cancellation, retry, overlapping requests, source conflicts,
+switching ledgers and same-path restore. The Swift checks use the preference
+patch, reopen the session, post CNY 7.89 and verify V1 and V2. They also
+reject a generation request selected before reopening the same path.
+
+For the real settings and reports pages, seed a fresh `return-trend-scroll`
+fixture under `"$qa_run"` and run the following on a logged-in Mac.
+
+```sh
+scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" wealth-reports
+```
+
+The test checks both switches, discards an update edit, saves automatic
+creation and waits for a monthly V1 without clicking a report row.
+
 The Go tests cover attribution by currency, incomplete data, comparisons,
 archive rollback and backup restore. They also exercise a same-day account
 archive with offsetting cash flows, a clock rollback into a published period,

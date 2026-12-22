@@ -261,6 +261,10 @@ final class WealthReportsNavigation: ObservableObject {
                             detailOffset = 0
                         }
                     }
+                } catch is CancellationError {
+                    guard let self, self.owner == paths else { return }
+                    generation?.cancelled = true
+                    break
                 } catch {
                     guard let self, self.owner == paths else { return }
                     generation?.failed.append(period)

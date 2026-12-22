@@ -3,6 +3,7 @@ import SwiftUI
 
 struct NativePreferences: Codable, Equatable, Sendable {
     var appearance, accent, language: String
+    var autoGenerateReports, autoUpdateReports: Bool
     var weekStart, dateFormat, timeFormat, currency: String
     var decimalSeparator, groupingSeparator, fxProvider, quoteCacheTTL: String
     var logLevel, logFilePath, systemLanguage: String
