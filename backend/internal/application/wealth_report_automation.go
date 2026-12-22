@@ -30,8 +30,8 @@ func (s *Service) NewWealthReportSweep(p settings.Settings) *WealthReportSweep {
 }
 
 // Step checks at most one window and publishes at most one closed report.
-// Selection and publication share the manual writer's gate, so a manual
-// request that won the race is already visible when we check eligibility.
+// Hold the gate for selection and publication, never across background
+// calculation. Recheck eligibility at commit in case a manual request won.
 func (w *WealthReportSweep) Step(ctx context.Context) (published, more bool, err error) {
 	if !w.create && !w.update {
 		return false, false, nil
@@ -40,7 +40,8 @@ func (w *WealthReportSweep) Step(ctx context.Context) (published, more bool, err
 	if err != nil {
 		return false, false, err
 	}
-	err = w.app.WithPrivateConfiguration(ctx, func(ctx context.Context) error {
+	var id string
+	err = w.app.WithRead(ctx, func(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -74,9 +75,13 @@ func (w *WealthReportSweep) Step(ctx context.Context) (published, more bool, err
 		if len(w.window) == 0 {
 			return nil
 		}
-		published, err = w.publishNext(ctx, repo)
+		id, err = w.selectNext(ctx, repo)
 		return err
 	})
+	if err == nil && id != "" {
+		result, generateErr := w.app.generateReportWithRetry(ctx, repo, id, false, w)
+		published, err = result.Version != 0, generateErr
+	}
 	// Move past a failed period so it cannot starve other reports. Revisit
 	// failures on a later pass, even if the source token is unchanged.
 	w.retry = w.retry || err != nil
@@ -87,7 +92,7 @@ func (w *WealthReportSweep) Step(ctx context.Context) (published, more bool, err
 	return published, more, err
 }
 
-func (w *WealthReportSweep) publishNext(ctx context.Context, repo wealthReportArchive) (bool, error) {
+func (w *WealthReportSweep) selectNext(ctx context.Context, repo wealthReportArchive) (string, error) {
 	keys := make([]string, len(w.window))
 	for i, p := range w.window {
 		keys[i] = p.ID
@@ -96,29 +101,36 @@ func (w *WealthReportSweep) publishNext(ctx context.Context, repo wealthReportAr
 	if err != nil {
 		// Revisit an unreadable window next pass without blocking older ones.
 		w.window = nil
-		return false, err
+		return "", err
 	}
 	for len(w.window) > 0 {
 		p := w.window[0]
 		w.window = w.window[1:]
-		if r, exists := records[p.ID]; exists {
-			if !w.update {
-				continue
-			}
-			summary, err := decodeReportSummary(r)
-			if err != nil {
-				return false, err
-			}
-			if stale, _, _ := reportFreshness(r, summary.Policy, p); !stale {
-				continue
-			}
-		} else if !w.create || (p.Kind == "week" && p.WeekStart != w.weekStart) {
-			continue
+		needed, err := w.needsReport(p, records)
+		if err != nil {
+			return "", err
 		}
-		_, err := w.app.GenerateWealthReport(ctx, p.ID, false)
-		return err == nil, err
+		if needed {
+			return p.ID, nil
+		}
 	}
-	return false, nil
+	return "", nil
+}
+
+func (w *WealthReportSweep) needsReport(p WealthReportPeriod, records map[string]domain.WealthReportRecord) (bool, error) {
+	r, exists := records[p.ID]
+	if !exists {
+		return w.create && (p.Kind != "week" || p.WeekStart == w.weekStart), nil
+	}
+	if !w.update {
+		return false, nil
+	}
+	summary, err := decodeReportSummary(r)
+	if err != nil {
+		return false, err
+	}
+	stale, _, _ := reportFreshness(r, summary.Policy, p)
+	return stale, nil
 }
 
 // Page by nominal end date, including weeks straddling the window edge.

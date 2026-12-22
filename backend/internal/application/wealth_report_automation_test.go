@@ -389,3 +389,70 @@ func TestWealthReportAutomationInterruptedUpdate(t *testing.T) {
 		t.Fatal("retry did not preserve the original version", err)
 	}
 }
+
+// Pause the automatic reader after the cold snapshot batch is captured.
+// A foreground backfill now conflicts with that batch's input generation.
+type reportSnapshotHook struct {
+	*sqlite.Repository
+	onRead func(context.Context)
+}
+
+func (r *reportSnapshotHook) LoadHistoricalSnapshotBatch(ctx context.Context, household domain.HouseholdID, cutoff time.Time) (domain.HistoricalSnapshotBatch, error) {
+	batch, err := r.Repository.LoadHistoricalSnapshotBatch(ctx, household, cutoff)
+	if hook := r.onRead; hook != nil && err == nil {
+		r.onRead = nil
+		hook(ctx)
+	}
+	return batch, err
+}
+
+func TestWealthReportAutomationYieldsToManualPublication(t *testing.T) {
+	ctx := t.Context()
+	s, db, owner, now := overviewFixture(t)
+	bank := overviewAccount(t, s, owner, "Bank", "bank_account", "asset", "balance", "CNY", "100").Account
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = time.Date(2026, 8, 3, 1, 0, 0, 0, time.UTC)
+	const id = "week/2026-07-27/2026-08-02/monday"
+	repo := &reportSnapshotHook{Repository: sqlite.NewRepository(db)}
+	s = NewService(repo)
+	s.setClock(func() time.Time { return *now })
+	prefs := settings.Default()
+	prefs.AutoGenerateReports = true
+	repo.onRead = func(readCtx context.Context) {
+		if permitFrom(readCtx) != nil {
+			t.Fatal("background calculation still owns the gate")
+		}
+		if _, err := s.GenerateWealthReport(ctx, id, false); err != nil {
+			t.Fatal(err)
+		}
+		_, err := s.RecordChange(ctx, domain.MoneyAddedInput{
+			HouseholdID: bank.HouseholdID, AccountID: bank.ID, Amount: mustMoney(t, "25", "CNY"),
+			Reason: domain.ReasonIncome, EffectiveAt: time.Date(2026, 8, 2, 10, 0, 0, 0, time.UTC),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := drainReports(t, s.NewWealthReportSweep(prefs)); n != 0 || repo.onRead != nil {
+		t.Fatal("creation-only worker overwrote a manual publication")
+	}
+	got, err := s.ReadWealthReport(ctx, id, 0)
+	if err != nil || !got.Stale || got.Version != 1 || got.Balances.Household.Closing.NetWorth.Amount != "100" {
+		t.Fatal("manual version lost", err)
+	}
+	if err := s.ensureClosedDaySnapshots(ctx, "2026-08-01", "2026-08-02"); err != nil {
+		t.Fatal(err)
+	}
+	token := s.WorkspaceVersion()
+	prefs.AutoUpdateReports = true
+	sweep := s.NewWealthReportSweep(prefs)
+	if drainReports(t, sweep) != 1 || drainReports(t, sweep) != 0 || token != s.WorkspaceVersion() {
+		t.Fatal("archive-only work invalidated preview or repeated publication")
+	}
+	got, err = s.ReadWealthReport(ctx, id, 0)
+	if err != nil || got.Stale || got.Version != 2 || got.Balances.Household.Closing.NetWorth.Amount != "125" {
+		t.Fatal("wrong backfill", err)
+	}
+}

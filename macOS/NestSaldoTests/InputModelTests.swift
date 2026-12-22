@@ -536,6 +536,11 @@ extension InputModelTests {
         XCTAssertFalse(event.affects(first, scope: .directory))
         XCTAssertFalse(event.affects(other, scope: .activity))
         XCTAssertFalse(event.affects(nil, scope: .activity))
+
+        let publication = LedgerInvalidation(paths: first, revision: 1, scope: .reportArchive)
+        XCTAssertTrue(publication.affects(first, scope: [.reports, .reportArchive]))
+        XCTAssertFalse(publication.affects(first, scope: [.reports, .checks]))
+        XCTAssertFalse(publication.affects(other, scope: .reportArchive))
     }
 
     func testDraftDecimalCodecSeparatesLocalizedDraftFromWirePrecision() throws {

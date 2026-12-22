@@ -106,10 +106,11 @@ The preferences snapshot exposes `autoGenerateReports` and `autoUpdateReports`
 as independent booleans, both false by default. Send the strings `"true"` or
 `"false"` in the existing `nestsaldo_preferences_save` patch. Reset disables
 both. An enabled management session checks missing closed periods and/or
-stale reports in bounded steps. Successful checks advance the session
-revision observed through `nestsaldo_mcp_revision` even with the listener
-off. Close and restore drain the worker. Native generation requests stay
-bound to the handle that supplied the selected periods.
+stale reports in bounded steps. Automatic publications advance only
+`nestsaldo_wealth_reports_revision`, a session counter observed by the
+report page independently of the ledger-wide `nestsaldo_mcp_revision`.
+Close and restore drain the worker. Native generation requests stay bound
+to the handle that supplied the selected periods.
 
 A management session can call `nestsaldo_wealth_reports_list` with `weekStart`
 (`monday` or `sunday`) to discover periods, including earlier saved week rules.

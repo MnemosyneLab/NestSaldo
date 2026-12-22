@@ -36,6 +36,7 @@ type managementSession struct {
 	pendingBackup   *backupReplacement
 	cancelReports   func()
 	revision        atomic.Uint64
+	reportRevision  atomic.Uint64
 	database        string
 	emptyFile       os.FileInfo
 	timezone        string

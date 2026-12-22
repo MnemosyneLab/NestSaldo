@@ -36,7 +36,7 @@ func (m *managementSession) startReports(prefs settings.Settings) {
 				return
 			}
 			if published {
-				m.revision.Add(1)
+				m.reportRevision.Add(1)
 			}
 			// One timer coalesces writes and clock changes, including sleep.
 			// Yield between periods and back off on a busy gate or failure.

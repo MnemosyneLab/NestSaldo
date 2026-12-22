@@ -7,6 +7,9 @@
 extern "C" {
 #endif
 
+/* Session-local automatic publications. Does not signal financial edits. */
+int32_t nestsaldo_wealth_reports_revision(uint64_t session, nestsaldo_buffer *response);
+
 /* Management sessions only. The list supplies opaque period IDs. Version 0
  * reads the latest immutable report. Generate requires an explicit preview
  * flag and may rebuild local snapshots. Only closed periods are published. */

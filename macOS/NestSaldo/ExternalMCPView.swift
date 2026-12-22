@@ -380,6 +380,7 @@ struct ExternalMCPChanges: ViewModifier {
     let center: LedgerInvalidationCenter
     @Environment(\.scenePhase) private var scenePhase
     @State private var lastRevision: UInt64 = 0
+    @State private var lastReportRevision: UInt64 = 0
 
     private struct Observation: Equatable {
         let paths: LedgerPaths?
@@ -389,7 +390,10 @@ struct ExternalMCPChanges: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: paths) { lastRevision = 0 }
+            .onChange(of: paths) {
+                lastRevision = 0
+                lastReportRevision = 0
+            }
             .task(id: Observation(paths: paths, active: observing && scenePhase == .active, reports: observingReports)) {
                 guard let paths, observing, scenePhase == .active else { return }
                 await refreshRevision(paths)
@@ -410,6 +414,11 @@ struct ExternalMCPChanges: ViewModifier {
             lastRevision = revision
             // The external revision API reports a ledger-wide version.
             center.send(.init(paths: paths, revision: revision, scope: .all))
+        }
+        if observingReports, !Task.isCancelled, let revision = try? await WealthReportsClient.revision(paths),
+           !Task.isCancelled, lastReportRevision != revision {
+            lastReportRevision = revision
+            center.send(.init(paths: paths, revision: revision, scope: .reportArchive))
         }
     }
 }

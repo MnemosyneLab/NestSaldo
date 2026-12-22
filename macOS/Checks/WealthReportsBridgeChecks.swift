@@ -101,6 +101,8 @@ enum WealthReportsBridgeChecks {
             throw ReportCheckFailure(description: "old report selection reused in a reopened ledger")
         } catch is CancellationError {}
         let caughtUp = try await waitForReports(paths) { $0.rows.contains { $0.version > 0 && $0.period.kind == "week" } }
+        let revision = try await WealthReportsClient.revision(paths)
+        try require(revision > 0, "missing automatic report notification")
         try require(caughtUp.rows.allSatisfy { $0.version == 0 || ($0.version == 1 && !$0.period.preview && $0.period.available) },
                     "duplicate or ineligible automatic publication")
         print("Creation is opt-in. Reopening cancelled the old selection and caught up closed periods.")

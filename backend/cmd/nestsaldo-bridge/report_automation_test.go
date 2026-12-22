@@ -57,11 +57,14 @@ func TestWealthReportWorkerReopenSwitchAndRestore(t *testing.T) {
 	waitForPublication := func(s *session) {
 		t.Helper()
 		deadline := time.Now().Add(10 * time.Second)
-		for s.management.revision.Load() == 0 && time.Now().Before(deadline) {
+		for s.management.reportRevision.Load() == 0 && time.Now().Before(deadline) {
 			time.Sleep(20 * time.Millisecond)
 		}
-		if s.management.revision.Load() == 0 || count(s) == 0 {
+		if s.management.reportRevision.Load() == 0 || count(s) == 0 {
 			t.Fatal("automatic report did not publish on startup")
+		}
+		if s.management.revision.Load() != 0 {
+			t.Fatal("automatic publication invalidated unrelated ledger pages")
 		}
 	}
 	archive := firstRunRestoreArchive(t, "Synthetic replacement", false)

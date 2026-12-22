@@ -272,6 +272,12 @@ enum WealthReportsClient {
     private struct ReadRequest: Encodable { let id: String; let version: Int }
     private struct GenerateRequest: Encodable { let id: String; let preview: Bool }
 
+    static func revision(_ paths: LedgerPaths) async throws -> UInt64 {
+        try await BridgeClient.withManagementRead(paths: paths) { session in
+            try BridgeClient.read { nestsaldo_wealth_reports_revision(session, $0) }
+        }
+    }
+
     static func list(_ paths: LedgerPaths, weekStart: String) async throws -> WealthReportList {
         try await request(paths, ListRequest(weekStart: weekStart), nestsaldo_wealth_reports_list) { list, handle in
             for i in list.rows.indices { list.rows[i].period.session = handle }
