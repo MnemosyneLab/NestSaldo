@@ -319,13 +319,15 @@ extension View {
     func mainPage<Actions: View>(
         strings: AppLocalization, back: PageBackAction? = nil,
         filters: [AppliedPageFilter] = [], clearFilters: @escaping () -> Void = {},
+        hasActions: Bool = true,
         @ViewBuilder actions: () -> Actions
     ) -> some View {
-        MainPage(content: self, actions: actions(), strings: strings, back: back, filters: filters, clearFilters: clearFilters)
+        MainPage(content: self, actions: actions(), hasActions: hasActions, strings: strings,
+                 back: back, filters: filters, clearFilters: clearFilters)
     }
 
     func mainPage(strings: AppLocalization) -> some View {
-        mainPage(strings: strings) { EmptyView() }
+        mainPage(strings: strings, hasActions: false) { EmptyView() }
     }
 }
 
@@ -336,6 +338,7 @@ private struct MainPage<Content: View, Actions: View>: View {
 
     let content: Content
     let actions: Actions
+    let hasActions: Bool
     let strings: AppLocalization
     let back: PageBackAction?
     let filters: [AppliedPageFilter]
@@ -350,7 +353,7 @@ private struct MainPage<Content: View, Actions: View>: View {
     private func page(contentWidth: CGFloat) -> some View {
         let presentation = ListDetailPresentation(hasDetail: back != nil, width: contentWidth, splitWidth: back?.belowWidth)
         let visibleBack = presentation == .overlay ? back : nil
-        let showsPageActions = (Actions.self != EmptyView.self || (presentation == .split && back?.splitCloseID != nil))
+        let showsPageActions = (hasActions || (presentation == .split && back?.splitCloseID != nil))
             && visibleBack?.replacesPageActions != true
         let titleInContent = WindowToolbarMetrics.titleInContent(windowWidth: header?.windowWidth ?? .infinity)
         return VStack(alignment: .leading, spacing: 0) {
@@ -453,7 +456,7 @@ private struct MainPage<Content: View, Actions: View>: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.regular)
                 .environment(\.compactPageActions, contentWidth < MainPageLayout.compactWidth)
-                .padding(.trailing, contentWidth < MainPageLayout.compactWidth ? 6 : 12 + MainPageLayout.gutter(for: contentWidth))
+                .padding(.trailing, WindowToolbarMetrics.actionInset(workspaceWidth: contentWidth))
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionWidth = $0 }
         }
         .accessibilityElement(children: .contain)

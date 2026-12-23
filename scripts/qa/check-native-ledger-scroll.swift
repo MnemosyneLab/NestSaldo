@@ -69,21 +69,31 @@ func sendMouse(_ type: CGEventType, _ point: CGPoint) throws {
     try activateQA()
     CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
 }
+// A floating window can cover the center even when QA is active.
+func exposedPoint(in element: AXUIElement) throws -> CGPoint {
+    try activateQA()
+    let rect = frame(element)
+    for x in [rect.midX, rect.minX + 24, rect.maxX - 36] where rect.minX...rect.maxX ~= x {
+        var target: AXUIElement?
+        var pid: pid_t = 0
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(x), Float(rect.midY), &target) == .success,
+              let target, AXUIElementGetPid(target, &pid) == .success, pid == qa.processIdentifier else { continue }
+        return CGPoint(x: x, y: rect.midY)
+    }
+    throw ScrollCheckFailure(description: "No exposed QA point in " + id(element))
+}
 func hover(_ element: AXUIElement) throws {
-    let point = frame(element)
-    try sendMouse(.mouseMoved, CGPoint(x: point.midX, y: point.midY))
+    try sendMouse(.mouseMoved, exposedPoint(in: element))
 }
 func click(_ element: AXUIElement) throws {
-    let rect = frame(element)
-    let point = CGPoint(x: rect.midX, y: rect.midY)
+    let point = try exposedPoint(in: element)
     try sendMouse(.mouseMoved, point)
     Thread.sleep(forTimeInterval: 0.1)
     try sendMouse(.leftMouseDown, point)
     try sendMouse(.leftMouseUp, point)
 }
 func wheel(_ amount: Int32, in table: AXUIElement) throws {
-    let rect = frame(table)
-    let point = CGPoint(x: rect.midX, y: rect.midY)
+    let point = try exposedPoint(in: table)
     try sendMouse(.mouseMoved, point)
     let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: amount, wheel2: 0, wheel3: 0)
     event?.location = point
@@ -115,17 +125,30 @@ func sample(_ label: String) throws -> Sample {
 }
 func resize() throws {
     var size = CGSize(width: 1442, height: 867)
-    var point = CGPoint(x: 57, y: screen.frame.height - 64 - 867)
+    // AX uses top-left coordinates. Keep the exact test size clear of the Dock.
+    let visible = screen.visibleFrame
+    try require(visible.width >= size.width && visible.height >= size.height, "The test window must fit on the display.")
+    var point = CGPoint(x: floor(visible.midX - size.width / 2),
+                        y: floor(screen.frame.maxY - visible.midY - size.height / 2))
     _ = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &point)!)
     _ = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
     _ = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &point)!)
     _ = try wait("exact frame") { frame(window).size == size && frame(window).origin == point ? true : nil }
 }
 
+func checkHeader(_ table: AXUIElement) throws {
+    let header = frame(try named("ledger-list-columns"))
+    let row = frame(try wait("visible row") { visibleRows(table).first })
+    let left = header.minX - row.minX
+    let right = row.maxX - header.maxX
+    try require(left > 0 && abs(left - right) <= 1, "Fixed header and rows must reserve the same scrollbar gutter.")
+}
+
 try activateQA()
 try resize()
 try press(named("sidebar-transactions"))
 let initialTable = try named("ledger-table")
+try checkHeader(initialTable)
 if frame(initialTable).minX - frame(window).minX < 200 { try press(named("sidebar-toggle")) }
 _ = try wait("expanded sidebar") {
     find("ledger-table").flatMap { frame($0).minX - frame(window).minX >= 250 ? true : nil }
@@ -155,6 +178,7 @@ try require(frame(selectedRow).maxX < frame(pane).minX && frame(header).maxX < f
             "The row and header fit inside the list pane.")
 Thread.sleep(forTimeInterval: 0.6)
 let beforeHover = try sample("before hover")
+try checkHeader(table)
 var observedJump = false
 let anchor = try named(beforeHover.id)
 let beforeY = frame(anchor).minY
@@ -184,6 +208,7 @@ let returnedTable = try named("ledger-table")
 let returnedAnchor = try named(beforeHover.id)
 try require(frame(returnedTable).intersects(frame(returnedAnchor)), "Returning to Ledger Activity lost the visible records.")
 let returned = try sample("returned from accounts")
+try checkHeader(returnedTable)
 
 try wheel(-600, in: returnedTable)
 Thread.sleep(forTimeInterval: 0.45)
