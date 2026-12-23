@@ -47,19 +47,29 @@ func (p WealthReportPeriod) query() domain.AnalysisQuery {
 		Valuation: domain.ValuationBase, Basis: domain.ReturnBasisInvestment, IncludeCash: true}
 }
 
+type wealthAnalysisOptions struct {
+	evidence    *snapshotDisplayEvidence
+	location    *time.Location
+	summaryOnly bool
+}
+
 // Resolve both analysis universes against the very same capture as the
 // balance sheets. A historical account outside today's eligible universe
 // cannot be silently dropped from the attribution.
 func buildWealthReportAnalysis(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, delta WealthReportAmount, scope reportAnalysisScope) (WealthReportAnalysis, error) {
+	return buildWealthReportAnalysisWithOptions(ctx, input, query, delta, scope, wealthAnalysisOptions{})
+}
+
+func buildWealthReportAnalysisWithOptions(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, delta WealthReportAmount, scope reportAnalysisScope, opts wealthAnalysisOptions) (WealthReportAnalysis, error) {
 	result := WealthReportAnalysis{Status: domain.CompletenessUnavailable, ReturnStatus: domain.CompletenessUnavailable, Drivers: []WealthReportDriver{}, Exchanges: []WealthReportExchange{}}
 	if len(scope.mismatch) > 0 {
 		return result, nil
 	}
-	assets, err := computeAnalysisForValuationUniverseContext(ctx, input, query, false)
+	assets, err := computeAnalysisForValuationUniverseWithEvidence(ctx, input, query, false, opts.evidence)
 	if err != nil {
 		return result, err
 	}
-	returns, err := computeAnalysisForValuationUniverseContext(ctx, input, query, true)
+	returns, err := computeAnalysisForValuationUniverseWithEvidence(ctx, input, query, true, opts.evidence)
 	if err != nil {
 		return result, err
 	}
@@ -67,11 +77,14 @@ func buildWealthReportAnalysis(ctx context.Context, input AnalysisInputs, query 
 	if err := result.reconcile(change, delta); err != nil {
 		return result, err
 	}
+	if opts.summaryOnly {
+		return result, nil
+	}
 	result.Activity, err = buildWealthReportActivity(assets, input, result)
 	if err != nil {
 		return WealthReportAnalysis{}, err
 	}
-	result.Exchanges, err = wealthReportExchanges(input, query, scope.eligible)
+	result.Exchanges, err = wealthReportExchangesInLocation(input, query, scope.eligible, opts.location)
 	return result, err
 }
 
@@ -143,9 +156,16 @@ func (a *WealthReportAnalysis) reconcile(change AssetChangeResult, delta WealthR
 // Pair only explicitly recorded conversions. A reversal represents the
 // opposite legs, with a negative fee for any fee that was refunded.
 func wealthReportExchanges(input AnalysisInputs, query domain.AnalysisQuery, eligible map[domain.AccountID]bool) ([]WealthReportExchange, error) {
-	location, err := time.LoadLocation(input.Origin.Timezone)
-	if err != nil {
-		return nil, err
+	return wealthReportExchangesInLocation(input, query, eligible, nil)
+}
+
+func wealthReportExchangesInLocation(input AnalysisInputs, query domain.AnalysisQuery, eligible map[domain.AccountID]bool, location *time.Location) ([]WealthReportExchange, error) {
+	if location == nil {
+		var err error
+		location, err = displayLedgerLocation(&input.Origin)
+		if err != nil {
+			return nil, err
+		}
 	}
 	originals := map[domain.ActivityID]bool{}
 	for _, a := range input.Activities {

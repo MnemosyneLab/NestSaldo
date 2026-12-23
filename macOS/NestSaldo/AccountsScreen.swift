@@ -381,7 +381,10 @@ struct AccountsScreen: View {
                         accountAmount(row)
                     }
                 }
-                memberShare(row)
+                if isSharedMemberFilter(row) {
+                    memberShare(row)
+                        .padding(.leading, 34)
+                }
             }
             .padding(.horizontal, 8).padding(.vertical, 6.5)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -392,6 +395,12 @@ struct AccountsScreen: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("account-row-" + row.id)
+    }
+
+    private func isSharedMemberFilter(_ row: LedgerAccountRow) -> Bool {
+        guard let memberID = navigation.filter.memberId, !row.account.archived,
+              let share = row.ownership.first(where: { $0.memberId == memberID }) else { return false }
+        return share.shareBps < 10_000
     }
 
     @ViewBuilder private func memberShare(_ row: LedgerAccountRow) -> some View {
@@ -418,7 +427,7 @@ struct AccountsScreen: View {
             let type = strings.account("type." + row.account.accountType)
             Text(navigation.groupByInstitution ? type : (row.institutionName ?? type))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            if navigation.filter.memberId != nil && !row.account.includeInNetWorth && !row.account.archived {
+            if !row.account.includeInNetWorth && !row.account.archived {
                 Text(strings.account("excluded")).font(.caption2).foregroundStyle(.secondary)
             }
         }
@@ -433,7 +442,7 @@ struct AccountsScreen: View {
                 let native = row.displayValue?.value?.signedAccountValue(liability: liability)
                 let base = row.baseValue?.signedAccountValue(liability: liability)
                 let headline = native ?? base
-                if navigation.filter.memberId != nil {
+                if isSharedMemberFilter(row) {
                     Text(strings.account("fullAmount")).font(.caption2).foregroundStyle(.secondary)
                 }
                 FinancialValueText(headline, strings: strings, role: .rowMedium,
@@ -792,11 +801,6 @@ struct AccountsScreen: View {
                 .accessibilityIdentifier("account-native-value")
                 .help(mainAmount?.exactDescription ?? strings.text(.unavailable))
 
-                if navigation.filter.memberId != nil, !account.archived,
-                   let row = listRead.value(for: navigation.filter, revision: revision)?.rows.first(where: { $0.id == account.id }) {
-                    memberShare(row)
-                }
-
                 if let valuation {
                     if !valuation.complete || valuation.displayValue?.complete == false {
                         StatusBadge(label: strings.text(mainAmount == nil && valuation.baseValue == nil ? .unavailable : .partial),
@@ -810,13 +814,30 @@ struct AccountsScreen: View {
                     }
                 }
 
+                let detailMemberShare: (label: String, amount: Money?)? = {
+                    guard navigation.filter.memberId != nil, !account.archived,
+                          let row = listRead.retainedValue(for: navigation.filter)?.rows.first(where: { $0.id == account.id }) else {
+                        return nil
+                    }
+                    return row.memberShare(for: navigation.filter.memberId, ownerName: ownerName, strings: strings)
+                }()
+
                 let hasConverted = valuation.flatMap { val -> Bool in
                     guard let base = val.baseValue else { return false }
                     return base.currency != native?.currency || val.displayValue?.complete != val.complete
                 } ?? false
 
-                if hasConverted || last != nil {
+                if detailMemberShare != nil || hasConverted || last != nil {
                     Divider().opacity(0.6)
+                }
+
+                if let share = detailMemberShare {
+                    DetailFactRow(label: share.label) {
+                        FinancialValueText(share.amount, strings: strings, colorBySign: account.liability,
+                                           unavailable: strings.text(.unavailable))
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("account-detail-member-share")
                 }
 
                 if let valuation, let base = valuation.baseValue,

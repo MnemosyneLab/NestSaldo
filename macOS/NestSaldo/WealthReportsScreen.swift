@@ -79,6 +79,7 @@ final class WealthReportsNavigation: ObservableObject {
         var selectedDay: String?
         var trendTable = false
         var topics = WealthReportTopicState()
+        var highlightsOpen = true
         var sourcesOpen = false
         var sourcePage = 0
         var compare = false
@@ -131,11 +132,14 @@ final class WealthReportsNavigation: ObservableObject {
     @Published var selection = Selection()
     @Published var reading = Reading()
     @Published var generation: Generation?
+    @Published private(set) var generatedDetails: [String: WealthReportDetail] = [:]
     @Published private(set) var busy = false
     @Published var revision = 0
     var indexOffset: CGFloat = 0
     var detailOffset: CGFloat = 0
     private var owner: LedgerPaths?
+    private var generationTask: Task<Void, Never>?
+    private var generationToken = UUID()
 
     func captureVisit() -> NavigationVisit {
         NavigationVisit(.page(.wealthReports), owner: self,
@@ -177,6 +181,11 @@ final class WealthReportsNavigation: ObservableObject {
               result.hasValue(for: scope, revision: task.revision),
               let list = result.value(for: scope, revision: task.revision) else { return }
         reconcileWeeks(list.rows, weekStart: scope.weekStart)
+        for row in list.rows where row.version > 0 {
+            if let cached = generatedDetails[row.id], row.version >= cached.version {
+                generatedDetails.removeValue(forKey: row.id)
+            }
+        }
         guard let month = takeMonthRequest(for: scope.paths), selection.periodID == nil,
               selection.kind == "month" else { return }
         let row = list.rows.first { $0.period.kind == "month" && $0.period.start == month && !$0.period.preview }
@@ -191,12 +200,16 @@ final class WealthReportsNavigation: ObservableObject {
     func prepare(_ paths: LedgerPaths) {
         guard owner != paths else { return }
         if owner != nil {
+            generationTask?.cancel()
+            generationTask = nil
+            generationToken = UUID()
             selection = Selection()
             requestedMonth = nil
             reading = Reading()
             indexOffset = 0
             detailOffset = 0
             generation = nil
+            generatedDetails = [:]
             busy = false
         }
         owner = paths
@@ -225,11 +238,13 @@ final class WealthReportsNavigation: ObservableObject {
     }
 
     // Go lists all weeks for the current preference and only saved weeks for
-    // previous preferences. A restored visit may therefore reference a lost rule.
+    // previous preferences. A restored visit or ledger change may reference a removed period.
     func reconcileWeeks(_ rows: [WealthReportRow], weekStart: String) {
-        if selection.kind == "week", let id = selection.periodID {
+        if let id = selection.periodID {
             if let row = rows.first(where: { $0.id == id }) {
-                selection.weekRule = row.period.weekStart == weekStart ? nil : row.period.weekStart
+                if selection.kind == "week" {
+                    selection.weekRule = row.period.weekStart == weekStart ? nil : row.period.weekStart
+                }
             } else {
                 open(nil)
             }
@@ -244,35 +259,43 @@ final class WealthReportsNavigation: ObservableObject {
     // A batch commits one report at a time. Stopping does not roll back published versions.
     func generate(_ rows: [WealthReportPeriod], paths: LedgerPaths, single: Bool = false, comparingTo previous: Int? = nil) {
         guard !busy, !rows.isEmpty, paths == owner else { return }
+        generationTask?.cancel()
+        let token = UUID()
+        generationToken = token
         busy = true
         generation = Generation(total: rows.count, singlePeriodID: single ? rows.first?.id : nil)
-        Task { [weak self] in
+        generationTask = Task { [weak self] in
             for period in rows {
-                guard self?.owner == paths, self?.generation?.cancelled == false else { break }
+                guard let self, self.owner == paths, self.generationToken == token,
+                      !Task.isCancelled, self.generation?.cancelled == false else { break }
                 do {
                     let result = try await WealthReportsClient.generate(paths, period)
-                    guard let self, self.owner == paths else { return }
-                    if result.changed { generation?.changed += 1 } else { generation?.unchanged += 1 }
-                    if single, selection.periodID == period.id, reading.pinnedVersion == nil {
-                        reading.followLatest()
+                    guard self.owner == paths, self.generationToken == token, !Task.isCancelled else { return }
+                    if result.changed { self.generation?.changed += 1 } else { self.generation?.unchanged += 1 }
+                    if single || self.selection.periodID == period.id {
+                        self.generatedDetails[period.id] = result
+                    }
+                    if single, self.selection.periodID == period.id, self.reading.pinnedVersion == nil {
+                        self.reading.followLatest()
                         if result.changed, let previous, result.versions.contains(previous), previous != result.version {
-                            reading.compare = true
-                            reading.comparisonVersion = previous
-                            detailOffset = 0
+                            self.reading.compare = true
+                            self.reading.comparisonVersion = previous
+                            self.detailOffset = 0
                         }
                     }
                 } catch is CancellationError {
-                    guard let self, self.owner == paths else { return }
-                    generation?.cancelled = true
+                    guard self.owner == paths, self.generationToken == token else { return }
+                    self.generation?.cancelled = true
                     break
                 } catch {
-                    guard let self, self.owner == paths else { return }
-                    generation?.failed.append(period)
+                    guard self.owner == paths, self.generationToken == token else { return }
+                    self.generation?.failed.append(period)
                 }
             }
-            guard let self, self.owner == paths else { return }
-            busy = false
-            revision += 1
+            guard let self, self.owner == paths, self.generationToken == token else { return }
+            self.generationTask = nil
+            self.busy = false
+            self.revision += 1
         }
     }
 }
@@ -353,10 +376,15 @@ struct WealthReportsScreen: View {
         .onLedgerInvalidation(paths, scope: [.reports, .reportArchive], refresh: refresh)
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange)) { _ in refresh() }
-        .task(id: navigation.revision) {
+        .task(id: "\(list?.timezone ?? "")|\(list?.today ?? "")") {
             let now = Date.now
-            guard let boundary = ledgerCalendar.dateInterval(of: .day, for: now)?.end else { return }
-            do { try await Task.sleep(for: .seconds(boundary.timeIntervalSince(now))) }
+            var calendar = ledgerCalendar
+            if let id = list?.timezone, let zone = TimeZone(identifier: id) {
+                calendar.timeZone = zone
+            }
+            guard let boundary = calendar.dateInterval(of: .day, for: now)?.end else { return }
+            let delay = max(1, boundary.timeIntervalSince(now) + 1)
+            do { try await Task.sleep(for: .seconds(delay)) }
             catch { return }
             refresh()
         }
@@ -402,7 +430,10 @@ struct WealthReportsScreen: View {
             VStack(alignment: .leading, spacing: 14) {
                 typeSelector(list)
                 if !stale.isEmpty {
-                    SemanticBanner(message: strings.wealthReport("needsUpdate", strings.count(stale.count)),
+                    let bannerMessage = stale.count == 1
+                        ? strings.wealthReport("needsUpdateOne")
+                        : strings.wealthReport("needsUpdate", strings.count(stale.count))
+                    SemanticBanner(message: bannerMessage,
                                    detail: WealthReportVerification.summary(stale, strings: strings),
                                    tone: .warning, symbol: "clock.arrow.circlepath",
                                    actionTitle: strings.wealthReport("review"), actionID: "wealth-reports-review") {
@@ -411,13 +442,19 @@ struct WealthReportsScreen: View {
                     .disabled(navigation.busy)
                 }
                 if selection.noLastMonth {
-                    Text(strings.wealthReport("noLastMonth")).foregroundStyle(.secondary)
+                    SemanticBanner(message: strings.wealthReport("noLastMonth"),
+                                   tone: .neutral, symbol: "info.circle")
                 }
                 if let preview = rows.first(where: { $0.period.preview }) {
                     SectionPanel(style: .prominent) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(list.householdName + " · " + list.baseCurrency)
-                                .font(.headline).accessibilityAddTraits(.isHeader)
+                            HStack(spacing: 8) {
+                                Text(list.householdName)
+                                    .font(.headline).accessibilityAddTraits(.isHeader)
+                                CurrencyCodeLabel(code: list.baseCurrency, locale: strings.locale)
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
                             reportRow(preview)
                         }
                     }
@@ -432,9 +469,8 @@ struct WealthReportsScreen: View {
                                             symbol: "calendar", minHeight: 68)
                         } else {
                             LazyVStack(spacing: 0) {
-                                ForEach(filtered, id: \.period.id) { row in
+                                AlternatingRows(filtered, interactive: false) { row in
                                     reportRow(row)
-                                    Divider().opacity(0.5)
                                 }
                             }
                         }
@@ -446,8 +482,15 @@ struct WealthReportsScreen: View {
 
     private func typeSelector(_ list: WealthReportList) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack { kinds; Spacer(); weekRule(list) }.fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading) { kinds; weekRule(list) }
+            HStack(spacing: 12) {
+                kinds
+                Spacer(minLength: 12)
+                weekRule(list)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                kinds
+                weekRule(list)
+            }
         }
     }
 
@@ -484,7 +527,7 @@ struct WealthReportsScreen: View {
                 ForEach(years, id: \.self) { Text(verbatim: $0).tag($0) }
             }
             .accessibilityIdentifier("wealth-reports-year")
-            Picker(strings.catalog("catalog.tasks.status"), selection: $navigation.selection.state) {
+            Picker(strings.wealthReport("status"), selection: $navigation.selection.state) {
                 ForEach(["all", "saved", "stale", "missing"], id: \.self) {
                     Text(strings.wealthReport($0)).tag($0)
                 }
@@ -499,11 +542,11 @@ struct WealthReportsScreen: View {
         return Button {
             if let paths { navigation.openOrCreate(row, paths: paths) }
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 16) {
-                        periodLabel(row).fixedSize()
-                        Spacer()
+                        periodLabel(row)
+                        Spacer(minLength: 12)
                         rowAmounts(row).fixedSize()
                     }
                     VStack(alignment: .leading, spacing: 8) {
@@ -512,9 +555,15 @@ struct WealthReportsScreen: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if period.available { Image(systemName: "chevron.forward").foregroundStyle(.secondary) }
+                if period.available {
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
             }
-            .padding(8)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
             .interactiveRow(cornerRadius: 8)
             .contentShape(.rect)
         }
@@ -524,30 +573,45 @@ struct WealthReportsScreen: View {
     }
 
     private func periodLabel(_ row: WealthReportRow) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        let badgeTone: ProductTone = switch row.reportState {
+        case "saved": .success
+        case "stale": .warning
+        default: .neutral
+        }
+        let badgeSymbol: String = switch row.reportState {
+        case "saved": "checkmark.circle.fill"
+        case "stale": "clock.arrow.circlepath"
+        case "preview": "clock"
+        default: "doc.badge.plus"
+        }
+        var notes: [String] = []
+        if row.version > 0 { notes.append(strings.wealthReport("version", strings.count(row.version))) }
+        if row.stale { notes.append(strings.wealthReport("reason." + row.verification.reason)) }
+        if row.period.start < row.period.from { notes.append(strings.wealthReport("sinceOpening")) }
+        return VStack(alignment: .leading, spacing: 5) {
             Text(strings.reportRange(row.period)).font(.body.weight(.medium)).monospacedDigit()
-            HStack {
-                Text(strings.wealthReport(row.reportState))
-                    .financialValueTone(row.stale ? .warning : .neutral)
-                if row.stale {
-                    let impact = row.verification
-                    Text(strings.wealthReport("reason." + impact.reason)).foregroundStyle(.secondary)
-                        .help(impact.label(strings))
+            HStack(spacing: 8) {
+                StatusBadge(label: strings.wealthReport(row.reportState), symbol: badgeSymbol, tone: badgeTone)
+                    .font(.caption)
+                if !notes.isEmpty {
+                    Text(notes.joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .help(row.stale ? row.verification.label(strings) : "")
                 }
-                if row.version > 0 { Text(strings.wealthReport("version", strings.count(row.version))) }
-                if row.period.start < row.period.from { Text(strings.wealthReport("sinceOpening")) }
             }
-            .font(.caption)
         }
     }
 
     @ViewBuilder private func rowAmounts(_ row: WealthReportRow) -> some View {
         if row.period.preview || row.version == 0 {
             Text(strings.wealthReport(row.period.preview ? (row.period.available ? "openPreview" : "noClosed") : "create"))
+                .font(.callout)
                 .foregroundStyle(.secondary)
         } else {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 14) {
+                HStack(spacing: 16) {
                     rowAmount(row.closing, change: false)
                     rowAmount(row.change, change: true)
                 }.fixedSize()
@@ -560,11 +624,24 @@ struct WealthReportsScreen: View {
     }
 
     private func rowAmount(_ amount: WealthReportAmount?, change: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .trailing, spacing: 3) {
             Text(change ? strings.asset("change") : strings.text(.netWorth))
                 .font(.caption).foregroundStyle(.secondary)
-            WealthReportValue(amount: amount, strings: strings, change: change)
+            WealthReportValue(amount: amount, strings: strings, change: change, selectable: false)
         }
+    }
+
+    private func batchResultMessage(_ progress: WealthReportsNavigation.Generation) -> String {
+        if progress.total == 1 && progress.failed.isEmpty {
+            return strings.wealthReport(progress.changed > 0 ? "generated" : "unchanged")
+        }
+        var parts: [String] = []
+        if progress.changed > 0 { parts.append(strings.wealthReport("resultSaved", strings.count(progress.changed))) }
+        if progress.unchanged > 0 { parts.append(strings.wealthReport("resultUnchanged", strings.count(progress.unchanged))) }
+        if !progress.failed.isEmpty { parts.append(strings.wealthReport("resultFailed", strings.count(progress.failed.count))) }
+        let skipped = max(0, progress.total - progress.completed)
+        if skipped > 0 { parts.append(strings.wealthReport("resultSkipped", strings.count(skipped))) }
+        return parts.isEmpty ? strings.wealthReport("unchanged") : parts.joined(separator: " · ")
     }
 
     @ViewBuilder private func generationNotice(_ paths: LedgerPaths) -> some View {
@@ -572,33 +649,39 @@ struct WealthReportsScreen: View {
            navigation.busy || !progress.failed.isEmpty || progress.total > 1 ||
             (currentRow?.stale != true && navigation.reading.pinnedVersion == nil &&
              (progress.singlePeriodID == nil || progress.singlePeriodID == currentRow?.id)) {
-            VStack(alignment: .leading, spacing: 8) {
+            Group {
                 if navigation.busy {
-                    HStack {
-                        ProgressView(value: Double(progress.completed), total: Double(progress.total)) {
-                            Text(strings.wealthReport("progress", strings.count(progress.completed), strings.count(progress.total)))
-                        }
-                        if progress.total > 1 {
-                            Button(strings.wealthReport("stop")) { navigation.generation?.cancelled = true }
-                                .disabled(progress.cancelled)
+                    SectionPanel(style: .inset) {
+                        HStack(spacing: 12) {
+                            ProgressView(value: Double(progress.completed), total: Double(progress.total)) {
+                                Text(strings.wealthReport("progress", strings.count(progress.completed), strings.count(progress.total)))
+                                    .font(.callout)
+                            }
+                            if progress.total > 1 {
+                                Button(strings.wealthReport("stop")) { navigation.generation?.cancelled = true }
+                                    .disabled(progress.cancelled)
+                            }
                         }
                     }
                 } else {
-                    let message = progress.total == 1 && progress.failed.isEmpty
-                        ? strings.wealthReport(progress.changed > 0 ? "generated" : "unchanged")
-                        : strings.wealthReport("result", strings.count(progress.changed), strings.count(progress.unchanged),
-                                               strings.count(progress.failed.count), strings.count(progress.total - progress.completed))
-                    HStack {
-                        Text(message).font(.callout)
-                        Spacer()
-                        if !progress.failed.isEmpty {
-                            Button(strings.text(.retry)) {
-                                navigation.generate(progress.failed, paths: paths, single: progress.total == 1)
-                            }
-                        }
+                    let hasFailure = !progress.failed.isEmpty
+                    let tone: ProductTone = hasFailure ? .loss : (progress.changed > 0 ? .success : .neutral)
+                    let symbol = hasFailure ? "exclamationmark.circle" : (progress.changed > 0 ? "checkmark.circle.fill" : "checkmark.circle")
+                    HStack(spacing: 8) {
+                        SemanticBanner(message: batchResultMessage(progress), tone: tone, symbol: symbol,
+                                       actionTitle: hasFailure ? strings.text(.retry) : nil,
+                                       action: hasFailure ? {
+                                           navigation.generate(progress.failed, paths: paths, single: progress.total == 1)
+                                       } : nil)
                         Button { navigation.generation = nil } label: {
                             Image(systemName: "xmark")
-                        }.buttonStyle(.plain).accessibilityLabel(strings.catalog("catalog.closeDetail"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24, height: 24)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(strings.catalog("catalog.closeDetail"))
                     }
                 }
             }
@@ -672,80 +755,94 @@ private struct WealthReportBatchSheet: View {
     private func editor(dates: LedgerCalendar, bounds: ClosedRange<Date>) -> some View {
         let candidates = list.rows.filter { matches($0, dates: dates) }
         let selected = candidates.filter { !excluded.contains($0.period.id) }
-        return VStack(alignment: .leading, spacing: 13) {
-            Text(strings.wealthReport("batchTitle")).font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            Divider()
-            VerticalScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    ResponsiveFormRows {
-                        VStack(alignment: .leading, spacing: 10) {
-                            FormPickerRow(title: strings.wealthReport("operation"), selection: $mode,
-                                          options: ReportBatchMode.allCases, accessibilityID: "wealth-batch-mode") {
-                                strings.wealthReport("batch." + $0.rawValue)
-                            }
-                            LabeledContent(strings.wealthReport("type")) {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 105))], alignment: .leading) {
-                                    ForEach(WealthReportsNavigation.kinds, id: \.self) { kind in
-                                        Toggle(strings.wealthReport(kind), isOn: Binding(
-                                            get: { types.contains(kind) },
-                                            set: { if $0 { types.insert(kind) } else { types.remove(kind) } }
-                                        ))
-                                        .toggleStyle(.checkbox)
-                                        .accessibilityIdentifier("wealth-batch-" + kind)
-                                    }
-                                }
-                            }
-                            if mode == .since {
-                                LedgerDateField(title: strings.wealthReport("since"), selection: $start,
-                                                dates: dates, strings: strings, accessibilityID: "wealth-batch-start",
-                                                lowerBound: bounds.lowerBound, upperBound: bounds.upperBound)
-                            } else {
-                                LabeledContent(strings.asset("period")) {
-                                    LedgerDateRangePicker(title: strings.asset("period"), selection: $range, dates: dates,
-                                                          referenceDay: bounds.upperBound, strings: strings,
-                                                          accessibilityID: "wealth-batch-range", allowedDays: bounds)
+        let allSelected = !candidates.isEmpty && selected.count == candidates.count
+        return EditorSheet(title: strings.wealthReport("batchTitle"), issueField: Optional<String>.none,
+                           busy: false, dismissLocked: false, preferredWidth: 570, scrollHeight: 420, maxWidth: 700) {
+            VStack(alignment: .leading, spacing: 14) {
+                ResponsiveFormRows {
+                    VStack(alignment: .leading, spacing: 10) {
+                        FormPickerRow(title: strings.wealthReport("operation"), selection: $mode,
+                                      options: ReportBatchMode.allCases, accessibilityID: "wealth-batch-mode") {
+                            strings.wealthReport("batch." + $0.rawValue)
+                        }
+                        LabeledContent(strings.wealthReport("type")) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 105))], alignment: .leading, spacing: 6) {
+                                ForEach(WealthReportsNavigation.kinds, id: \.self) { kind in
+                                    Toggle(strings.wealthReport(kind), isOn: Binding(
+                                        get: { types.contains(kind) },
+                                        set: { if $0 { types.insert(kind) } else { types.remove(kind) } }
+                                    ))
+                                    .toggleStyle(.checkbox)
+                                    .accessibilityIdentifier("wealth-batch-" + kind)
                                 }
                             }
                         }
-                    }
-                    Text(strings.wealthReport("batchHint")).font(.callout).foregroundStyle(.secondary)
-                    if mode == .missing, types.contains("week") {
-                        Text(strings.wealthReport("batchWeekStart", strings.wealthReport(weekStart)))
-                            .font(.callout)
-                            .accessibilityIdentifier("wealth-batch-week-start")
-                    }
-                    if mode != .missing {
-                        Text(strings.wealthReport("retention")).font(.callout).foregroundStyle(.secondary)
-                    }
-                    Divider()
-                    if candidates.isEmpty {
-                        PanelEmptyState(title: strings.wealthReport("noMatches"), symbol: "calendar")
-                    } else {
-                        LazyVStack(alignment: .leading, spacing: 8) {
-                            ForEach(candidates, id: \.period.id) { row in
-                                Toggle(isOn: Binding(get: { !excluded.contains(row.period.id) }, set: { enabled in
-                                    if enabled { excluded.remove(row.period.id) } else { excluded.insert(row.period.id) }
-                                })) {
-                                    let kind = row.period.kind == "week"
-                                        ? strings.wealthReport("weekStarting", strings.wealthReport(row.period.weekStart))
-                                        : strings.wealthReport(row.period.kind)
-                                    let title = kind + " · " + strings.reportRange(row.period)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(title + " · " + strings.wealthReport(row.reportState)).monospacedDigit()
-                                        if row.stale {
-                                            Text(row.verification.label(strings)).font(.caption).financialValueTone(.warning)
-                                        }
-                                    }
-                                }
-                                .toggleStyle(.checkbox)
+                        if mode == .since {
+                            LedgerDateField(title: strings.wealthReport("since"), selection: $start,
+                                            dates: dates, strings: strings, accessibilityID: "wealth-batch-start",
+                                            lowerBound: bounds.lowerBound, upperBound: bounds.upperBound)
+                        } else {
+                            LabeledContent(strings.asset("period")) {
+                                LedgerDateRangePicker(title: strings.asset("period"), selection: $range, dates: dates,
+                                                      referenceDay: bounds.upperBound, strings: strings,
+                                                      accessibilityID: "wealth-batch-range", allowedDays: bounds)
                             }
                         }
                     }
                 }
-                .padding(.trailing, 4)
+                if mode == .missing, types.contains("week") {
+                    Text(strings.wealthReport("batchWeekStart", strings.wealthReport(weekStart)))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("wealth-batch-week-start")
+                } else if mode != .missing {
+                    Text(strings.wealthReport("retention"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Divider()
+                if mode == .since, start == nil {
+                    PanelEmptyState(title: strings.wealthReport("chooseStartDate"), symbol: "calendar")
+                } else if candidates.isEmpty {
+                    PanelEmptyState(title: strings.wealthReport("noMatches"), symbol: "calendar")
+                } else {
+                    if candidates.count > 1 {
+                        HStack {
+                            Spacer()
+                            Button(strings.wealthReport(allSelected ? "deselectAll" : "selectAll")) {
+                                if allSelected {
+                                    excluded = Set(candidates.map(\.period.id))
+                                } else {
+                                    excluded.subtract(candidates.map(\.period.id))
+                                }
+                            }
+                            .buttonStyle(.link)
+                            .font(.caption)
+                        }
+                    }
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(candidates, id: \.period.id) { row in
+                            Toggle(isOn: Binding(get: { !excluded.contains(row.period.id) }, set: { enabled in
+                                if enabled { excluded.remove(row.period.id) } else { excluded.insert(row.period.id) }
+                            })) {
+                                let kind = row.period.kind == "week"
+                                    ? strings.wealthReport("weekStarting", strings.wealthReport(row.period.weekStart))
+                                    : strings.wealthReport(row.period.kind)
+                                let title = kind + " · " + strings.reportRange(row.period)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(title + " · " + strings.wealthReport(row.reportState)).monospacedDigit()
+                                    if row.stale {
+                                        Text(row.verification.label(strings)).font(.caption).financialValueTone(.warning)
+                                    }
+                                }
+                            }
+                            .toggleStyle(.checkbox)
+                        }
+                    }
+                }
             }
-            Divider()
+            .padding(.trailing, 4)
+        } banner: {
+            EmptyView()
+        } footer: {
             HStack {
                 Button(strings.catalog("catalog.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
@@ -758,8 +855,11 @@ private struct WealthReportBatchSheet: View {
                 .accessibilityIdentifier("wealth-batch-run")
             }
         }
-        .padding(20)
-        .frame(minWidth: 390, idealWidth: 570, maxWidth: 700, minHeight: 340, idealHeight: 510, maxHeight: 700, alignment: .topLeading)
-        .onChange(of: mode) { excluded.removeAll() }
+        .onChange(of: mode) { _, newMode in
+            excluded.removeAll()
+            if newMode == .since && start == nil {
+                start = bounds.lowerBound
+            }
+        }
     }
 }

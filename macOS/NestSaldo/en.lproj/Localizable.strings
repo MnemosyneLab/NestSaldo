@@ -4,7 +4,7 @@
 "collapseSidebar" = "Collapse Sidebar";
 "expandSidebar" = "Expand Sidebar";
 "activity" = "Everyday";
-"insights" = "Review";
+"insights" = "Insights";
 "analysis" = "In-depth analysis";
 "manage" = "Manage";
 "overview" = "Overview";
@@ -603,8 +603,10 @@
 "catalog.preferences.timeFormat" = "Time format";
 "catalog.preferences.timezone" = "Ledger time zone";
 "catalog.preferences.group.languageCalendar" = "Language & calendar";
-"catalog.preferences.autoGenerateReports" = "Automatically create missing reports";
-"catalog.preferences.autoUpdateReports" = "Automatically update affected reports";
+"catalog.preferences.autoGenerateReports" = "Generate closed-period reports automatically";
+"catalog.preferences.autoGenerateReportsDetail" = "Automatically generates reports for newly closed periods in the background.";
+"catalog.preferences.autoUpdateReports" = "Update reports after ledger changes";
+"catalog.preferences.autoUpdateReportsDetail" = "Refreshes saved reports in the background when past ledger data changes.";
 "catalog.preferences.group.numberFormat" = "Number format";
 "catalog.preferences.group.marketSources" = "Market data sources";
 "catalog.preferences.ttl.12h" = "12 hours";
@@ -2451,7 +2453,7 @@
 "catalog.wealthReports.viewLatest" = "View latest version";
 "catalog.wealthReports.refresh" = "Refresh wealth reports";
 "catalog.wealthReports.create" = "Generate report";
-"catalog.wealthReports.createHint" = "Generate a report from the local ledger for this period. Your ledger entries stay unchanged.";
+"catalog.wealthReports.createHint" = "Generate a report from your ledger for this period.";
 "catalog.wealthReports.update" = "Verify and update";
 "catalog.wealthReports.regenerate" = "Regenerate";
 "catalog.wealthReports.refreshPreview" = "Refresh preview";
@@ -2461,9 +2463,12 @@
 "catalog.wealthReports.verifiedAt" = "Verified %1$@";
 "catalog.wealthReports.versions" = "Version";
 "catalog.wealthReports.version" = "V%1$@";
+"catalog.wealthReports.status" = "Status";
+"catalog.wealthReports.about" = "About these figures";
 "catalog.wealthReports.compare" = "Compare versions";
 "catalog.wealthReports.historical" = "Earlier version · Links open the current ledger.";
 "catalog.wealthReports.needsUpdate" = "%1$@ reports need verification across all periods";
+"catalog.wealthReports.needsUpdateOne" = "1 report needs verification";
 "catalog.wealthReports.review" = "Review reports…";
 "catalog.wealthReports.batch" = "Generate reports…";
 "catalog.wealthReports.batchTitle" = "Generate wealth reports";
@@ -2473,11 +2478,18 @@
 "catalog.wealthReports.batch.existing" = "Regenerate saved reports";
 "catalog.wealthReports.batch.since" = "Regenerate from a date";
 "catalog.wealthReports.since" = "Starting date";
+"catalog.wealthReports.chooseStartDate" = "Choose a starting date";
+"catalog.wealthReports.selectAll" = "Select all";
+"catalog.wealthReports.deselectAll" = "Deselect all";
 "catalog.wealthReports.batchHint" = "Dates select entire closed periods, including any part outside the range. Leave the range empty for all history. Each report is saved separately.";
 "catalog.wealthReports.batchWeekStart" = "New weekly reports use the current setting. Weeks start on %1$@.";
 "catalog.wealthReports.run" = "Generate (%1$@)";
 "catalog.wealthReports.progress" = "Generating reports · %1$@ of %2$@ saved or checked";
 "catalog.wealthReports.result" = "Saved %1$@ · Unchanged %2$@ · Failed %3$@ · Skipped %4$@";
+"catalog.wealthReports.resultSaved" = "%1$@ saved";
+"catalog.wealthReports.resultUnchanged" = "%1$@ unchanged";
+"catalog.wealthReports.resultFailed" = "%1$@ failed";
+"catalog.wealthReports.resultSkipped" = "%1$@ skipped";
 "catalog.wealthReports.stop" = "Stop after this report";
 "catalog.wealthReports.household" = "Household total in %1$@";
 "catalog.wealthReports.only" = "%1$@ only";
@@ -2487,24 +2499,26 @@
 "catalog.wealthReports.nativeHint" = "Select a currency to see balances, trends and the reasons for changes across accounts in that currency.";
 "catalog.wealthReports.currencyAbsent" = "This version has no data for the selected currency.";
 "catalog.wealthReports.trend" = "Balance trend";
-"catalog.wealthReports.cashFlow" = "Recorded income and spending";
-"catalog.wealthReports.savings" = "Recorded surplus";
+"catalog.wealthReports.cashFlow" = "Income & spending";
+"catalog.wealthReports.savings" = "Net savings";
 "catalog.wealthReports.exchanges" = "Currency exchanges";
 "catalog.wealthReports.sold" = "Sold";
 "catalog.wealthReports.bought" = "Bought";
-"catalog.wealthReports.activity" = "View current entry · %1$@";
+"catalog.wealthReports.activity" = "Open entry · %1$@";
 "catalog.wealthReports.live" = "Check the current ledger";
 "catalog.wealthReports.liveHint" = "These links open the latest ledger. Daily balance sheets and data checks cover the household.";
 "catalog.wealthReports.currentDay" = "Household balance sheet · %1$@";
-"catalog.wealthReports.viewChanges" = "View current asset changes";
-"catalog.wealthReports.viewReturns" = "View current returns";
+"catalog.wealthReports.viewChanges" = "Asset changes";
+"catalog.wealthReports.viewReturns" = "Return analysis";
 "catalog.wealthReports.evidence" = "Valuation sources · %1$@ items · %2$@ to check";
+"catalog.wealthReports.evidenceTitle" = "Valuation sources";
+"catalog.wealthReports.toCheck" = "%1$@ to check";
 "catalog.wealthReports.opening" = "Opening · %1$@";
 "catalog.wealthReports.translated" = "Value in %1$@";
 "catalog.wealthReports.priceDate" = "Price date · %1$@";
 "catalog.wealthReports.fxDate" = "Exchange rate date · %1$@";
 "catalog.wealthReports.checkDate" = "Review data for %1$@";
-"catalog.wealthReports.viewAccount" = "View current account";
+"catalog.wealthReports.viewAccount" = "Open account";
 "catalog.wealthReports.unknownCurrency" = "Currency needs verification";
 "catalog.wealthReports.holdingAmount" = "Holding value needs verification";
 "catalog.wealthReports.verify" = "Valuation needs verification";
@@ -2533,7 +2547,7 @@
 "catalog.wealthReports.possibleFrom" = "Earliest possible impact %1$@ · %2$@";
 "catalog.wealthReports.recheck" = "%1$@. Recalculate to see whether amounts changed.";
 "catalog.wealthReports.nativeUnavailable" = "This version has no analysis for this currency.";
-"catalog.wealthReports.savingsRate" = "Recorded savings rate";
+"catalog.wealthReports.savingsRate" = "Savings rate";
 "catalog.wealthReports.driver.fx_in" = "Currency bought";
 "catalog.wealthReports.driver.fx_out" = "Currency sold";
 "catalog.wealthReports.summary.change" = "The change in net worth was %1$@.";
@@ -2558,7 +2572,7 @@
 "catalog.wealthReports.highlights.quarter" = "Quarterly highlights";
 "catalog.wealthReports.highlights.year" = "Annual highlights";
 "catalog.wealthReports.highlights.coverage" = "Days in report %1$@ · Verified closing values %2$@ · Comparable daily changes %3$@";
-"catalog.wealthReports.highlights.topDays" = "Largest daily changes in net worth by absolute amount";
+"catalog.wealthReports.highlights.topDays" = "Largest daily swings";
 "catalog.wealthReports.highlights.high" = "Highest verified close";
 "catalog.wealthReports.highlights.low" = "Lowest verified close";
 "catalog.wealthReports.highlights.drawdown" = "Maximum net worth drawdown including cash flows";
@@ -2570,13 +2584,15 @@
 "catalog.wealthReports.highlights.ranked" = "Complete, comparable months · %1$@";
 "catalog.wealthReports.highlights.highest" = "Highest monthly change";
 "catalog.wealthReports.highlights.lowest" = "Lowest monthly change";
+"catalog.wealthReports.highestBadge" = "Highest";
+"catalog.wealthReports.lowestBadge" = "Lowest";
 "catalog.wealthReports.highlights.partial" = "Partial period or gaps in daily valuations · Not ranked";
-"catalog.wealthReports.history.months" = "Up to 12 complete months before this month";
+"catalog.wealthReports.history.months" = "Recent 12 months";
 "catalog.wealthReports.history.hint" = "Each average requires six consecutive comparable months immediately before this report.";
 "catalog.wealthReports.history.average" = "6-month average";
 "catalog.wealthReports.activity.details" = "Largest entries and totals by account";
-"catalog.wealthReports.activity.top" = "Largest recorded entries by absolute amount";
-"catalog.wealthReports.activity.accounts" = "Recorded totals by account";
+"catalog.wealthReports.activity.top" = "Largest entries";
+"catalog.wealthReports.activity.accounts" = "Totals by account";
 "catalog.wealthReports.activity.refund" = "Spending is positive. Refunds reduce spending.";
 "catalog.wealthReports.nativeFXGap" = "This report includes verified amounts in the original currency. Asset Changes and Return Analysis may omit some figures when exchange rates are missing.";
 "catalog.wealthReports.allocation.title" = "Asset allocation changes";
@@ -2622,7 +2638,7 @@
 "catalog.ledger.action.recordExpense" = "Record Expense";
 "catalog.ledger.entry.reportIncome" = "Counts as income in wealth reports.";
 "catalog.ledger.entry.reportSpending" = "Counts as spending in wealth reports.";
-"catalog.ledger.entry.reportOutsideCashFlow" = "Excluded from recorded income and spending in wealth reports.";
+"catalog.ledger.entry.reportOutsideCashFlow" = "Excluded from income and spending in wealth reports.";
 "catalog.ledger.entry.reportExcludedAccount" = "This account is currently excluded from household net worth.";
 
 "catalog.account.edit.ownerCount" = "%1$@ selected";
@@ -2635,7 +2651,7 @@
 "catalog.account.incompleteValuation" = "Incomplete valuation";
 
 "catalog.ledger.menu.investments" = "Investment Transactions";
-"catalog.ledger.menu.adjustments" = "Other Money Changes and Adjustments";
+"catalog.ledger.menu.adjustments" = "Adjustments & Other";
 "catalog.ledger.action.repay" = "Repayment";
 "catalog.ledger.entry.debtAdjustmentOnly" = "Only the debt balance changes. No money moves in or out of a cash account.";
 "catalog.investment.createAccount" = "Create Investment Account";
@@ -2643,15 +2659,16 @@
 "catalog.investment.empty.instrument" = "Add a tradable instrument before recording a purchase or an existing position.";
 "catalog.investment.empty.unavailable" = "No transactions are available for this selection.";
 
-"catalog.overview.startAccount" = "Add a bank account to record its balance and who owns it.";
-"catalog.overview.monthReport" = "Open or generate the %1$@ report";
-"catalog.account.edit.bankTrackingHint" = "Choose Balance for a single balance. For term deposits, choose Holdings and use Add Product in the account details after setup.";
+"catalog.overview.startAccount" = "Add your first account to track balances and ownership.";
+"catalog.overview.monthReport" = "%1$@ wealth report";
+"catalog.account.edit.bankTrackingHint" = "Select Balance to track a single total, or Holdings to manage individual term deposits from account details.";
 "catalog.account.edit.trackingLocked" = "The tracking method is fixed once you create the account.";
 "catalog.account.edit.referenceNote" = "The new entry will be selected automatically and kept even if you cancel account creation.";
+"catalog.account.edit.optionsLoadError" = "Unable to load account options.";
 "catalog.account.edit.referenceLoadError" = "Unable to load directory options. Please try again.";
 
 /* Reconciliation and data maintenance */
-"catalog.tasks.selectedAccounts" = "Accounts selected · %1$@";
+"catalog.tasks.selectedAccounts" = "%1$@ accounts selected";
 "catalog.tasks.noCompletedSessions" = "No completed reconciliations yet.";
 "catalog.tasks.noMatchingSessions" = "No reconciliations match this filter.";
 "catalog.maintenance.enterFor" = "Enter data for %1$@";

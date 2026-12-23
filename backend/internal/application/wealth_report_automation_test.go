@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -454,5 +455,149 @@ func TestWealthReportAutomationYieldsToManualPublication(t *testing.T) {
 	got, err = s.ReadWealthReport(ctx, id, 0)
 	if err != nil || got.Stale || got.Version != 2 || got.Balances.Household.Closing.NetWorth.Amount != "125" {
 		t.Fatal("wrong backfill", err)
+	}
+}
+
+type countingIndexRepo struct {
+	*sqlite.Repository
+	indexCalls int
+}
+
+func (r *countingIndexRepo) WealthReportIndexes(ctx context.Context, keys []string) (map[string]domain.WealthReportRecord, error) {
+	r.indexCalls++
+	return r.Repository.WealthReportIndexes(ctx, keys)
+}
+
+func TestWealthReportSweepCachesWindowIndexesAndDefaultsWeekStart(t *testing.T) {
+	ctx := t.Context()
+	s, db, owner, now := overviewFixture(t)
+	overviewAccount(t, s, owner, "Bank", "bank_account", "asset", "balance", "CNY", "100")
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = time.Date(2026, 9, 15, 1, 0, 0, 0, time.UTC)
+	repo := &countingIndexRepo{Repository: sqlite.NewRepository(db)}
+	s = NewService(repo)
+	s.setClock(func() time.Time { return *now })
+	prefs := settings.Default()
+	prefs.WeekStart = ""
+	prefs.AutoGenerateReports = true
+	sweep := s.NewWealthReportSweep(prefs)
+	if sweep.weekStart != settings.WeekStartMonday {
+		t.Fatalf("empty weekStart defaulted to %q, want %q", sweep.weekStart, settings.WeekStartMonday)
+	}
+	published := drainReports(t, sweep)
+	if published < 5 {
+		t.Fatalf("expected multiple closed periods in single window, got %d", published)
+	}
+	// One initial window read + one commit-time single-key recheck per published period.
+	wantCalls := 1 + published
+	if repo.indexCalls != wantCalls {
+		t.Fatalf("WealthReportIndexes called %d times, want %d (1 window batch + %d commit checks)", repo.indexCalls, wantCalls, published)
+	}
+}
+
+type permanentFailPublishRepo struct {
+	*sqlite.Repository
+	failKey  string
+	attempts int
+}
+
+func (r *permanentFailPublishRepo) PublishWealthReport(ctx context.Context, c domain.WealthReportCandidate) (domain.WealthReportRecord, error) {
+	if c.Key == r.failKey {
+		r.attempts++
+		return domain.WealthReportRecord{}, &domain.Error{Code: domain.ErrIntegrity, Field: "report", Message: "permanent synthetic integrity error"}
+	}
+	return r.Repository.PublishWealthReport(ctx, c)
+}
+
+func TestWealthReportSweepPermanentErrorDoesNotSpin(t *testing.T) {
+	ctx := t.Context()
+	s, db, owner, now := overviewFixture(t)
+	overviewAccount(t, s, owner, "Bank", "bank_account", "asset", "balance", "CNY", "100")
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = time.Date(2026, 8, 10, 1, 0, 0, 0, time.UTC)
+	const newer = "week/2026-08-03/2026-08-09/monday"
+	repo := &permanentFailPublishRepo{Repository: sqlite.NewRepository(db), failKey: newer}
+	s = NewService(repo)
+	s.setClock(func() time.Time { return *now })
+	prefs := settings.Default()
+	prefs.AutoGenerateReports = true
+	sweep := s.NewWealthReportSweep(prefs)
+	// First step hits the permanent integrity error on the newer period.
+	if published, more, err := sweep.Step(ctx); published || !more || err == nil || sweep.LastPeriod() != newer {
+		t.Fatalf("expected permanent error on %s, got published=%t more=%t err=%v last=%q", newer, published, more, err, sweep.LastPeriod())
+	}
+	// Second step publishes the earlier period and finishes the pass without setting DeferredRetry or resetting today.
+	if published, more, err := sweep.Step(ctx); !published || more || err != nil || sweep.DeferredRetry() {
+		t.Fatalf("expected clean finish on remaining period, got published=%t more=%t err=%v deferred=%t", published, more, err, sweep.DeferredRetry())
+	}
+	// Subsequent idle ticks with unchanged source must NOT retry the permanent failure.
+	for range 3 {
+		if published, more, err := sweep.Step(ctx); published || more || err != nil {
+			t.Fatalf("sweep spun on permanent error: published=%t more=%t err=%v", published, more, err)
+		}
+	}
+	if repo.attempts != 1 {
+		t.Fatalf("permanent error retried %d times without source change", repo.attempts)
+	}
+	// Once the ledger source changes, even in create-only mode the sweep retries.
+	repo.failKey = ""
+	if _, err := db.SQL.ExecContext(ctx, "UPDATE households SET name='Repaired'"); err != nil {
+		t.Fatal(err)
+	}
+	if n := drainReports(t, sweep); n != 1 {
+		t.Fatalf("expected retry after source change, published %d", n)
+	}
+}
+
+type countingBackupRuntime struct {
+	BackupRuntime
+	verifyCalls  int
+	inspectCalls int
+}
+
+func (r *countingBackupRuntime) VerifyExtracted(ctx context.Context, sqlitePath string) error {
+	r.verifyCalls++
+	return r.BackupRuntime.VerifyExtracted(ctx, sqlitePath)
+}
+
+func (r *countingBackupRuntime) InspectDatabase(ctx context.Context, sqlitePath string) (HouseholdPreview, EntityCounts, error) {
+	r.inspectCalls++
+	return r.BackupRuntime.InspectDatabase(ctx, sqlitePath)
+}
+
+type stubBackupRuntime struct {
+	BackupRuntime
+	pkg BackupPackage
+}
+
+func (s *stubBackupRuntime) FileExt() string          { return BackupFileExt }
+func (s *stubBackupRuntime) MaxPackageBytes() int64   { return 1 << 20 }
+func (s *stubBackupRuntime) ReadPackage(string) (BackupPackage, error) { return s.pkg, nil }
+func (s *stubBackupRuntime) ExtractDatabase(BackupPackage, string) error { return nil }
+func (s *stubBackupRuntime) WritePackage(string, BackupPackage, os.FileInfo) error { return nil }
+func (s *stubBackupRuntime) VerifyExtracted(context.Context, string) error { return nil }
+func (s *stubBackupRuntime) InspectDatabase(context.Context, string) (HouseholdPreview, EntityCounts, error) {
+	return HouseholdPreview{Name: "Synthetic", BaseCurrency: "CNY"}, EntityCounts{Households: 1}, nil
+}
+
+func TestRecoveryInspectBackupVerifiesOnce(t *testing.T) {
+	rt := &countingBackupRuntime{
+		BackupRuntime: &stubBackupRuntime{pkg: BackupPackage{Database: []byte("stub"), Settings: []byte(`{"schema_version":2}`)}},
+	}
+	recovery := NewRecovery(filepath.Join(t.TempDir(), "live.sqlite3"), rt, nil)
+	defer recovery.Shutdown()
+	preview, err := recovery.InspectBackup(t.Context(), "backup.nestsaldo-backup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.BackupHousehold != "Synthetic" {
+		t.Fatalf("unexpected preview: %+v", preview)
+	}
+	if rt.verifyCalls != 0 || rt.inspectCalls != 1 {
+		t.Fatalf("expected single verified InspectDatabase call and 0 redundant VerifyExtracted calls, got verify=%d inspect=%d", rt.verifyCalls, rt.inspectCalls)
 	}
 }

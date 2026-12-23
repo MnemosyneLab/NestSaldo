@@ -462,7 +462,7 @@ struct AnalysisTabs: View {
         GlassSegmentedPicker(title: strings.text(.analysis),
                              selection: Binding(get: { current }, set: { if $0 != current { switchTab() } }),
                              options: [.assetChanges, .returns], accessibilityID: "analysis-tab") {
-            $0 == .returns ? strings.asset("category.investment_return") : strings.text(.assetChanges)
+            $0 == .returns ? strings.text(.returnAnalysis) : strings.text(.assetChanges)
         }
     }
 }

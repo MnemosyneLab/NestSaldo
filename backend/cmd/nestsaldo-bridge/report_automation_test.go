@@ -107,3 +107,34 @@ func TestWealthReportWorkerReopenSwitchAndRestore(t *testing.T) {
 		t.Fatal("unexpected restored household", err)
 	}
 }
+
+func TestStartReportsStopsExistingWorker(t *testing.T) {
+	dir := t.TempDir()
+	database, preferences := filepath.Join(dir, "ledger.sqlite"), filepath.Join(dir, "preferences.json")
+	db := seedFirstRunRestoreDatabase(t, database, "Synthetic restart", false)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, _, err := openStartup(database, preferences, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.close() })
+	prefs := settings.Default()
+	prefs.AutoGenerateReports = true
+	s.management.startReports(prefs)
+	if s.management.cancelReports == nil {
+		t.Fatal("expected worker to start")
+	}
+	// Starting again must stop the prior worker cleanly rather than leaking it.
+	s.management.startReports(prefs)
+	if s.management.cancelReports == nil {
+		t.Fatal("expected replacement worker to run")
+	}
+	// Disabling via startReports must also stop the existing worker.
+	prefs.AutoGenerateReports = false
+	s.management.startReports(prefs)
+	if s.management.cancelReports != nil {
+		t.Fatal("expected startReports with disabled prefs to stop prior worker")
+	}
+}

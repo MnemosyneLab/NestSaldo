@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
@@ -149,5 +150,80 @@ func TestAttachDoesNotImportSettingsFromAnOlderApp(t *testing.T) {
 	raw, found, err := repo.LoadConfiguration("settings")
 	if err != nil || !found || strings.Contains(string(raw), "retired") || strings.Contains(string(raw), "r2_access_key") {
 		t.Fatalf("settings imported retired configuration: %q, %v", raw, err)
+	}
+}
+
+func TestOnlyNonFinancialSettingsChanged(t *testing.T) {
+	marshal := func(v map[string]any) []byte {
+		t.Helper()
+		b, err := jsoncodec.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	dir := t.TempDir()
+	db, err := sqlite.Open(filepath.Join(dir, "ledger.sqlite3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	repo := sqlite.NewConfigurationRepository(db)
+	store := settings.NewStore(filepath.Join(dir, "prefs.json"))
+	if err := store.Attach(repo); err != nil {
+		t.Fatal(err)
+	}
+	base, _, err := repo.LoadConfiguration(settings.DurableSettingsKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveAndLoad := func(mutate func(*settings.Settings)) []byte {
+		t.Helper()
+		s, err := store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mutate(&s)
+		if err := store.Save(s); err != nil {
+			t.Fatal(err)
+		}
+		raw, _, err := repo.LoadConfiguration(settings.DurableSettingsKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	if settings.OnlyNonFinancialSettingsChanged(base, base) {
+		t.Fatal("identical documents should not report a change")
+	}
+	withKey := saveAndLoad(func(s *settings.Settings) { s.CoinGeckoAPIKey = "gecko-123" })
+	if !settings.OnlyNonFinancialSettingsChanged(base, withKey) {
+		t.Fatal("expected CoinGeckoAPIKey-only delta to be non-financial")
+	}
+	if settings.OnlyReportAutomationChanged(base, withKey) {
+		t.Fatal("OnlyReportAutomationChanged must remain strict to scheduling switches")
+	}
+	withAuto := saveAndLoad(func(s *settings.Settings) { s.AutoGenerateReports = true; s.AutoUpdateReports = true })
+	if !settings.OnlyNonFinancialSettingsChanged(base, withAuto) {
+		t.Fatal("expected automation + key delta to be non-financial")
+	}
+	if !settings.OnlyReportAutomationChanged(withKey, withAuto) {
+		t.Fatal("expected scheduling-only delta to pass OnlyReportAutomationChanged")
+	}
+	withCurrency := saveAndLoad(func(s *settings.Settings) { s.Currency = "USD" })
+	if settings.OnlyNonFinancialSettingsChanged(withAuto, withCurrency) {
+		t.Fatal("currency change must never fold")
+	}
+	withTZ := saveAndLoad(func(s *settings.Settings) { s.Timezone = "Asia/Singapore" })
+	if settings.OnlyNonFinancialSettingsChanged(withCurrency, withTZ) {
+		t.Fatal("timezone change must never fold")
+	}
+	withTTL := saveAndLoad(func(s *settings.Settings) { s.QuoteCacheTTL = settings.QuoteCacheTTL1h })
+	if settings.OnlyNonFinancialSettingsChanged(withTZ, withTTL) {
+		t.Fatal("quote cache TTL change must never fold")
+	}
+	unknown := marshal(map[string]any{"currency": "CNY", "timezone": "system", "fx_provider": "frankfurter", "quote_cache_ttl": "12h", "coingecko_api_key": "", "extra": true})
+	if settings.OnlyNonFinancialSettingsChanged(base, unknown) {
+		t.Fatal("unknown field must fail closed")
 	}
 }

@@ -30,6 +30,9 @@ func OpenReadOnlyForVerifyContext(ctx context.Context, path string) (*DB, error)
 	}
 	if err := db.Verify(ctx); err != nil {
 		_ = db.Close()
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
+		}
 		return nil, &domain.Error{Code: domain.ErrBackupIntegrityFailed, Message: "database failed integrity verification"}
 	}
 	return db, nil

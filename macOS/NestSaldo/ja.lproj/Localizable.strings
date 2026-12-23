@@ -603,8 +603,10 @@
 "catalog.preferences.timeFormat" = "時刻の表示形式";
 "catalog.preferences.timezone" = "帳簿のタイムゾーン";
 "catalog.preferences.group.languageCalendar" = "言語とカレンダー";
-"catalog.preferences.autoGenerateReports" = "終了した期間のレポートを自動作成";
-"catalog.preferences.autoUpdateReports" = "帳簿の変更時にレポートを自動更新";
+"catalog.preferences.autoGenerateReports" = "終了した期間のレポートを自動生成";
+"catalog.preferences.autoGenerateReportsDetail" = "終了した期間のレポートをバックグラウンドで自動生成します。";
+"catalog.preferences.autoUpdateReports" = "帳簿変更後にレポートを自動更新";
+"catalog.preferences.autoUpdateReportsDetail" = "過去の帳簿データが変更された際、影響するレポートをバックグラウンドで自動更新します。";
 "catalog.preferences.group.numberFormat" = "数値の形式";
 "catalog.preferences.group.marketSources" = "市場データの取得元";
 "catalog.preferences.ttl.12h" = "12 時間";
@@ -2448,7 +2450,7 @@
 "catalog.wealthReports.viewLatest" = "最新版を表示";
 "catalog.wealthReports.refresh" = "資産レポートを更新";
 "catalog.wealthReports.create" = "レポートを作成";
-"catalog.wealthReports.createHint" = "ローカルの帳簿からこの期間のレポートを作成します。帳簿の記録は変更されません。";
+"catalog.wealthReports.createHint" = "ローカルの帳簿からこの期間のレポートを生成します。";
 "catalog.wealthReports.update" = "確認して更新";
 "catalog.wealthReports.regenerate" = "再作成";
 "catalog.wealthReports.refreshPreview" = "プレビューを更新";
@@ -2458,9 +2460,12 @@
 "catalog.wealthReports.verifiedAt" = "確認日時 %1$@";
 "catalog.wealthReports.versions" = "バージョン";
 "catalog.wealthReports.version" = "V%1$@";
+"catalog.wealthReports.status" = "ステータス";
+"catalog.wealthReports.about" = "算出基準について";
 "catalog.wealthReports.compare" = "バージョンを比較";
 "catalog.wealthReports.historical" = "過去のバージョンです。リンク先には現在の帳簿が表示されます。";
 "catalog.wealthReports.needsUpdate" = "全期間で確認が必要なレポートは %1$@ 件です";
+"catalog.wealthReports.needsUpdateOne" = "1 件のレポートに再確認が必要です";
 "catalog.wealthReports.review" = "対象を確認…";
 "catalog.wealthReports.batch" = "一括作成…";
 "catalog.wealthReports.batchTitle" = "資産レポートの一括作成";
@@ -2470,11 +2475,18 @@
 "catalog.wealthReports.batch.existing" = "保存済みのレポートを再作成";
 "catalog.wealthReports.batch.since" = "指定日以降を再計算";
 "catalog.wealthReports.since" = "開始日";
+"catalog.wealthReports.chooseStartDate" = "開始日を選択してください";
+"catalog.wealthReports.selectAll" = "すべて選択";
+"catalog.wealthReports.deselectAll" = "選択を解除";
 "catalog.wealthReports.batchHint" = "指定範囲と重なる終了済みの期間全体が対象です。範囲を空欄にすると全履歴が対象になります。レポートは個別に保存されます。";
 "catalog.wealthReports.batchWeekStart" = "未作成の週次レポートには現在の設定が適用されます。週の始まりは%1$@です。";
 "catalog.wealthReports.run" = "%1$@ 件を作成";
 "catalog.wealthReports.progress" = "作成中 · %2$@ 件中 %1$@ 件を処理済み";
 "catalog.wealthReports.result" = "保存 %1$@ · 変更なし %2$@ · 失敗 %3$@ · 未処理 %4$@";
+"catalog.wealthReports.resultSaved" = "%1$@ 件を保存";
+"catalog.wealthReports.resultUnchanged" = "%1$@ 件は変更なし";
+"catalog.wealthReports.resultFailed" = "%1$@ 件が失敗";
+"catalog.wealthReports.resultSkipped" = "%1$@ 件をスキップ";
 "catalog.wealthReports.stop" = "このレポートの後に停止";
 "catalog.wealthReports.household" = "世帯合計 · %1$@ 換算";
 "catalog.wealthReports.only" = "%1$@ のみ";
@@ -2484,24 +2496,26 @@
 "catalog.wealthReports.nativeHint" = "口座をまたいで通貨ごとに集計します。通貨を選ぶと、原通貨での資産、負債、推移、変動要因を確認できます。";
 "catalog.wealthReports.currencyAbsent" = "このバージョンには選択した通貨のデータがありません。";
 "catalog.wealthReports.trend" = "残高の推移";
-"catalog.wealthReports.cashFlow" = "記録済みの収支";
-"catalog.wealthReports.savings" = "記録済みの収支差額";
+"catalog.wealthReports.cashFlow" = "収支サマリー";
+"catalog.wealthReports.savings" = "純貯蓄";
 "catalog.wealthReports.exchanges" = "両替の記録";
 "catalog.wealthReports.sold" = "両替元";
 "catalog.wealthReports.bought" = "両替先";
-"catalog.wealthReports.activity" = "現在の取引を表示 · %1$@";
+"catalog.wealthReports.activity" = "記録を開く · %1$@";
 "catalog.wealthReports.live" = "現在の帳簿を確認";
 "catalog.wealthReports.liveHint" = "リンク先には最新の帳簿が表示されます。日ごとの貸借対照表とデータ確認は世帯全体が対象です。";
 "catalog.wealthReports.currentDay" = "世帯の貸借対照表 · %1$@";
-"catalog.wealthReports.viewChanges" = "現在の資産変動を表示";
-"catalog.wealthReports.viewReturns" = "現在の収益分析を表示";
+"catalog.wealthReports.viewChanges" = "資産変動";
+"catalog.wealthReports.viewReturns" = "リターン分析";
 "catalog.wealthReports.evidence" = "評価の根拠 · 全 %1$@ 件 · 要確認 %2$@ 件";
+"catalog.wealthReports.evidenceTitle" = "評価ソース";
+"catalog.wealthReports.toCheck" = "要確認 %1$@ 件";
 "catalog.wealthReports.opening" = "期首 · %1$@";
 "catalog.wealthReports.translated" = "%1$@ 換算";
 "catalog.wealthReports.priceDate" = "価格日 · %1$@";
 "catalog.wealthReports.fxDate" = "為替レート日 · %1$@";
 "catalog.wealthReports.checkDate" = "%1$@ のデータを確認";
-"catalog.wealthReports.viewAccount" = "現在の口座を表示";
+"catalog.wealthReports.viewAccount" = "口座を開く";
 "catalog.wealthReports.unknownCurrency" = "通貨の確認が必要です";
 "catalog.wealthReports.holdingAmount" = "保有額の確認が必要です";
 "catalog.wealthReports.verify" = "評価の根拠の確認が必要です";
@@ -2530,7 +2544,7 @@
 "catalog.wealthReports.possibleFrom" = "影響の可能性がある最初の日 %1$@ · %2$@";
 "catalog.wealthReports.recheck" = "%1$@。金額が変わったかどうかは再計算で確認できます。";
 "catalog.wealthReports.nativeUnavailable" = "この版には選択した通貨の変動分析がありません。";
-"catalog.wealthReports.savingsRate" = "記録済み収支の貯蓄率";
+"catalog.wealthReports.savingsRate" = "貯蓄率";
 "catalog.wealthReports.driver.fx_in" = "両替による入金";
 "catalog.wealthReports.driver.fx_out" = "両替による出金";
 "catalog.wealthReports.summary.change" = "今期の純資産の変動額は %1$@ です。";
@@ -2555,7 +2569,7 @@
 "catalog.wealthReports.highlights.quarter" = "四半期の振り返り";
 "catalog.wealthReports.highlights.year" = "年間の振り返り";
 "catalog.wealthReports.highlights.coverage" = "対象 %1$@ 日 · 日末純資産の確認済み %2$@ 日 · 前日比を算出可能 %3$@ 日";
-"catalog.wealthReports.highlights.topDays" = "純資産の変動額が大きかった日（絶対値順）";
+"catalog.wealthReports.highlights.topDays" = "日次の大きな変動";
 "catalog.wealthReports.highlights.high" = "確認済み日末最高額";
 "catalog.wealthReports.highlights.low" = "確認済み日末最低額";
 "catalog.wealthReports.highlights.drawdown" = "純資産の最大ドローダウン（入出金を含む）";
@@ -2567,13 +2581,15 @@
 "catalog.wealthReports.highlights.ranked" = "比較可能な月数 · %1$@";
 "catalog.wealthReports.highlights.highest" = "月間変動額の最大値";
 "catalog.wealthReports.highlights.lowest" = "月間変動額の最小値";
+"catalog.wealthReports.highestBadge" = "最高";
+"catalog.wealthReports.lowestBadge" = "最低";
 "catalog.wealthReports.highlights.partial" = "期間または日次評価が不完全なため順位の対象外";
-"catalog.wealthReports.history.months" = "当月を除く直近 12 か月の推移";
+"catalog.wealthReports.history.months" = "直近 12 か月";
 "catalog.wealthReports.history.hint" = "各平均値は、この期間の直前 6 か月すべてに比較可能なデータがある場合のみ表示します。";
 "catalog.wealthReports.history.average" = "直近 6 か月の平均";
 "catalog.wealthReports.activity.details" = "主な収支と口座別の内訳";
-"catalog.wealthReports.activity.top" = "記録済みの主な収支（絶対値順）";
-"catalog.wealthReports.activity.accounts" = "口座別の記録済み収支";
+"catalog.wealthReports.activity.top" = "大口収支";
+"catalog.wealthReports.activity.accounts" = "口座別の集計";
 "catalog.wealthReports.activity.refund" = "支出は正の値で表示し、返金分は支出から差し引きます。";
 "catalog.wealthReports.nativeFXGap" = "このレポートには確認済みの原通貨額が含まれます。為替レートが不足している場合、資産変動や収益分析の画面では一部の数値が表示されないことがあります。";
 "catalog.wealthReports.allocation.title" = "資産配分の変化";
@@ -2619,7 +2635,7 @@
 "catalog.ledger.action.recordExpense" = "支出を記録";
 "catalog.ledger.entry.reportIncome" = "資産レポートで収入として集計されます。";
 "catalog.ledger.entry.reportSpending" = "資産レポートで支出として集計されます。";
-"catalog.ledger.entry.reportOutsideCashFlow" = "資産レポートの記録済みの収支には含まれません。";
+"catalog.ledger.entry.reportOutsideCashFlow" = "資産レポートの収支には含まれません。";
 "catalog.ledger.entry.reportExcludedAccount" = "この口座は現在、世帯の純資産に含まれていません。";
 
 "catalog.account.edit.ownerCount" = "%1$@人を選択中";
@@ -2632,7 +2648,7 @@
 "catalog.account.incompleteValuation" = "一部未評価";
 
 "catalog.ledger.menu.investments" = "投資取引";
-"catalog.ledger.menu.adjustments" = "その他の入出金と調整";
+"catalog.ledger.menu.adjustments" = "その他の調整";
 "catalog.ledger.action.repay" = "返済";
 "catalog.ledger.entry.debtAdjustmentOnly" = "借入残高だけを調整します。他の口座からの引き落としや入金はありません。";
 "catalog.investment.createAccount" = "投資口座を作成";
@@ -2640,15 +2656,16 @@
 "catalog.investment.empty.instrument" = "取引可能な銘柄を作成すると、買付や保有残高を記録できます。";
 "catalog.investment.empty.unavailable" = "現在の選択では記録できる投資取引がありません。";
 
-"catalog.overview.startAccount" = "まず銀行口座を追加して、残高と所有者を記録しましょう。";
-"catalog.overview.monthReport" = "%1$@のレポートを開く・作成する";
-"catalog.account.edit.bankTrackingHint" = "残高のみなら「残高」を選びます。定期預金は「保有資産」を選び、作成後に口座の詳細から「商品を追加」を選びます。";
+"catalog.overview.startAccount" = "最初の口座を追加して、残高と所有者を記録しましょう。";
+"catalog.overview.monthReport" = "%1$@の資産レポート";
+"catalog.account.edit.bankTrackingHint" = "合計残高のみ管理する場合は「残高」、定期預金を個別に管理する場合は「保有資産」を選択してください。";
 "catalog.account.edit.trackingLocked" = "作成後は記録方式を変更できません。";
 "catalog.account.edit.referenceNote" = "追加した項目は自動で選択されます。口座の作成を取り消しても項目は残ります。";
+"catalog.account.edit.optionsLoadError" = "口座オプションを読み込めませんでした。";
 "catalog.account.edit.referenceLoadError" = "登録情報を読み込めません。もう一度お試しください。";
 
 /* Reconciliation and data maintenance */
-"catalog.tasks.selectedAccounts" = "%1$@ 口座を選択済み";
+"catalog.tasks.selectedAccounts" = "%1$@口座を選択中";
 "catalog.tasks.noCompletedSessions" = "完了した照合はありません。";
 "catalog.tasks.noMatchingSessions" = "条件に一致する照合はありません。";
 "catalog.maintenance.enterFor" = "%1$@ のデータを入力";

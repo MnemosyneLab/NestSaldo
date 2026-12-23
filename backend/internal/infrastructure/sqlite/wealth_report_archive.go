@@ -211,8 +211,8 @@ func (r *Repository) ListWealthReports(ctx context.Context) ([]domain.WealthRepo
 	return records, nil
 }
 
-// WealthReportIndexes loads only the requested calendar window, without
-// scanning the household archive or decoding any version bodies.
+// WealthReportIndexes loads only the requested calendar window in batched IN
+// queries, without scanning the household archive or decoding any version bodies.
 func (r *Repository) WealthReportIndexes(ctx context.Context, keys []string) (map[string]domain.WealthReportRecord, error) {
 	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -224,14 +224,48 @@ func (r *Repository) WealthReportIndexes(ctx context.Context, keys []string) (ma
 		return nil, err
 	}
 	records := make(map[string]domain.WealthReportRecord, len(keys))
+	if len(keys) == 0 {
+		return records, nil
+	}
+	indexKeys := make([]string, 0, len(keys))
+	seen := make(map[string]struct{}, len(keys))
 	for _, key := range keys {
-		index, err := loadReportIndex(ctx, tx, state.Source.HouseholdID, key)
+		indexKey := reportIndexKey(state.Source.HouseholdID, key)
+		if _, dup := seen[indexKey]; dup {
+			continue
+		}
+		seen[indexKey] = struct{}{}
+		indexKeys = append(indexKeys, indexKey)
+	}
+	const chunkSize = 500
+	for start := 0; start < len(indexKeys); start += chunkSize {
+		end := min(start+chunkSize, len(indexKeys))
+		marks, args := sqlInArgs(indexKeys[start:end])
+		rows, err := tx.QueryContext(ctx, "SELECT key,value FROM app_configuration WHERE key IN ("+marks+")", args...)
 		if err != nil {
 			return nil, err
 		}
-		if len(index.History) > 0 {
-			records[key] = index.record(state, index.History[0])
+		for rows.Next() {
+			var indexKey string
+			var raw []byte
+			if err := rows.Scan(&indexKey, &raw); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			index, err := decodeReportIndex(state.Source.HouseholdID, indexKey, raw)
+			if err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if len(index.History) > 0 {
+				records[index.Key] = index.record(state, index.History[0])
+			}
 		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
 	}
 	return records, nil
 }
@@ -369,6 +403,47 @@ func advanceReportAnchor(ctx context.Context, tx *sql.Tx, state reportAnchor) er
 		return storedIntegrity("reportSource", "unexpected revision during report checkpoint")
 	}
 	return nil
+}
+
+// withFoldedReportAnchor executes a single non-financial app_configuration
+// mutation inside a transaction and, when a report anchor already exists and
+// the mutation actually modified a row, captures any preceding journal impact
+// and folds the single metadata write out of the report input revision.
+func (db *DB) withFoldedReportAnchor(ctx context.Context, shouldFold func(tx *sql.Tx) (bool, error), mutate func(tx *sql.Tx) (bool, error)) error {
+	return db.WithTx(ctx, func(tx *sql.Tx) error {
+		var hasAnchor bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM app_configuration WHERE key=?)", reportAnchorKey).Scan(&hasAnchor); err != nil {
+			return err
+		}
+		var state, saved reportAnchor
+		fold := hasAnchor
+		if fold && shouldFold != nil {
+			var err error
+			fold, err = shouldFold(tx)
+			if err != nil {
+				return err
+			}
+		}
+		if fold {
+			var err error
+			state, saved, err = reportRevision(ctx, tx)
+			if err != nil {
+				return err
+			}
+			state, err = withReportImpact(ctx, tx, state, saved)
+			if err != nil {
+				return err
+			}
+		}
+		mutated, err := mutate(tx)
+		if err != nil {
+			return err
+		}
+		if fold && mutated && saved.Physical != 0 {
+			return advanceReportAnchor(ctx, tx, state)
+		}
+		return nil
+	})
 }
 
 func (r *Repository) PublishWealthReport(ctx context.Context, c domain.WealthReportCandidate) (domain.WealthReportRecord, error) {

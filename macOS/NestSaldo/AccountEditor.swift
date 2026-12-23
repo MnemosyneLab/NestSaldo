@@ -21,11 +21,11 @@ struct NewAccountSheet: View {
                 EditorSheet(title: strings.account("edit.createTitle"), issueField: Optional<String>.none,
                             busy: false, dismissLocked: false, preferredWidth: 480, scrollHeight: 445) {
                     if failed {
-                        InlineErrorBanner(message: strings.account("listError"), retryTitle: strings.text(.retry)) {
+                        InlineErrorBanner(message: strings.account("edit.optionsLoadError"), retryTitle: strings.text(.retry)) {
                             attempt += 1
                         }
                     } else {
-                        ProgressView(strings.account("loading"))
+                        ProgressView(strings.text(.ledgerLoading))
                     }
                 } banner: {} footer: {
                     Button(strings.directory("cancel")) { dismiss() }
@@ -254,14 +254,15 @@ struct AccountEditor: View {
         .defaultFocus($focus, .name)
         .sheet(item: $reference) { request in
             DirectoryEditor(paths: paths, kind: request.kind, existing: nil, data: request.data,
-                            strings: strings, creationNote: strings.account("edit.referenceNote")) { entry in
+                            strings: strings) { entry in
                 options.include(entry, kind: request.kind)
                 referenceAdded?(entry, request.kind)
                 switch request.kind {
                 case .institution:
                     institutionTouched = true
                     draft.institutionID = entry.id
-                case .member: draft.ownerIDs.append(entry.id)
+                case .member:
+                    if !draft.ownerIDs.contains(entry.id) { draft.ownerIDs.append(entry.id) }
                 case .group: draft.groupID = entry.id
                 }
             }
@@ -319,12 +320,20 @@ struct AccountEditor: View {
             if isCreating {
                 if trackings.count > 1 {
                     let tracking = draft.tracking == "holdings" && draft.accountType == "cash_on_hand" ? "multiCurrencyCash" : draft.tracking
-                    let hint = draft.accountType == "bank_account" ? "edit.bankTrackingHint" : "edit.trackingHelp." + tracking
-                    Text([strings.account(hint), strings.account("edit.trackingLocked")].joined(separator: " "))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("account-editor-tracking-help")
+                    let hint = draft.accountType == "bank_account" && draft.tracking == "holdings"
+                        ? "edit.bankTrackingHint"
+                        : "edit.trackingHelp." + tracking
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(strings.account(hint))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(strings.account("edit.trackingLocked"))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("account-editor-tracking-help")
                 }
                 institution
                 issueLabel(at: .institution, identifier: "account-editor-institution-error")
@@ -463,7 +472,10 @@ struct AccountEditor: View {
                 }
             }
             if !value.includeInNetWorth {
-                Text(strings.account("excluded")).font(.callout).foregroundStyle(.secondary)
+                LabeledContent(strings.text(.netWorth)) {
+                    StatusBadge(label: strings.account("excluded"), symbol: "eye.slash", tone: .neutral)
+                        .font(.caption)
+                }
             }
             Divider()
             if review.shares.count > 1 {
@@ -509,10 +521,12 @@ struct AccountEditor: View {
                     EntitySearchPicker.directory(title: title, kind: .member, entries: choices,
                                                  selection: selectedOwners, strings: strings,
                                                  accessibilityID: "account-editor-owners",
+                                                 searchPrompt: strings.account("edit.searchOwners"),
                                                  emptySelectionTitle: strings.account("edit.chooseOwners"),
+                                                 selectionCountKey: "catalog.account.edit.ownerCount",
                                                  entryTitle: directoryName, entryDetail: { _ in "" })
                     .focused($focus, equals: .owners)
-                    if isCreating { addReferenceButton(.member, field: .owners) }
+                    if isCreating || referenceAdded != nil { addReferenceButton(.member, field: .owners) }
                 }
             }
             if draft.ownerIDs.count > 1 {
@@ -634,7 +648,7 @@ struct AccountEditor: View {
                 EntitySearchPicker.directory(title: title, kind: kind, entries: available, selection: selection, strings: strings,
                                              accessibilityID: identifier, emptySelectionTitle: strings.catalog("catalog.inputNone"))
                     .focused($focus, equals: field)
-                if isCreating { addReferenceButton(kind, field: field) }
+                if isCreating || referenceAdded != nil { addReferenceButton(kind, field: field) }
             }
         }
         .id(field)
@@ -644,10 +658,9 @@ struct AccountEditor: View {
     private func openingDate(calendar: LedgerCalendar, range: ClosedRange<Date>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             LedgerDateField(title: strings.account("edit.openedOn"),
-                            selection: Binding(get: { draft.openedOn ?? range.upperBound }, set: { draft.openedOn = $0 }),
-                            dates: calendar, strings: strings, clock: { range.upperBound },
-                            accessibilityID: "account-editor-opening-date",
-                            lowerBound: range.lowerBound, upperBound: range.upperBound, allowsClear: true)
+                            date: Binding(get: { draft.openedOn ?? range.upperBound }, set: { draft.openedOn = $0 }),
+                            bounds: range, dates: calendar, strings: strings, clock: { range.upperBound },
+                            accessibilityID: "account-editor-opening-date")
                 .focused($focus, equals: .date)
             issueLabel(at: .date, identifier: "account-editor-opening-date-error")
         }

@@ -326,8 +326,12 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	if err != nil {
 		return empty, err
 	}
+	evidence := reportDisplayEvidence(input, c.location)
 	var book wealthAllocationBook
-	balances, err := projectWealthReportBalances(ctx, input, query, &book)
+	balances, err := projectWealthReportBalancesWithOptions(ctx, input, query, wealthBalanceOptions{
+		allocations: &book,
+		evidence:    &evidence,
+	})
 	if err != nil {
 		return empty, err
 	}
@@ -348,16 +352,27 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 		return empty, err
 	}
 	scope := history.analysisScope(input, period, c.location)
-	analysis, err := buildWealthReportAnalysis(ctx, input, query, balances.Household.Change.NetWorth, scope)
+	analysis, err := buildWealthReportAnalysisWithOptions(ctx, input, query, balances.Household.Change.NetWorth, scope, wealthAnalysisOptions{
+		evidence: &evidence,
+		location: c.location,
+	})
 	if err != nil {
 		return empty, err
 	}
 	analysis.Summary = wealthReportSummaryFacts(balances.Household, analysis, len(scope.mismatch) > 0)
-	highlights, err := buildWealthReportHighlights(ctx, input, period, balances, analysis)
+	highlights, err := buildWealthReportHighlightsInLocation(ctx, input, period, balances, c.location)
 	if err != nil {
 		return empty, err
 	}
-	native, err := buildWealthReportNative(ctx, input, query, balances, scope)
+	var exchanges []WealthReportExchange
+	if len(scope.mismatch) == 0 {
+		exchanges = analysis.Exchanges
+	}
+	native, err := buildWealthReportNativeWithOptions(ctx, input, query, balances, scope, wealthNativeOptions{
+		evidence:  &evidence,
+		exchanges: exchanges,
+		location:  c.location,
+	})
 	if err != nil {
 		return empty, err
 	}

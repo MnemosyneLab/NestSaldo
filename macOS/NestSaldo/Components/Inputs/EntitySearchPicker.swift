@@ -526,6 +526,7 @@ extension EntitySearchPicker {
         selection: Binding<String?>,
         strings: AppLocalization,
         accessibilityID: String,
+        searchPrompt: String? = nil,
         emptySelectionTitle: String? = nil,
         allowsClearing: Bool = true,
         entryTitle: ((DirectoryEntry) -> String)? = nil,
@@ -545,6 +546,7 @@ extension EntitySearchPicker {
             selection: selection,
             strings: strings,
             accessibilityID: accessibilityID,
+            searchPrompt: searchPrompt,
             emptySelectionTitle: emptySelectionTitle,
             allowsClearing: allowsClearing,
             optionArtwork: { byID[$0.id].map { DirectoryIcons.directoryArtwork($0, kind: kind) } }
@@ -558,8 +560,10 @@ extension EntitySearchPicker {
         selection: Binding<Set<String>>,
         strings: AppLocalization,
         accessibilityID: String,
+        searchPrompt: String? = nil,
         emptySelectionTitle: String? = nil,
         allowsClearing: Bool = true,
+        selectionCountKey: String = "catalog.inputSelectedCount",
         entryTitle: ((DirectoryEntry) -> String)? = nil,
         entryDetail: ((DirectoryEntry) -> String)? = nil
     ) -> EntitySearchPicker {
@@ -577,10 +581,10 @@ extension EntitySearchPicker {
             selection: selection,
             strings: strings,
             accessibilityID: accessibilityID,
-            searchPrompt: kind == .member ? strings.account("edit.searchOwners") : nil,
+            searchPrompt: searchPrompt,
             emptySelectionTitle: emptySelectionTitle,
             allowsClearing: allowsClearing,
-            selectionCountKey: kind == .member ? "catalog.account.edit.ownerCount" : "catalog.inputSelectedCount",
+            selectionCountKey: selectionCountKey,
             optionArtwork: { byID[$0.id].map { DirectoryIcons.directoryArtwork($0, kind: kind) } }
         )
     }

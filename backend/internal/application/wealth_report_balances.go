@@ -140,7 +140,7 @@ type wealthDay struct {
 
 func (d *wealthDay) add(currency domain.CurrencyCode, p wealthPosition) {
 	d.household.add(p.base, p.liability)
-	if currency != "" {
+	if d.currencies != nil && currency != "" {
 		if d.currencies[currency] == nil {
 			d.currencies[currency] = &wealthTotals{}
 		}
@@ -200,8 +200,10 @@ func (s *wealthSum) reconcile(opening, closing wealthSum, currency domain.Curren
 // close. An absent leaf in a captured inventory has no exposure at that close.
 // An admitted but unpriced leaf must be excluded from BOTH ends of a delta.
 func wealthBalanceChange(opening, closing wealthDay) wealthDay {
-	change := wealthDay{date: closing.date, missing: opening.missing || closing.missing,
-		currencies: make(map[domain.CurrencyCode]*wealthTotals)}
+	change := wealthDay{date: closing.date, missing: opening.missing || closing.missing}
+	if opening.currencies != nil || closing.currencies != nil {
+		change.currencies = make(map[domain.CurrencyCode]*wealthTotals)
+	}
 	if change.missing {
 		return change
 	}
@@ -322,7 +324,7 @@ func wealthBalanceLeaf(item domain.DailyValuationSnapshotItem, evidence snapshot
 			// this case belongs to the translation, not the holding.
 			fxOnly := coverageOnlySnapshotItem(item) && component.FXEvidence != nil &&
 				component.PriceEvidence != nil && component.PriceEvidence.Source == domain.QuoteSourceManual
-			p.native.estimated = p.native.known && item.InstrumentID != nil && !fxOnly
+			p.native.estimated = p.native.estimated || (p.native.known && item.InstrumentID != nil && !fxOnly)
 		}
 	}
 	source.Estimated = p.base.estimated || p.native.estimated
@@ -337,13 +339,36 @@ func wealthBalanceLeaf(item domain.DailyValuationSnapshotItem, evidence snapshot
 	return p, source, nil
 }
 
+type wealthBalanceOptions struct {
+	allocations   *wealthAllocationBook
+	evidence      *snapshotDisplayEvidence
+	householdOnly bool
+}
+
+func reportDisplayEvidence(input AnalysisInputs, location *time.Location) snapshotDisplayEvidence {
+	evidence := newSnapshotDisplayEvidence(domain.HistoricalSnapshotBatch{
+		Portfolio: input.Portfolio, InstrumentQuoteFacts: input.InstrumentQuotes, FXQuoteFacts: input.FXQuotes,
+	}, time.Time{}, 12*time.Hour)
+	evidence.ledgerLocation = location
+	return evidence
+}
+
+func (e snapshotDisplayEvidence) forMarketDate(date string) snapshotDisplayEvidence {
+	e.marketDate = date
+	return e
+}
+
 func buildWealthReportBalances(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery) (WealthReportBalances, error) {
-	return projectWealthReportBalances(ctx, input, query, nil)
+	return projectWealthReportBalancesWithOptions(ctx, input, query, wealthBalanceOptions{})
 }
 
 // Reference periods only need totals. Collect allocation facts for the
 // reported period from the same leaf values, without reloading evidence.
 func projectWealthReportBalances(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, allocations *wealthAllocationBook) (WealthReportBalances, error) {
+	return projectWealthReportBalancesWithOptions(ctx, input, query, wealthBalanceOptions{allocations: allocations})
+}
+
+func projectWealthReportBalancesWithOptions(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, opts wealthBalanceOptions) (WealthReportBalances, error) {
 	var result WealthReportBalances
 	if err := ctx.Err(); err != nil {
 		return result, err
@@ -356,9 +381,14 @@ func projectWealthReportBalances(ctx context.Context, input AnalysisInputs, quer
 	if err != nil {
 		return result, err
 	}
-	location, err := displayLedgerLocation(&input.Origin)
-	if err != nil {
-		return result, err
+	var location *time.Location
+	if opts.evidence != nil && opts.evidence.ledgerLocation != nil {
+		location = opts.evidence.ledgerLocation
+	} else {
+		location, err = displayLedgerLocation(&input.Origin)
+		if err != nil {
+			return result, err
+		}
 	}
 	basis, err := assetChangesOpening(input.Origin, query)
 	if err != nil {
@@ -381,13 +411,20 @@ func projectWealthReportBalances(ctx context.Context, input AnalysisInputs, quer
 		}
 		byDate[snapshot.LocalDate] = snapshot
 	}
-	evidence := newSnapshotDisplayEvidence(domain.HistoricalSnapshotBatch{
-		Portfolio: input.Portfolio, InstrumentQuoteFacts: input.InstrumentQuotes, FXQuoteFacts: input.FXQuotes,
-	}, time.Time{}, 12*time.Hour)
-	evidence.ledgerLocation = location
-	currencies := make(map[domain.CurrencyCode]bool)
-	included := make(map[domain.AccountID]bool)
-	result.Sources = []WealthReportBalanceSource{}
+	var evidence snapshotDisplayEvidence
+	if opts.evidence != nil {
+		evidence = *opts.evidence
+		evidence.ledgerLocation = location
+	} else {
+		evidence = reportDisplayEvidence(input, location)
+	}
+	var currencies map[domain.CurrencyCode]bool
+	var included map[domain.AccountID]bool
+	if !opts.householdOnly {
+		currencies = make(map[domain.CurrencyCode]bool)
+		included = make(map[domain.AccountID]bool)
+		result.Sources = []WealthReportBalanceSource{}
+	}
 	seen := make(map[wealthBalanceKey]struct{})
 	days := make([]wealthDay, count+1)
 	for i := range days {
@@ -400,7 +437,8 @@ func projectWealthReportBalances(ctx context.Context, input AnalysisInputs, quer
 		if !opening {
 			end = 1
 		}
-		label := start.AddDate(0, 0, i-1).Format(time.DateOnly)
+		calendarDay := start.AddDate(0, 0, i-1)
+		label := calendarDay.Format(time.DateOnly)
 		if opening {
 			label = openingLabel
 		}
@@ -409,28 +447,44 @@ func projectWealthReportBalances(ctx context.Context, input AnalysisInputs, quer
 		if opening && basis.OpeningBasis == "starting_point" {
 			day.date = query.From
 		}
+		if !opening {
+			if _, err := historicalOverviewDayCutoff(calendarDay, location); nonexistentHistoricalCivilDate(err) {
+				// A date-line change skips a civil date. Keep the trend slot
+				// aligned without reporting a phantom missing snapshot.
+				day.missing = true
+				continue
+			} else if err != nil {
+				return WealthReportBalances{}, err
+			}
+		}
 		snapshot, found := byDate[label]
 		if !found || (!snapshot.Complete && snapshot.ComponentCount == 0 && len(snapshot.Items) == 0) {
 			day.missing = true
-			if boundary && allocations != nil {
-				allocations.missing[end] = true
+			if boundary && opts.allocations != nil {
+				opts.allocations.missing[end] = true
 			}
-			result.Sources = append(result.Sources, WealthReportBalanceSource{Date: day.date, Opening: opening, Reason: "snapshot"})
+			if !opts.householdOnly {
+				result.Sources = append(result.Sources, WealthReportBalanceSource{Date: day.date, Opening: opening, Reason: "snapshot"})
+			}
 			continue
 		}
 		if snapshot.Currency != base || snapshot.ComponentCount != len(snapshot.Items) {
 			return WealthReportBalances{}, &domain.Error{Code: domain.ErrIntegrity, Message: "inconsistent report snapshot"}
 		}
-		day.currencies = make(map[domain.CurrencyCode]*wealthTotals)
+		if !opts.householdOnly {
+			day.currencies = make(map[domain.CurrencyCode]*wealthTotals)
+		}
 		if boundary {
 			day.positions = make(map[wealthBalanceKey]wealthPosition)
 		}
-		evidence.marketDate = label
+		dayEvidence := evidence.forMarketDate(label)
 		firstSource := len(result.Sources)
 		clear(seen)
 		for _, item := range snapshot.Items {
-			included[item.AccountID] = true
-			p, source, err := wealthBalanceLeaf(item, evidence)
+			if !opts.householdOnly {
+				included[item.AccountID] = true
+			}
+			p, source, err := wealthBalanceLeaf(item, dayEvidence)
 			if err != nil {
 				return WealthReportBalances{}, err
 			}
@@ -443,25 +497,35 @@ func projectWealthReportBalances(ctx context.Context, input AnalysisInputs, quer
 			}
 			seen[key] = struct{}{}
 			day.add(item.NativeCurrency, p)
-			if item.NativeCurrency != "" {
+			if !opts.householdOnly && item.NativeCurrency != "" {
 				currencies[item.NativeCurrency] = true
 			}
 			if boundary {
 				day.positions[key] = p
-				if allocations != nil {
-					allocations.add(end, item, p, evidence)
+				if opts.allocations != nil {
+					opts.allocations.add(end, item, p, dayEvidence)
 				}
 			}
-			if boundary || source.Reason != "" {
+			if !opts.householdOnly && (boundary || source.Reason != "") {
 				source.Date, source.Opening = day.date, opening
 				result.Sources = append(result.Sources, source)
 			}
 		}
-		// SQLite and the in-memory starting point need not enumerate rows
-		// in the same order. Evidence order is part of the saved payload.
-		slices.SortFunc(result.Sources[firstSource:], func(a, b WealthReportBalanceSource) int {
-			return cmp.Or(cmp.Compare(a.AccountID, b.AccountID), cmp.Compare(a.HoldingID, b.HoldingID), cmp.Compare(a.Currency, b.Currency))
-		})
+		if !opts.householdOnly {
+			// SQLite and the in-memory starting point need not enumerate rows
+			// in the same order. Evidence order is part of the saved payload.
+			slices.SortFunc(result.Sources[firstSource:], func(a, b WealthReportBalanceSource) int {
+				return cmp.Or(cmp.Compare(a.AccountID, b.AccountID), cmp.Compare(a.HoldingID, b.HoldingID), cmp.Compare(a.Currency, b.Currency))
+			})
+		}
+	}
+	change := wealthBalanceChange(days[0], days[count])
+	result.Household, err = wealthBalanceSeries(base, true, days[0], change, days[1:])
+	if err != nil {
+		return WealthReportBalances{}, err
+	}
+	if opts.householdOnly {
+		return result, nil
 	}
 	addWealthActivityCurrencies(currencies, included, input, query, evidence)
 	codes := make([]domain.CurrencyCode, 0, len(currencies))
@@ -477,11 +541,6 @@ func projectWealthReportBalances(ctx context.Context, input AnalysisInputs, quer
 		}
 		return cmp.Compare(a, b)
 	})
-	change := wealthBalanceChange(days[0], days[count])
-	result.Household, err = wealthBalanceSeries(base, true, days[0], change, days[1:])
-	if err != nil {
-		return WealthReportBalances{}, err
-	}
 	result.Currencies = make([]WealthReportSeries, len(codes))
 	for i, code := range codes {
 		result.Currencies[i], err = wealthBalanceSeries(code, false, days[0], change, days[1:])

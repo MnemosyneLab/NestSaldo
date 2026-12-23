@@ -272,7 +272,8 @@ struct AssetChangesScreen: View {
     private func content(_ paths: LedgerPaths) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if contextError != nil && navigation.context == nil { analysisTabs }
+                analysisTabs
+                    .id("asset-changes-heading")
                 if let contextError {
                     failure(contextError, title: "calendarError") { revision += 1 }
                 }
@@ -327,12 +328,10 @@ struct AssetChangesScreen: View {
             }
         }
         return InsightModeBar(scope: scopeText, scopeID: "asset-changes-scope") {
-            analysisTabs
-        } actions: {
             modePicker
+        } actions: {
             actions
         }
-        .id("asset-changes-heading")
     }
 
     private var modePicker: some View {
@@ -473,10 +472,10 @@ struct AssetChangesScreen: View {
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
                 extra
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("asset-changes-total-" + id)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("asset-changes-total-" + id)
     }
 
     private func compactMetric(_ label: String, _ value: Money?, subtitle: String? = nil,
@@ -499,6 +498,7 @@ struct AssetChangesScreen: View {
                 extra
             }
         }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("asset-changes-total-" + id)
     }
 

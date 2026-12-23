@@ -605,7 +605,7 @@ struct ReconciliationWorkbench: View {
                 let canQuickConfirm = ledgerDate.map { session?.canQuickConfirm(item, on: $0) == true } ?? false
                 HStack {
                     if let ledgerDate, canQuickConfirm {
-                        workflowButton("quickConfirmFor", subject: itemLabel(item), target: .quick(item.id)) {
+                        workflowButton("quickConfirm", target: .quick(item.id)) {
                             quickConfirm(item, asOfDate: ledgerDate)
                         }
                             .buttonStyle(.bordered)

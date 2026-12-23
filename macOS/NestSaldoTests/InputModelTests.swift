@@ -100,6 +100,18 @@ final class InputModelTests: XCTestCase {
                                                items: [], dataChecks: []))
             return navigation
         }
+        let delayed = ChecksNavigation()
+        delayed.prepareSidebarVisit()
+        XCTAssertEqual(delayed.route.section, .reconciliation)
+        delayed.reviews = .ready(.init(items: [], nextCursor: nil, publishedOn: nil, projectionStatus: "complete",
+                                       summary: .init(actionableRules: 1, matchedGroups: 1)))
+        delayed.upcoming = .ready(.init(asOf: "", localDate: "", timezone: "UTC", windowStartOn: "", windowEndOn: "",
+                                        completeness: "complete", scopeWarnings: [],
+                                        counts: .init(attention: 0, scheduled: 0, eligible: 0, dataChecks: 0),
+                                        items: [], dataChecks: []))
+        delayed.prepareSidebarVisit()
+        XCTAssertEqual(delayed.route.section, .review)
+
         let empty = checks(reviews: 0, upcoming: 0)
         empty.prepareSidebarVisit()
         XCTAssertEqual(empty.route.section, .reconciliation)
@@ -522,6 +534,26 @@ extension InputModelTests {
         XCTAssertEqual(index.nearest(to: start)?.value, "first")
         XCTAssertEqual(index.nearest(to: end)?.value, "last")
         XCTAssertNil(ChartDateIndex<String>([]).nearest(to: gap))
+    }
+
+    func testReportArchiveRefreshesOnFirstSuccessfulPollAndRevisionChanges() throws {
+        let paths = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/a.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/a.json"
+        ]))
+        var observer = ExternalMCPChanges.ReportRevisionObserver()
+        let initial = try XCTUnwrap(observer.observe(0, paths: paths))
+        XCTAssertEqual(initial.paths, paths)
+        XCTAssertEqual(initial.scope, .reportArchive)
+        XCTAssertEqual(initial.revision, 0)
+        XCTAssertNil(observer.observe(0, paths: paths))
+
+        let changed = try XCTUnwrap(observer.observe(1, paths: paths))
+        XCTAssertEqual(changed.scope, .reportArchive)
+        XCTAssertEqual(changed.revision, 1)
+        XCTAssertNil(observer.observe(1, paths: paths))
+
+        observer = .init()
+        XCTAssertNotNil(observer.observe(1, paths: paths))
     }
 
     func testInvalidationMatchesOnlyItsLedgerAndReadScope() throws {

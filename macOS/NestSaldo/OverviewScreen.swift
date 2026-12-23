@@ -441,11 +441,11 @@ struct OverviewScreen: View {
                     HStack(alignment: .financialAmountCenter, spacing: 28) {
                         metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true)
                             .fixedSize(horizontal: true, vertical: false)
-                        periodChange(trend, overview: overview)
+                        periodChange(trend)
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         metric(.netWorth, valuation.netWorth, id: "net-worth", prominent: true)
-                        periodChange(trend, overview: overview)
+                        periodChange(trend)
                     }
                 }
                 ViewThatFits(in: .horizontal) {
@@ -486,8 +486,15 @@ struct OverviewScreen: View {
                 }
                 Divider().opacity(0.6)
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 14) { dates(overview) }
-                    VStack(alignment: .leading, spacing: 6) { dates(overview) }
+                    HStack(alignment: .firstTextBaseline, spacing: 14) {
+                        dates(overview)
+                        Spacer(minLength: 8)
+                        lastMonthReportButton(overview)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        dates(overview)
+                        lastMonthReportButton(overview)
+                    }
                 }
                 if navigation.refreshing {
                     Label(copy("updating"), systemImage: "arrow.trianglehead.clockwise")
@@ -520,7 +527,7 @@ struct OverviewScreen: View {
         }
     }
 
-    private func periodChange(_ trend: NetWorthTrend?, overview: Overview) -> some View {
+    private func periodChange(_ trend: NetWorthTrend?) -> some View {
         let value = trend?.change ?? trend?.estimatedChange
         return VStack(alignment: .leading, spacing: 4) {
             Text(copy(trend?.change == nil && value != nil ? "estimatedChange" : "periodChange"))
@@ -546,18 +553,23 @@ struct OverviewScreen: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            if let month = Overview.previousReportMonth(valuationDay: overview.valuationReadDate,
-                                                        origin: overview.historyOriginDate,
-                                                        lastClosed: overview.historyLastClosedDate) {
-                let format = Date.FormatStyle(date: .omitted, time: .omitted, locale: strings.locale,
-                                              calendar: Calendar(identifier: .gregorian), timeZone: .gmt)
-                    .year().month(.wide)
-                Button(copy("monthReport", month.formatted(format))) {
-                    openLastMonthReport(LedgerCalendar(timeZone: .gmt).label(month))
-                }
-                .buttonStyle(.link)
-                .accessibilityIdentifier("overview-last-month-report")
+        }
+    }
+
+    @ViewBuilder
+    private func lastMonthReportButton(_ overview: Overview) -> some View {
+        if let month = Overview.previousReportMonth(valuationDay: overview.valuationReadDate,
+                                                    origin: overview.historyOriginDate,
+                                                    lastClosed: overview.historyLastClosedDate) {
+            let format = Date.FormatStyle(date: .omitted, time: .omitted, locale: strings.locale,
+                                          calendar: Calendar(identifier: .gregorian), timeZone: .gmt)
+                .year().month(.wide)
+            Button(copy("monthReport", month.formatted(format))) {
+                openLastMonthReport(LedgerCalendar(timeZone: .gmt).label(month))
             }
+            .buttonStyle(.link)
+            .font(.caption)
+            .accessibilityIdentifier("overview-last-month-report")
         }
     }
 
@@ -1082,12 +1094,21 @@ struct OverviewScreen: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     let upcoming = value.upcoming
-                    if upcoming.isClear && checks.allClear {
-                        Button { openChecks(.init(section: .upcoming)) } label: {
-                            operatingChip(strings.checks("allClear"), symbol: "checkmark.circle", tone: .success)
+                    if upcoming.isClear && checks.isInitiallyLoading {
+                        PanelLoadingState(title: strings.text(.ledgerLoading), minHeight: 44)
+                    } else if upcoming.isClear && checks.allClear {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 8)], spacing: 8) {
+                            Button { openChecks(.init(section: .upcoming)) } label: {
+                                operatingChip(strings.checks("allClear"), symbol: "checkmark.circle", tone: .success)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("overview-checks-clear")
+                            Button { openChecks(.init(section: .reconciliation)) } label: {
+                                operatingChip(strings.checks("reconciliation"), symbol: "checkmark.circle")
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("overview-checks-reconciliation")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("overview-checks-clear")
                     } else {
                         let links = [
                             (copy("attentionCount", strings.count(upcoming.attention)), UpcomingFilter.attention,

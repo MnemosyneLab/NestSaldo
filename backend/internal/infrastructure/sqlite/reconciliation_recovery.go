@@ -14,27 +14,15 @@ func desktopPlanKey(household, family, id string) string {
 }
 
 func (r *Repository) SaveReconciliationPlan(ctx context.Context, household, family, id string, raw []byte) error {
-	return r.database.WithTx(ctx, func(tx *sql.Tx) error {
-		// The journal deliberately redacts configuration keys, so only this
-		// transaction can prove the insert is a preview. Capture any preceding
-		// changes first. The eventual commit of an adjustment is still tracked.
-		state, saved, err := reportRevision(ctx, tx)
-		if err != nil {
-			return err
-		}
-		state, err = withReportImpact(ctx, tx, state, saved)
-		if err != nil {
-			return err
-		}
+	// The journal deliberately redacts configuration keys, so only this
+	// transaction can prove the insert is a preview. Capture any preceding
+	// changes first. The eventual commit of an adjustment is still tracked.
+	return r.database.withFoldedReportAnchor(ctx, nil, func(tx *sql.Tx) (bool, error) {
 		// Immutable registration: a reused identity must never replace its reviewed body.
 		if _, err := tx.ExecContext(ctx, "INSERT INTO app_configuration(key,value) VALUES(?,?)", desktopPlanKey(household, family, id), string(raw)); err != nil {
-			return err
+			return false, err
 		}
-		if saved.Physical == 0 {
-			// Only report publication can establish the first checkpoint.
-			return nil
-		}
-		return advanceReportAnchor(ctx, tx, state)
+		return true, nil
 	})
 }
 

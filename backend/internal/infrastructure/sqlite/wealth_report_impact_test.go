@@ -38,3 +38,16 @@ func TestWealthReportImpactCompaction(t *testing.T) {
 		t.Fatal("accepted invalid civil day")
 	}
 }
+
+func TestAppendReportImpactDoesNotAliasInputSlice(t *testing.T) {
+	orig := make([]reportImpact, 1, 4)
+	orig[0] = reportImpact{After: 1, Days: domain.WealthReportImpact{Activity: "2024-05-10"}}
+	next := reportImpact{After: 2, Days: domain.WealthReportImpact{Activity: "2024-01-01"}}
+	out := appendReportImpact(orig, next)
+	if orig[0].Days.Activity != "2024-05-10" {
+		t.Fatalf("appendReportImpact mutated input slice: got %+v", orig[0])
+	}
+	if len(out) != 1 || out[0].After != 1 || out[0].Days.Activity != "2024-01-01" {
+		t.Fatalf("unexpected merged output: %+v", out)
+	}
+}

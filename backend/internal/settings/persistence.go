@@ -30,6 +30,9 @@ const DurableSettingsKey = "settings"
 // Backups retain the row, but restoring onto a host requires fresh consent.
 const MCPConnectionKey = "mcp.connection"
 
+// MCPOperationKeyPrefix namespaces MCP operation receipts in app_configuration.
+const MCPOperationKeyPrefix = "mcp.operation."
+
 // MCPOperationSummary is the metadata displayed in the native settings list.
 type MCPOperationSummary struct {
 	ID        string `json:"id"`
@@ -78,6 +81,24 @@ func OnlyReportAutomationChanged(before, after []byte) bool {
 		return false
 	}
 	old.AutoGenerateReports, old.AutoUpdateReports = next.AutoGenerateReports, next.AutoUpdateReports
+	expected, err := jsoncodec.Marshal(old)
+	return err == nil && bytes.Equal(expected, after)
+}
+
+// OnlyNonFinancialSettingsChanged proves that both documents are canonical and
+// differ only in non-valuation settings (report scheduling switches or provider
+// credentials). Unknown or valuation-affecting settings fail closed.
+func OnlyNonFinancialSettingsChanged(before, after []byte) bool {
+	var old, next durableSettings
+	if jsoncodec.Unmarshal(before, &old) != nil || jsoncodec.Unmarshal(after, &next) != nil || old == next {
+		return false
+	}
+	canonical, err := jsoncodec.Marshal(old)
+	if err != nil || !bytes.Equal(canonical, before) {
+		return false
+	}
+	old.AutoGenerateReports, old.AutoUpdateReports = next.AutoGenerateReports, next.AutoUpdateReports
+	old.CoinGeckoAPIKey = next.CoinGeckoAPIKey
 	expected, err := jsoncodec.Marshal(old)
 	return err == nil && bytes.Equal(expected, after)
 }
