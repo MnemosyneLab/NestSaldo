@@ -18,6 +18,7 @@ const wealthReportPolicy = "household-closed-days/5"
 
 type wealthReportArchive interface {
 	WealthReportSource(context.Context) (domain.WealthReportSource, error)
+	WealthReportIndexes(context.Context, []string) (map[string]domain.WealthReportRecord, error)
 	ListWealthReports(context.Context) ([]domain.WealthReportRecord, error)
 	ReadWealthReport(context.Context, string, int) (domain.WealthReportRecord, error)
 	PublishWealthReport(context.Context, domain.WealthReportCandidate) (domain.WealthReportRecord, error)
@@ -149,9 +150,9 @@ func (s *Service) ListWealthReports(ctx context.Context, weekStart string) (resu
 			if c.archivePending(r.Key) {
 				continue
 			}
-			var summary wealthReportSummary
-			if jsoncodec.Unmarshal(r.Summary, &summary) != nil || summary.Policy == "" {
-				return &domain.Error{Code: domain.ErrIntegrity, Field: "report", Message: "invalid report summary"}
+			summary, err := decodeReportSummary(r)
+			if err != nil {
+				return err
 			}
 			i, ok := index[r.Key]
 			if !ok {
@@ -204,6 +205,14 @@ func (s *Service) ReadWealthReport(ctx context.Context, id string, version int) 
 	return result, err
 }
 
+func decodeReportSummary(r domain.WealthReportRecord) (wealthReportSummary, error) {
+	var summary wealthReportSummary
+	if jsoncodec.Unmarshal(r.Summary, &summary) != nil || summary.Policy == "" {
+		return summary, &domain.Error{Code: domain.ErrIntegrity, Field: "report", Message: "invalid report summary"}
+	}
+	return summary, nil
+}
+
 // A backfill can affect opening balances in every later period. Never use
 // the period start as a cutoff or suppress verification of an older version.
 func reportFreshness(r domain.WealthReportRecord, policy string, period WealthReportPeriod) (bool, string, string) {
@@ -251,25 +260,42 @@ func (s *Service) GenerateWealthReport(ctx context.Context, id string, preview b
 		return result, err
 	}
 	err = s.WithPrivateConfiguration(ctx, func(ctx context.Context) error {
-		for range 3 {
-			result, err = s.generateWealthReport(ctx, repo, id, preview)
-			var problem *domain.Error
-			if !errors.As(err, &problem) || problem.Code != domain.ErrConflict || problem.Field != "reportSource" {
-				return err
-			}
-		}
+		result, err = s.generateReportWithRetry(ctx, repo, id, preview, nil)
 		return err
 	})
 	return result, err
 }
 
-func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArchive, id string, preview bool) (WealthReportDetail, error) {
-	var empty WealthReportDetail
-	before, err := repo.WealthReportSource(ctx)
-	if err != nil {
-		return empty, err
+func (s *Service) generateReportWithRetry(ctx context.Context, repo wealthReportArchive, id string, preview bool, sweep *WealthReportSweep) (result WealthReportDetail, err error) {
+	for range 3 {
+		result, err = s.generateWealthReport(ctx, repo, id, preview, sweep)
+		var problem *domain.Error
+		if !errors.As(err, &problem) || problem.Code != domain.ErrConflict {
+			break
+		}
+		if problem.Field != "reportSource" && (sweep == nil || problem.Field != "inputGeneration") {
+			break
+		}
 	}
-	c, err := s.reportCalendar(ctx)
+	return result, err
+}
+
+func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArchive, id string, preview bool, sweep *WealthReportSweep) (WealthReportDetail, error) {
+	var empty WealthReportDetail
+	// Manual requests retain their outer permit. For automation, bracket the
+	// speculative reads with the full source token. Snapshot writes
+	// still take ordinary permits and retain their generation guards.
+	var before domain.WealthReportSource
+	var c reportCalendar
+	err := s.WithRead(ctx, func(ctx context.Context) error {
+		var err error
+		before, err = repo.WealthReportSource(ctx)
+		if err != nil {
+			return err
+		}
+		c, err = s.reportCalendar(ctx)
+		return err
+	})
 	if err != nil {
 		return empty, err
 	}
@@ -283,8 +309,20 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 	if !period.Available {
 		return empty, &domain.Error{Code: domain.ErrUnavailable, Field: "period", Message: "no closed day in this period"}
 	}
+	loader := s.analysisService()
+	if _, guarded := s.repository.(GenerationAwareSnapshotRepository); sweep != nil && guarded {
+		// Use the same generation-checked planner as financial history. Each
+		// daily save and dirty-range completion takes a write permit and
+		// checks its generation in SQLite. Don't monopolize the gate while
+		// reconstructing a year and its reference year. Keep this override
+		// local to the report, away from interactive analysis and its memo.
+		loader = s.newAnalysisService()
+		loader.SetSnapshotEnsurer(func(ctx context.Context, from, to string) error {
+			return s.ensureSnapshotCoverage(ctx, before.HouseholdID, from, to)
+		})
+	}
 	query := period.query()
-	input, err := s.analysisService().loadInputs(ctx, query)
+	input, err := loader.loadInputs(ctx, query)
 	if err != nil {
 		return empty, err
 	}
@@ -332,31 +370,54 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 		Balances: balances, Analysis: analysis, Highlights: &highlights, NativeAnalysis: native,
 		Allocations: allocations, Debt: debt, Events: events,
 	}
-	if err := s.reportPeriodHistory(ctx, c, &body, history); err != nil {
+	if err := s.reportPeriodHistory(ctx, c, &body, history, loader); err != nil {
 		return empty, err
 	}
-	after, err := repo.WealthReportSource(ctx)
-	if err != nil {
-		return empty, err
+	var candidate domain.WealthReportCandidate
+	if !preview {
+		content, err := jsoncodec.Marshal(body)
+		if err != nil {
+			return empty, err
+		}
+		summary, err := jsoncodec.Marshal(wealthReportSummary{Policy: body.Policy, Closing: balances.Household.Closing.NetWorth, Change: balances.Household.Change.NetWorth})
+		if err != nil {
+			return empty, err
+		}
+		candidate = domain.WealthReportCandidate{Source: before, Key: id, Content: content, Summary: summary}
 	}
-	now := s.clock().UTC()
-	if after != before || input.Origin.HouseholdID != before.HouseholdID || now.In(c.location).Format(time.DateOnly) != c.Today {
-		return empty, &domain.Error{Code: domain.ErrConflict, Field: "reportSource", Message: "ledger changed during report calculation"}
-	}
-	if period.Preview {
-		return reportDetail(body, domain.WealthReportRecord{GeneratedAt: now, VerifiedAt: now, Versions: []int{}}), nil
-	}
-	content, err := jsoncodec.Marshal(body)
-	if err != nil {
-		return empty, err
-	}
-	summary, err := jsoncodec.Marshal(wealthReportSummary{Policy: body.Policy, Closing: balances.Household.Closing.NetWorth, Change: balances.Household.Change.NetWorth})
-	if err != nil {
-		return empty, err
-	}
-	record, err := repo.PublishWealthReport(ctx, domain.WealthReportCandidate{Source: before, Key: id, Content: content, Summary: summary, GeneratedAt: now})
-	if err != nil {
-		return empty, err
-	}
-	return reportDetail(body, record), nil
+	var result WealthReportDetail
+	err = s.WithPrivateConfiguration(ctx, func(ctx context.Context) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		after, err := repo.WealthReportSource(ctx)
+		if err != nil {
+			return err
+		}
+		now := s.clock().UTC()
+		if after != before || input.Origin.HouseholdID != before.HouseholdID || now.In(c.location).Format(time.DateOnly) != c.Today {
+			return &domain.Error{Code: domain.ErrConflict, Field: "reportSource", Message: "ledger changed during report calculation"}
+		}
+		if preview {
+			result = reportDetail(body, domain.WealthReportRecord{GeneratedAt: now, VerifiedAt: now, Versions: []int{}})
+			return nil
+		}
+		if sweep != nil {
+			records, err := repo.WealthReportIndexes(ctx, []string{id})
+			if err != nil {
+				return err
+			}
+			if needed, err := sweep.needsReport(period, records); err != nil || !needed {
+				return err
+			}
+		}
+		candidate.GeneratedAt = now
+		record, err := repo.PublishWealthReport(ctx, candidate)
+		if err != nil {
+			return err
+		}
+		result = reportDetail(body, record)
+		return nil
+	})
+	return result, err
 }

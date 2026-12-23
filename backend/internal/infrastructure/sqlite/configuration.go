@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 
@@ -28,8 +29,40 @@ func (r *ConfigurationRepository) SaveConfiguration(key string, value []byte) er
 	if r.database == nil || r.database.SQL == nil {
 		return sql.ErrConnDone
 	}
-	_, err := r.database.SQL.Exec("INSERT INTO app_configuration(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", key, string(value))
-	return err
+	const upsert = "INSERT INTO app_configuration(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
+	if key != settings.DurableSettingsKey {
+		_, err := r.database.SQL.Exec(upsert, key, string(value))
+		return err
+	}
+	ctx := context.Background()
+	return r.database.WithTx(ctx, func(tx *sql.Tx) error {
+		// An opt-in must not turn every saved period stale or obscure a
+		// pending backfill. Only fold an exact scheduling-only delta.
+		var prior []byte
+		err := tx.QueryRowContext(ctx, `SELECT value FROM app_configuration
+			WHERE key=? AND EXISTS (SELECT 1 FROM app_configuration WHERE key=?)`, key, reportAnchorKey).Scan(&prior)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		var state, saved reportAnchor
+		if prior != nil && settings.OnlyReportAutomationChanged(prior, value) {
+			state, saved, err = reportRevision(ctx, tx)
+			if err != nil {
+				return err
+			}
+			state, err = withReportImpact(ctx, tx, state, saved)
+			if err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, upsert, key, string(value)); err != nil {
+			return err
+		}
+		if saved.Physical != 0 {
+			return advanceReportAnchor(ctx, tx, state)
+		}
+		return nil
+	})
 }
 func (r *ConfigurationRepository) DeleteConfiguration(key string) error {
 	if r.database == nil || r.database.SQL == nil {

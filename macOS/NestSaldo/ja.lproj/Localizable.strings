@@ -603,6 +603,8 @@
 "catalog.preferences.timeFormat" = "時刻の表示形式";
 "catalog.preferences.timezone" = "帳簿のタイムゾーン";
 "catalog.preferences.group.languageCalendar" = "言語とカレンダー";
+"catalog.preferences.autoGenerateReports" = "終了した期間のレポートを自動作成";
+"catalog.preferences.autoUpdateReports" = "帳簿の変更時にレポートを自動更新";
 "catalog.preferences.group.numberFormat" = "数値の形式";
 "catalog.preferences.group.marketSources" = "市場データの取得元";
 "catalog.preferences.ttl.12h" = "12 時間";

@@ -65,7 +65,7 @@ func snapshot(m *managementSession, service *api.Service) (preferencesSnapshot, 
 	return snapshot, nil
 }
 
-func withPreferences(handle C.uint64_t, locale C.nestsaldo_text, out *C.nestsaldo_buffer, edit func(*api.Service, bool) error) C.int32_t {
+func withPreferences(handle C.uint64_t, locale C.nestsaldo_text, out *C.nestsaldo_buffer, edit func(*api.Service, *managementSession) error) C.int32_t {
 	return respond(out, func() (any, error) {
 		return withManagementSession(handle, func(m *managementSession) (any, error) {
 			tag, err := readText(locale, 128, "systemLocale")
@@ -81,7 +81,7 @@ func withPreferences(handle C.uint64_t, locale C.nestsaldo_text, out *C.nestsald
 			system := settings.ResolveLanguage(settings.LanguageSystem, tag)
 			service := api.NewServiceWithLanguage(m.store, m.app, system, nil)
 			if edit != nil {
-				if err := edit(service, ready); err != nil {
+				if err := edit(service, m); err != nil {
 					return nil, err
 				}
 			}
@@ -101,7 +101,7 @@ func nestsaldo_preferences(handle C.uint64_t, locale C.nestsaldo_text, out *C.ne
 
 //export nestsaldo_preferences_save
 func nestsaldo_preferences_save(handle C.uint64_t, locale, delta C.nestsaldo_text, out *C.nestsaldo_buffer) C.int32_t {
-	return withPreferences(handle, locale, out, func(service *api.Service, ready bool) error {
+	return withPreferences(handle, locale, out, func(service *api.Service, m *managementSession) error {
 		raw, err := readText(delta, 8192, "preferences")
 		if err != nil {
 			return err
@@ -110,7 +110,7 @@ func nestsaldo_preferences_save(handle C.uint64_t, locale, delta C.nestsaldo_tex
 		if err := jsoncodec.Unmarshal([]byte(raw), &changes); err != nil || changes == nil {
 			return failure("validation", "preferences", "expected preference changes")
 		}
-		if !ready {
+		if m.app == nil {
 			if _, ok := changes["language"]; !ok || len(changes) != 1 {
 				return failure("onboarding_required", "", "complete ledger setup first")
 			}
@@ -127,6 +127,15 @@ func nestsaldo_preferences_save(handle C.uint64_t, locale, delta C.nestsaldo_tex
 				p.Accent = settings.Accent(value)
 			case "language":
 				p.Language = settings.Language(value)
+			case "autoGenerateReports", "autoUpdateReports":
+				if value != "true" && value != "false" {
+					return failure("validation", field, "expected true or false")
+				}
+				if field == "autoGenerateReports" {
+					p.AutoGenerateReports = value == "true"
+				} else {
+					p.AutoUpdateReports = value == "true"
+				}
 			case "dateFormat":
 				p.DateFormat = value
 			case "timeFormat":
@@ -145,16 +154,22 @@ func nestsaldo_preferences_save(handle C.uint64_t, locale, delta C.nestsaldo_tex
 				return failure("validation", "preferences", "unknown preference")
 			}
 		}
+		if changes["autoGenerateReports"] != "" || changes["autoUpdateReports"] != "" {
+			m.stopReports()
+			defer m.reloadReports()
+		}
 		return service.Save(p)
 	})
 }
 
 //export nestsaldo_preferences_reset
 func nestsaldo_preferences_reset(handle C.uint64_t, locale C.nestsaldo_text, out *C.nestsaldo_buffer) C.int32_t {
-	return withPreferences(handle, locale, out, func(service *api.Service, ready bool) error {
-		if !ready {
+	return withPreferences(handle, locale, out, func(service *api.Service, m *managementSession) error {
+		if m.app == nil {
 			return failure("onboarding_required", "", "complete ledger setup first")
 		}
+		m.stopReports()
+		defer m.reloadReports()
 		_, err := service.Reset()
 		return err
 	})

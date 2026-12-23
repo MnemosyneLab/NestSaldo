@@ -46,6 +46,9 @@ type SettingsDTO struct {
 	WindowHeight      float32             `json:"windowHeight"`
 	FXProvider        string              `json:"fxProvider"`
 	QuoteCacheTTL     string              `json:"quoteCacheTTL"`
+
+	AutoGenerateReports bool `json:"autoGenerateReports"`
+	AutoUpdateReports   bool `json:"autoUpdateReports"`
 }
 
 func fromSettings(value settings.Settings) SettingsDTO {
@@ -53,6 +56,7 @@ func fromSettings(value settings.Settings) SettingsDTO {
 		LogLevel:      value.LogLevel,
 		SchemaVersion: value.SchemaVersion, Appearance: value.Appearance, Accent: value.Accent,
 		Language: value.Language, Timezone: value.Timezone, WeekStart: value.WeekStart,
+		AutoGenerateReports: value.AutoGenerateReports, AutoUpdateReports: value.AutoUpdateReports,
 		DateFormat: value.DateFormat, TimeFormat: value.TimeFormat, Currency: value.Currency,
 		DecimalSeparator: value.DecimalSeparator, GroupingSeparator: value.GroupingSeparator,
 		DecimalPlaces: value.DecimalPlaces, WindowWidth: value.WindowWidth, WindowHeight: value.WindowHeight,
@@ -65,6 +69,7 @@ func (value SettingsDTO) toSettings() settings.Settings {
 		LogLevel:      value.LogLevel,
 		SchemaVersion: value.SchemaVersion, Appearance: value.Appearance, Accent: value.Accent,
 		Language: value.Language, Timezone: value.Timezone, WeekStart: value.WeekStart,
+		AutoGenerateReports: value.AutoGenerateReports, AutoUpdateReports: value.AutoUpdateReports,
 		DateFormat: value.DateFormat, TimeFormat: value.TimeFormat, Currency: value.Currency,
 		DecimalSeparator: value.DecimalSeparator, GroupingSeparator: value.GroupingSeparator,
 		DecimalPlaces: value.DecimalPlaces, WindowWidth: value.WindowWidth, WindowHeight: value.WindowHeight,

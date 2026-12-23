@@ -54,7 +54,11 @@ struct AppSidebar: View {
             .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
             .onChange(of: narrow) { dismissOverlay() }
         }
-        .modifier(ExternalMCPChanges(paths: paths, observing: selection.observesLedger, center: router.invalidation))
+        .modifier(ExternalMCPChanges(paths: paths, observing: selection.observesLedger,
+                                     observingReports: selection == .wealthReports &&
+                                         (windowPreferences.saved?.autoGenerateReports == true ||
+                                          windowPreferences.saved?.autoUpdateReports == true),
+                                     center: router.invalidation))
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
             clockRevision += 1
         }

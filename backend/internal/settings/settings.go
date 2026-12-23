@@ -111,6 +111,9 @@ type Settings struct {
 	FXProvider        string     `json:"fx_provider"`
 	QuoteCacheTTL     string     `json:"quote_cache_ttl"`
 	CoinGeckoAPIKey   string     `json:"coingecko_api_key"`
+
+	AutoGenerateReports bool `json:"auto_generate_reports,omitempty"`
+	AutoUpdateReports   bool `json:"auto_update_reports,omitempty"`
 }
 
 // Minimum and maximum window dimensions accepted from a persisted settings
@@ -510,7 +513,7 @@ func (s *Store) Save(value Settings) (saveErr error) {
 		}()
 	}
 	if s.repository != nil {
-		prior, found, err := s.repository.LoadConfiguration(durableSettingsKey)
+		prior, found, err := s.repository.LoadConfiguration(DurableSettingsKey)
 		if err != nil {
 			return err
 		}
@@ -522,7 +525,7 @@ func (s *Store) Save(value Settings) (saveErr error) {
 			return err
 		}
 		if !bytes.Equal(data, prior) {
-			if err = s.repository.SaveConfiguration(durableSettingsKey, data); err != nil {
+			if err = s.repository.SaveConfiguration(DurableSettingsKey, data); err != nil {
 				return err
 			}
 			// If replacing the presentation file fails, restore the exact
@@ -531,7 +534,7 @@ func (s *Store) Save(value Settings) (saveErr error) {
 				if saveErr == nil {
 					return
 				}
-				if err := s.repository.SaveConfiguration(durableSettingsKey, prior); err != nil {
+				if err := s.repository.SaveConfiguration(DurableSettingsKey, prior); err != nil {
 					saveErr = errors.Join(saveErr, fmt.Errorf("restore durable settings: %w", err))
 				}
 			}()

@@ -25,6 +25,7 @@ func TestSQLiteSettingsSurviveMissingCorruptAndStaleJSON(t *testing.T) {
 	want.Timezone = "Asia/Singapore"
 	want.Appearance = settings.AppearanceDark
 	want.CoinGeckoAPIKey = "gecko-private"
+	want.AutoGenerateReports, want.AutoUpdateReports = true, true
 	if err := store.Attach(repo); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +48,7 @@ func TestSQLiteSettingsSurviveMissingCorruptAndStaleJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"currency", "timezone", "api_key", "fx_provider"} {
+	for _, key := range []string{"currency", "timezone", "api_key", "fx_provider", "auto_generate_reports", "auto_update_reports"} {
 		if strings.Contains(string(raw), key) {
 			t.Fatalf("JSON contains durable field %s", key)
 		}

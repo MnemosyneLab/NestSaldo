@@ -603,6 +603,8 @@
 "catalog.preferences.timeFormat" = "Time format";
 "catalog.preferences.timezone" = "Ledger time zone";
 "catalog.preferences.group.languageCalendar" = "Language & calendar";
+"catalog.preferences.autoGenerateReports" = "Automatically create missing reports";
+"catalog.preferences.autoUpdateReports" = "Automatically update affected reports";
 "catalog.preferences.group.numberFormat" = "Number format";
 "catalog.preferences.group.marketSources" = "Market data sources";
 "catalog.preferences.ttl.12h" = "12 hours";

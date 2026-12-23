@@ -22,7 +22,7 @@
 ## Feature design
 
 - [Wealth reports and multi-currency analysis (中文)](wealth-reports-design.md) ·
-  [V1.2 scope and remaining work](wealth-reports-design.md#本次交付与暂停点) ·
+  [V1.3 scope](wealth-reports-design.md#交付范围) ·
   [PR #80 verification](wealth-reports-design.md#pr-80-验证记录)
 
 ## Releases

@@ -603,6 +603,8 @@
 "catalog.preferences.timeFormat" = "時間格式";
 "catalog.preferences.timezone" = "帳本時區";
 "catalog.preferences.group.languageCalendar" = "語言與行事曆";
+"catalog.preferences.autoGenerateReports" = "自動產生已結束週期的報告";
+"catalog.preferences.autoUpdateReports" = "帳本變更後自動更新報告";
 "catalog.preferences.group.numberFormat" = "數字格式";
 "catalog.preferences.group.marketSources" = "行情來源";
 "catalog.preferences.ttl.12h" = "12 小時";

@@ -326,13 +326,12 @@ func referenceValues(ctx context.Context, input AnalysisInputs, p WealthReportPe
 
 // Generation keeps the same source guard around all reference calculations.
 // It neither opens saved comparison reports nor publishes implicit versions.
-func (s *Service) reportPeriodHistory(ctx context.Context, c reportCalendar, body *WealthReportContent, accounts reportAccountHistory) error {
+func (s *Service) reportPeriodHistory(ctx context.Context, c reportCalendar, body *WealthReportContent, accounts reportAccountHistory, analysis *AnalysisService) error {
 	refs, months, err := c.references(body.Period, body.Highlights.TotalDays)
 	if err != nil || len(refs) == 0 {
 		return err
 	}
 	current := reportValues(body.Balances, body.Analysis, body.NativeAnalysis)
-	analysis := s.analysisService()
 	// An inactive current period may not have loaded account history.
 	// Share the observations but check only the effects in each window.
 	reference := func(input AnalysisInputs, p WealthReportPeriod, native bool) (reportPeriodValues, error) {

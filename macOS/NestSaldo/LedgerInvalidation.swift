@@ -11,7 +11,8 @@ struct LedgerInvalidation {
         static let reports = Self(rawValue: 1 << 4)
         static let checks = Self(rawValue: 1 << 5)
         static let maintenance = Self(rawValue: 1 << 6)
-        static let all: Self = [.accounts, .activity, .investments, .directory, .reports, .checks, .maintenance]
+        static let reportArchive = Self(rawValue: 1 << 7)
+        static let all: Self = [.accounts, .activity, .investments, .directory, .reports, .checks, .maintenance, .reportArchive]
     }
 
     let paths: LedgerPaths

@@ -261,6 +261,10 @@ final class WealthReportsNavigation: ObservableObject {
                             detailOffset = 0
                         }
                     }
+                } catch is CancellationError {
+                    guard let self, self.owner == paths else { return }
+                    generation?.cancelled = true
+                    break
                 } catch {
                     guard let self, self.owner == paths else { return }
                     generation?.failed.append(period)
@@ -346,7 +350,7 @@ struct WealthReportsScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onLedgerInvalidation(paths, scope: .reports, refresh: refresh)
+        .onLedgerInvalidation(paths, scope: [.reports, .reportArchive], refresh: refresh)
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange)) { _ in refresh() }
         .task(id: navigation.revision) {

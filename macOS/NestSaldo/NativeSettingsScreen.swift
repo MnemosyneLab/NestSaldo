@@ -150,6 +150,24 @@ struct NativeSettingsScreen: View {
                       accessibilityID: "settings-" + field, optionTitle: label)
     }
 
+    private func reportToggle(_ field: String, _ key: KeyPath<NativePreferences, Bool>) -> some View {
+        let saved = (preferences.saved ?? snapshot?.preferences)?[keyPath: key] ?? false
+        let label = strings.preference(field)
+        let binding = Binding(
+            get: { changes[field].flatMap(Bool.init) ?? saved },
+            set: { value in
+                changes[field] = value == saved ? nil : String(value)
+                notice = nil
+            }
+        )
+        return LabeledContent(label) {
+            Toggle(label, isOn: binding)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .accessibilityIdentifier("settings-" + field)
+        }
+    }
+
     private var decimal: String { value("decimalSeparator", \.decimalSeparator) }
     private var grouping: String { value("groupingSeparator", \.groupingSeparator) }
     private var separatorConflict: Bool { decimal == grouping && [",", "."].contains(decimal) }
@@ -215,6 +233,17 @@ struct NativeSettingsScreen: View {
                     if separatorConflict {
                         InlineErrorBanner(message: strings.preference("separatorConflict"))
                             .accessibilityIdentifier("settings-separator-error")
+                    }
+                }
+            }
+            SectionPanel {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(strings.text(.wealthReports)).font(.headline).accessibilityAddTraits(.isHeader)
+                    ResponsiveFormRows(labelWidth: 240) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            reportToggle("autoGenerateReports", \.autoGenerateReports)
+                            reportToggle("autoUpdateReports", \.autoUpdateReports)
+                        }
                     }
                 }
             }
