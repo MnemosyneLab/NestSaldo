@@ -380,7 +380,18 @@ struct ExternalMCPChanges: ViewModifier {
     let center: LedgerInvalidationCenter
     @Environment(\.scenePhase) private var scenePhase
     @State private var lastRevision: UInt64 = 0
-    @State private var lastReportRevision: UInt64?
+    @State private var reportObserver = ReportRevisionObserver()
+
+    struct ReportRevisionObserver {
+        private var lastRevision: UInt64?
+
+        mutating func observe(_ revision: UInt64, paths: LedgerPaths) -> LedgerInvalidation? {
+            // Publication can fall between the initial list read and the first successful poll.
+            guard lastRevision != revision else { return nil }
+            lastRevision = revision
+            return LedgerInvalidation(paths: paths, revision: revision, scope: .reportArchive)
+        }
+    }
 
     private struct Observation: Equatable {
         let paths: LedgerPaths?
@@ -392,23 +403,15 @@ struct ExternalMCPChanges: ViewModifier {
         content
             .onChange(of: paths) {
                 lastRevision = 0
-                lastReportRevision = nil
+                reportObserver = ReportRevisionObserver()
             }
             .onChange(of: observingReports) { _, active in
-                if !active { lastReportRevision = nil }
+                if !active { reportObserver = ReportRevisionObserver() }
             }
             .task(id: Observation(paths: paths, active: observing && scenePhase == .active, reports: observingReports)) {
                 guard let paths, observing, scenePhase == .active else { return }
                 await refreshMCPRevision(paths)
-                if observingReports {
-                    if lastReportRevision == nil {
-                        if let revision = try? await WealthReportsClient.revision(paths), !Task.isCancelled {
-                            lastReportRevision = revision
-                        }
-                    } else {
-                        await refreshReportRevision(paths)
-                    }
-                }
+                if observingReports { await refreshReportRevision(paths) }
                 guard !Task.isCancelled else { return }
                 let mcpRunning = (try? await ExternalMCPClient.status(paths))?.running == true
                 guard !Task.isCancelled, mcpRunning || observingReports else { return }
@@ -432,12 +435,8 @@ struct ExternalMCPChanges: ViewModifier {
     private func refreshReportRevision(_ paths: LedgerPaths) async {
         guard !Task.isCancelled, let revision = try? await WealthReportsClient.revision(paths),
               !Task.isCancelled else { return }
-        if let previous = lastReportRevision {
-            guard previous != revision else { return }
-            lastReportRevision = revision
-            center.send(.init(paths: paths, revision: revision, scope: .reportArchive))
-        } else {
-            lastReportRevision = revision
+        if let event = reportObserver.observe(revision, paths: paths) {
+            center.send(event)
         }
     }
 }

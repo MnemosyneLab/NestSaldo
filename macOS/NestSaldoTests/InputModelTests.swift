@@ -536,6 +536,26 @@ extension InputModelTests {
         XCTAssertNil(ChartDateIndex<String>([]).nearest(to: gap))
     }
 
+    func testReportArchiveRefreshesOnFirstSuccessfulPollAndRevisionChanges() throws {
+        let paths = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/a.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/a.json"
+        ]))
+        var observer = ExternalMCPChanges.ReportRevisionObserver()
+        let initial = try XCTUnwrap(observer.observe(0, paths: paths))
+        XCTAssertEqual(initial.paths, paths)
+        XCTAssertEqual(initial.scope, .reportArchive)
+        XCTAssertEqual(initial.revision, 0)
+        XCTAssertNil(observer.observe(0, paths: paths))
+
+        let changed = try XCTUnwrap(observer.observe(1, paths: paths))
+        XCTAssertEqual(changed.scope, .reportArchive)
+        XCTAssertEqual(changed.revision, 1)
+        XCTAssertNil(observer.observe(1, paths: paths))
+
+        observer = .init()
+        XCTAssertNotNil(observer.observe(1, paths: paths))
+    }
+
     func testInvalidationMatchesOnlyItsLedgerAndReadScope() throws {
         let first = try XCTUnwrap(LedgerPaths(environment: [
             "NESTSALDO_DATABASE_PATH": "/synthetic/a.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/a.json"
