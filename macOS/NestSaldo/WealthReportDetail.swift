@@ -141,7 +141,7 @@ struct WealthReportReadingView: View {
                                actionTitle: strings.wealthReport("update"), actionID: "wealth-report-update",
                                action: regenerate)
                     .disabled(navigation.busy)
-                    .padding(.horizontal, MainPageLayout.inset)
+                    .mainPageColumn()
                     .padding(.bottom, 8)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("wealth-report-verification")

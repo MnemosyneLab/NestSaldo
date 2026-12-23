@@ -150,7 +150,7 @@ struct AppSidebar: View {
     private func contentSurface(mode: SidebarMode, narrow: Bool, windowWidth: CGFloat,
                                 reservedWidth: CGFloat, dockedExpansion: CGFloat) -> some View {
         let radius: CGFloat = 12
-        let gutter = max(0, windowWidth - reservedWidth - MainPageLayout.maximumWidth) / 2
+        let gutter = MainPageLayout.gutter(for: windowWidth - reservedWidth)
         let sidebar = WindowNavigationButton(title: strings.text(mode == .rail ? .expandSidebar : .collapseSidebar),
                                              symbol: "sidebar.left", id: "sidebar-toggle",
                                              shortcut: mode == .overlay ? KeyboardShortcut(.escape, modifiers: []) : nil) {
@@ -166,7 +166,6 @@ struct AppSidebar: View {
                                     back: historyButton(backward: true), forward: historyButton(backward: false))
         return LedgerDataTableScrollReader { detail }
             .environment(\.mainPageHeader, header)
-            .frame(maxWidth: MainPageLayout.maximumWidth, maxHeight: .infinity, alignment: .topLeading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipShape(.rect(bottomLeadingRadius: radius))
             .background {

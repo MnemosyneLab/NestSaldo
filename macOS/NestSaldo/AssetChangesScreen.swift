@@ -306,7 +306,8 @@ struct AssetChangesScreen: View {
             }
             .scrollTargetLayout()
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(MainPageLayout.inset)
+            .padding(.vertical, MainPageLayout.inset)
+            .mainPageColumn()
         }
         .scrollEdgeEffectStyle(.hard, for: .top)
         .scrollPosition(id: $navigation.scrollID, anchor: .top)

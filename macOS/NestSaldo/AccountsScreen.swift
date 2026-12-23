@@ -256,6 +256,7 @@ struct AccountsScreen: View {
         VStack(alignment: .leading, spacing: 10) {
             InlineSearchField(placeholder: strings.account("search"), text: $navigation.query,
                               clearLabel: strings.catalog("catalog.clear"), accessibilityID: "accounts-inline-search")
+                .mainPageColumn()
 
             HStack(alignment: .center, spacing: 8) {
                 Toggle(strings.account("groupByInstitution"), isOn: $navigation.groupByInstitution)
@@ -269,6 +270,7 @@ struct AccountsScreen: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .mainPageColumn()
 
             if listFailed || (groupQuery != nil && groupingFailed) {
                 ProductStateView(title: strings.account("listError"), symbol: "exclamationmark.triangle",
@@ -284,7 +286,7 @@ struct AccountsScreen: View {
                     titleID: "accounts-empty"
                 ) {}
             } else {
-                VerticalScrollView {
+                ScrollView {
                     LazyVStack(spacing: 12) {
                         if navigation.groupByInstitution, let displayedList {
                             let byID = Dictionary(uniqueKeysWithValues: displayedList.rows.map { ($0.id, $0) })
@@ -308,13 +310,14 @@ struct AccountsScreen: View {
                         }
                     }
                     .scrollTargetLayout()
+                    .mainPageColumn()
                 }
                 .scrollEdgeEffectStyle(.hard, for: .top)
                 .scrollPosition(id: $navigation.firstVisibleID)
                 .accessibilityIdentifier("accounts-list")
             }
         }
-        .padding(MainPageLayout.inset)
+        .padding(.vertical, MainPageLayout.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 #if DEBUG
         .task { await QAWindowCapture.captureIfRequested(suffix: "accounts") }

@@ -112,6 +112,7 @@ struct MaintenanceQuotes<Intro: View>: View {
                                     : "market.noMatches"),
                 systemImage: showsFX ? "arrow.left.arrow.right" : "chart.line.uptrend.xyaxis"
             )
+            .frame(maxWidth: .infinity)
             .accessibilityIdentifier("maintenance-market-empty")
         } else if !showsFX {
             VStack(alignment: .leading, spacing: 12) {

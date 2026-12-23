@@ -53,10 +53,8 @@ struct NativeSettingsScreen: View {
                 VStack(alignment: .leading, spacing: 12) {
                     sectionPicker
                         .disabled(busy || childBusy)
-                        .frame(maxWidth: 740, alignment: .leading)
-                        .padding(.horizontal, MainPageLayout.inset)
+                        .mainPageColumn()
                         .padding(.top, MainPageLayout.inset)
-                        .frame(maxWidth: .infinity, alignment: .center)
                     if loading {
                         ProgressView(strings.text(.ledgerLoading)).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if failed || snapshot == nil {
@@ -76,16 +74,14 @@ struct NativeSettingsScreen: View {
                                 case .about: about
                                 }
                             }
-                            .frame(maxWidth: 740, alignment: .leading)
-                            .padding(.horizontal, MainPageLayout.inset)
+                            .mainPageColumn()
                             .padding(.vertical, 2)
                             .padding(.bottom, MainPageLayout.inset)
-                            .frame(maxWidth: .infinity, alignment: .center)
                         }
                         .scrollEdgeEffectStyle(.hard, for: .top)
                         .accessibilityIdentifier("settings-scroll")
                         if notice != nil || [.general, .market, .diagnostics].contains(section) || !changes.isEmpty {
-                            Divider().opacity(0.6)
+                            Divider().opacity(0.6).mainPageColumn()
                             VStack(alignment: .leading, spacing: 8) {
                                 if let notice {
                                     StatusBadge(label: strings.preference(notice), symbol: problem ? "exclamationmark.circle" : "checkmark.circle",
@@ -96,10 +92,8 @@ struct NativeSettingsScreen: View {
                                     actions(paths)
                                 }
                             }
-                            .frame(maxWidth: 740, alignment: .leading)
-                            .padding(.horizontal, MainPageLayout.inset)
+                            .mainPageColumn()
                             .padding(.bottom, MainPageLayout.inset)
-                            .frame(maxWidth: .infinity, alignment: .center)
                         }
                     }
                 }

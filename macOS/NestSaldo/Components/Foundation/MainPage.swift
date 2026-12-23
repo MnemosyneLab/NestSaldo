@@ -3,9 +3,31 @@ import SwiftUI
 
 extension EnvironmentValues {
     @Entry var mainPageHeader: MainPageHeader? = nil
+    @Entry var mainPageGutter: CGFloat = 0
     @Entry var compactPageActions = false
     @Entry var isPageAction = false
     @Entry var listDetailPresentation = ListDetailPresentation.list
+}
+
+// Use the workspace gutter *inside* page scroll views. A legacy scroller
+// shortens the document on the right, without shifting the leading edge.
+private struct MainPageColumn: ViewModifier {
+    @Environment(\.mainPageGutter) private var gutter
+    let inset: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, inset)
+            .frame(maxWidth: MainPageLayout.maximumWidth, alignment: .leading)
+            .padding(.leading, gutter)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension View {
+    func mainPageColumn(inset: CGFloat = MainPageLayout.inset) -> some View {
+        modifier(MainPageColumn(inset: inset))
+    }
 }
 
 struct MainPageHeader {
@@ -75,9 +97,9 @@ struct ListDetailView<Items: View, Detail: View>: View {
     @ViewBuilder let detail: (Bool) -> Detail
 
     var body: some View {
+        let split = presentation == .split
         GeometryReader { geometry in
             let width = geometry.size.width
-            let split = presentation == .split
             let overlay = presentation == .overlay
             let listWidth = split ? layout.listWidth(in: width) : width
             ZStack {
@@ -104,6 +126,9 @@ struct ListDetailView<Items: View, Detail: View>: View {
                 }
             }
         }
+        .frame(maxWidth: split ? MainPageLayout.maximumWidth : .infinity)
+        .frame(maxWidth: .infinity)
+        .transformEnvironment(\.mainPageGutter) { if split { $0 = 0 } }
     }
 }
 
@@ -331,17 +356,18 @@ private struct MainPage<Content: View, Actions: View>: View {
         return VStack(alignment: .leading, spacing: 0) {
             if titleInContent, let header {
                 titleView(header, back: visibleBack)
-                    .padding(.horizontal, MainPageLayout.inset)
+                    .mainPageColumn()
                     .padding(.vertical, 6)
             }
             if !filters.isEmpty {
                 AppliedFilterStrip(strings: strings, filters: filters, clear: clearFilters)
-                    .padding(.horizontal, MainPageLayout.inset)
+                    .mainPageColumn()
                     .padding(.top, 4)
                     .padding(.bottom, 4)
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .environment(\.mainPageGutter, MainPageLayout.gutter(for: contentWidth))
         .environment(\.listDetailPresentation, presentation)
         .toolbar {
             if let header {
@@ -427,7 +453,7 @@ private struct MainPage<Content: View, Actions: View>: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.regular)
                 .environment(\.compactPageActions, contentWidth < MainPageLayout.compactWidth)
-                .padding(.trailing, contentWidth < MainPageLayout.compactWidth ? 6 : 12)
+                .padding(.trailing, contentWidth < MainPageLayout.compactWidth ? 6 : 12 + MainPageLayout.gutter(for: contentWidth))
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionWidth = $0 }
         }
         .accessibilityElement(children: .contain)

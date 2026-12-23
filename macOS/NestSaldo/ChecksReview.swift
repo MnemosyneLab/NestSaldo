@@ -55,17 +55,18 @@ struct ChecksReview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if navigation.reviewing { ProgressView(strings.review("refresh")).controlSize(.small) }
+            if navigation.reviewing { ProgressView(strings.review("refresh")).controlSize(.small).mainPageColumn() }
             if let problem = navigation.reviewIssue ?? notice {
                 SemanticBanner(message: problem, tone: navigation.reviewIssue != nil ? .loss : .warning,
                                symbol: "exclamationmark.circle")
+                    .mainPageColumn()
                     .accessibilityIdentifier("review-feedback")
             }
 
             ListDetailView(layout: .workspace, accessibilityID: "review-detail") { _ in
                 list
-            } detail: { compact in
-                detail.padding(.leading, compact ? 0 : 12)
+            } detail: { _ in
+                detail.padding(.horizontal, MainPageLayout.inset)
             }
         }
         .onChange(of: navigation.reviewFilter) {

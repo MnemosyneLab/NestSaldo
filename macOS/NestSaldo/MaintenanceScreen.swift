@@ -22,7 +22,8 @@ struct MaintenancePageScroll<Content: View>: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: pinnedViews, content: content)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(MainPageLayout.inset)
+                .padding(.vertical, MainPageLayout.inset)
+                .mainPageColumn()
         }
         .scrollPosition($viewport)
         .onPixelScroll($viewport) { observation in
@@ -216,7 +217,8 @@ struct MaintenanceScreen: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .padding(MainPageLayout.inset)
+            .padding(.vertical, MainPageLayout.inset)
+            .mainPageColumn()
         } else {
             let showsFX = navigation.tab == .fx
             let list = showsFX ? $navigation.fxList : $navigation.instrumentList
