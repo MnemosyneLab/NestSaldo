@@ -33,7 +33,7 @@ struct ReturnCalendarTask: Equatable {
     @MainActor
     func load<Value>(_ read: Binding<Read<Value>>,
                      current: () -> Self?, operation: () async throws -> Value) async {
-        guard self == current(), !Task.isCancelled else { return }
+        guard self == current(), !Task.isCancelled, !read.wrappedValue.hasValue(for: request, revision: version) else { return }
         let ticket = read.wrappedValue.begin(request, revision: version, retainingValue: false)
         do {
             let value = try await operation()
@@ -83,23 +83,20 @@ struct ReturnAnalysisCalendar: View {
     @State private var selectedMonth: String?
 
     var body: some View {
-        SectionPanel {
-            VStack(alignment: .leading, spacing: 12) {
-                if let page {
-                    calendar(page)
-                }
-                if failed {
-                    InlineErrorBanner(message: strings.performance("calendarLoadError"),
-                                      retryTitle: strings.text(.retry), retry: retry)
-                        .accessibilityIdentifier("return-calendar-error")
-                } else if page == nil {
-                    ProgressView(strings.performance("loading"))
-                        .frame(maxWidth: .infinity, minHeight: 160)
-                        .accessibilityIdentifier("return-calendar-loading")
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            if let page {
+                calendar(page)
+            }
+            if failed {
+                InlineErrorBanner(message: strings.performance("calendarLoadError"),
+                                  retryTitle: strings.text(.retry), retry: retry)
+                    .accessibilityIdentifier("return-calendar-error")
+            } else if page == nil {
+                ProgressView(strings.performance("loading"))
+                    .frame(maxWidth: .infinity, minHeight: 160)
+                    .accessibilityIdentifier("return-calendar-loading")
             }
         }
-        .accessibilityIdentifier("return-calendar")
     }
 
     private func calendar(_ page: ReturnCalendarPage) -> some View {

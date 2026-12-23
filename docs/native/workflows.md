@@ -197,15 +197,17 @@ Open **Review → In-depth analysis**. Switch between **Asset Changes** and
 The sidebar remembers the last tab for this window. Direct links from
 reports and individual accounts still open the relevant tab.
 
-**Asset Changes** reports attribution, trends, categories and daily asset
-structure for a closed date range. Inspect contributions, valuation gaps and
+**Asset Changes** starts with one summary for the closed date range. Scroll
+through attribution and categories to the trend and daily asset structure.
+Inspect contributions, valuation gaps and
 residuals. Linked activity carries the account, instrument or date available
 from the source view.
 
-**Investment return** offers a calendar, trend and contribution views for
-investment return. The calendar shows the full month or year as you browse,
-while the Period Analysis tab keeps its own date range. Choose
-**Analyze this month** or **Analyze this year** to analyze the displayed period.
+**Investment return** shows the interval summary, trend and contributions.
+Scroll down to the calendar to browse a full month or year under the same
+filters. Browsing leaves the toolbar range unchanged. Choose **Analyze this
+month** or **Analyze this year** to apply the displayed period's closed days
+and return to the interval summary.
 Rate coverage and return amounts are shown separately. Contribution views link
 back to available ledger activity and keep the analysis selection on return.
 

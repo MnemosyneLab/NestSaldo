@@ -39,7 +39,6 @@ struct ReturnAnalysisTrend: View {
                 }
             }
         }
-        .id("return-trend")
         .accessibilityIdentifier("return-trend-view")
         .task(id: task) {
             await task.load($read) {

@@ -79,7 +79,6 @@ struct ReturnAnalysisContribution: View {
                 }
             }
         }
-        .id("return-contribution")
         .accessibilityIdentifier("return-contribution-view")
         .task(id: task) {
             await task.load($read) {

@@ -123,6 +123,10 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertNil(task.value(in: read.value))
 
         await task.load(read.binding, current: { read.current }) { "current" }
+        await task.load(read.binding, current: { read.current }) {
+            XCTFail("Reappearing calendar should reuse the loaded revision")
+            return "duplicate"
+        }
         XCTAssertEqual(task.value(in: read.value), "current")
     }
 
@@ -873,11 +877,9 @@ final class LedgerPageStateTests: XCTestCase {
         let strings = AppLocalization(.english)
         let query = Binding(get: { navigation.query }, set: { navigation.query = $0 })
 
-        XCTAssertEqual(navigation.mode, .attribution)
         XCTAssertEqual(analysisPageFilters(query, context: context, strings: strings).map(\.id),
                        ["valuation", "cash", "currency"])
 
-        navigation.mode = .evolution
         XCTAssertEqual(navigation.readyQuery?.valuation, "native")
         XCTAssertEqual(navigation.structureQuery()?.valuation, "base")
         XCTAssertEqual(navigation.structureQuery()?.currency, "USD")
@@ -943,7 +945,6 @@ final class LedgerPageStateTests: XCTestCase {
     @MainActor
     func testAssetStructureRequestsDailyClosesWithoutChangingSavedTrendInterval() throws {
         let navigation = AssetChangesNavigation()
-        navigation.mode = .evolution
         navigation.granularity = "month"
         navigation.query = AssetChangesQuery(from: "2026-12-01", to: "2026-12-07", valuation: "native",
                                              includeCash: false, currency: "USD")
@@ -960,14 +961,24 @@ final class LedgerPageStateTests: XCTestCase {
     }
 
     @MainActor
-    func testReturnAnalysisCalendarAnalyzePeriodSwitchesToPeriodMode() {
+    func testReturnCalendarBrowsingKeepsPeriodAndOnlyExplicitAnalysisAppliesDates() {
         let navigation = ReturnAnalysisNavigation()
-        XCTAssertEqual(navigation.mode, .period)
-        navigation.mode = .calendar
+        let query = AssetChangesQuery(scopeKind: "account", scopeId: "broker", from: "2026-11-24",
+                                      to: "2026-11-30", includeCash: false, currency: "USD")
+        navigation.query = query
         navigation.shortcut = "1m"
+        navigation.selectedDay = query.to
+        navigation.showCalendarMonth("2026-12")
+        XCTAssertEqual(navigation.query, query)
+        XCTAssertEqual(navigation.shortcut, "1m")
+        XCTAssertNil(navigation.selectedDay)
+        XCTAssertEqual(navigation.calendarQuery.from, "")
+        XCTAssertEqual(navigation.calendarQuery.to, "")
+        XCTAssertEqual(navigation.calendarQuery.scopeId, "broker")
+        XCTAssertFalse(navigation.calendarQuery.includeCash)
         let range = WealthHistoryRange(from: "2026-12-01", to: "2026-12-08")
         navigation.analyzeCalendarPeriod(range)
-        XCTAssertEqual(navigation.mode, .period)
+        XCTAssertEqual(navigation.calendarQuery, query.calendarScope)
         XCTAssertEqual(navigation.query.range, range)
         XCTAssertNil(navigation.shortcut)
         XCTAssertTrue(navigation.hasAppliedRange)
