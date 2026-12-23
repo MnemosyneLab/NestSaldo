@@ -1652,7 +1652,6 @@
 "catalog.assetChanges.residualCount" = "日別の項目 %@ 件で増減要因を特定できません";
 "catalog.assetChanges.openClosingHistory" = "期末日を表示";
 "catalog.assetChanges.reviewData" = "データ不足を確認";
-"catalog.assetChanges.view" = "資産の増減の表示";
 "catalog.assetChanges.attribution" = "評価額が変動した要因";
 "catalog.assetChanges.knownContributions" = "要因を特定できた増減のみ";
 "catalog.assetChanges.noChange" = "この期間に純増減や増減要因はありません。";
@@ -1749,7 +1748,6 @@
 "catalog.returnAnalysis.includeCash" = "投資用現金を含める";
 "catalog.returnAnalysis.closedRange" = "締め済みの期間を選択";
 "catalog.returnAnalysis.closedRangeHint" = "日付の選択欄から締め済みの期間を選ぶか、カレンダーを確認してください。";
-"catalog.returnAnalysis.view" = "収益分析の表示";
 "catalog.returnAnalysis.mode.trend" = "推移";
 "catalog.returnAnalysis.mode.calendar" = "収益カレンダー";
 "catalog.returnAnalysis.mode.contribution" = "寄与度";
@@ -2407,12 +2405,8 @@
 "catalog.returnAnalysis.analysisRange" = "分析期間";
 "catalog.returnAnalysis.calendarAnalyzeMonth" = "今月を詳しく分析";
 "catalog.returnAnalysis.calendarAnalyzeYear" = "今年を詳しく分析";
-"catalog.returnAnalysis.mode.period" = "期間分析";
-"catalog.returnAnalysis.calendarSummaryTitle" = "%@ の投資実績";
 "catalog.returnAnalysis.calendarWinLoss" = "プラス %@ 日 · マイナス %@ 日";
 "catalog.returnAnalysis.calendarWinLossMonths" = "プラス %@ ヶ月 · マイナス %@ ヶ月";
-"catalog.assetChanges.mode.attribution" = "変動要因";
-"catalog.assetChanges.mode.evolution" = "推移と構成";
 "catalog.assetChanges.metricGroup.balance" = "資産規模";
 "catalog.assetChanges.metricGroup.cashflow" = "キャッシュフロー";
 "catalog.assetChanges.metricGroup.investment" = "市場と投資";

@@ -89,6 +89,7 @@ struct LedgerScreen: View {
                 } detail: { compact in
                     detailSurface(compact: compact)
                 }
+                .mainPageColumn(inset: 0)
                 .task(id: query) { [query] in await load(paths, query: query) }
                 .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
                 .onChange(of: navigation.scrollRequest) { _, request in
@@ -348,7 +349,9 @@ struct LedgerScreen: View {
                     topTrailingRadius: DataTableStyle.cornerRadius,
                     style: .continuous
                 )
-                activityColumns.frame(width: max(0, width - activityScrollerInset))
+                activityColumns
+                    .padding(.trailing, activityScrollerInset)
+                    .frame(width: width, alignment: .leading)
                     .background(DataTableStyle.headerBackground(scheme: scheme), in: headerShape)
                     .overlay(alignment: .bottom) {
                         DataTableStyle.headerDivider(scheme: scheme, increasedContrast: palette.increasedContrast)

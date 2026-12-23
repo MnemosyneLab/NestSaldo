@@ -4,6 +4,13 @@ import SwiftUI
 enum WindowToolbarMetrics {
     static let sidebarOverlayWidth: CGFloat = 680
 
+    static func actionInset(workspaceWidth: CGFloat) -> CGFloat {
+        // The native toolbar already leaves four points outside the hosted item.
+        let nativeMargin: CGFloat = 4
+        if workspaceWidth < MainPageLayout.compactWidth { return 6 }
+        return MainPageLayout.gutter(for: workspaceWidth) + MainPageLayout.inset - nativeMargin
+    }
+
     static func titleInContent(windowWidth: CGFloat) -> Bool {
         // At minimum width, AppKit repeatedly invalidates hosted items
         // while trying to fit the title between navigation and page actions.

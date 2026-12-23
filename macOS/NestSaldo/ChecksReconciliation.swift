@@ -20,6 +20,7 @@ struct ChecksReconciliation: View {
                 ChecksSessionDetail(paths: paths, strings: strings, id: id, preferredAccount: navigation.route.accountID,
                                     navigation: navigation, openLedger: openLedger)
                     .id(id)
+                    .mainPageColumn()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("tasks-session-detail")

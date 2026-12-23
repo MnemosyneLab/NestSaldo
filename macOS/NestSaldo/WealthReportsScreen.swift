@@ -336,7 +336,7 @@ struct WealthReportsScreen: View {
                     if failed {
                         InlineErrorBanner(message: strings.wealthReport("loadFailed"), retryTitle: strings.text(.retry),
                                           retry: refresh)
-                            .padding(.horizontal, MainPageLayout.inset)
+                            .mainPageColumn()
                     }
                     generationNotice(scope.paths)
                     if let list {
@@ -685,7 +685,7 @@ struct WealthReportsScreen: View {
                     }
                 }
             }
-            .padding(.horizontal, MainPageLayout.inset)
+            .mainPageColumn()
             .padding(.bottom, 8)
             .accessibilityIdentifier("wealth-reports-progress")
         }

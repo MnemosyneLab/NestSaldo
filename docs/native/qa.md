@@ -750,11 +750,24 @@ scripts/qa/native-accounts-qa run \
   selected row include Share and Quality. Widen the window until the native
   table returns and check its headings, row order, and selected-row export.
 - **Asset Changes**. On the asset-changes ledger, choose a range with several
-  closes and set Trend to Monthly. Open Asset Structure and confirm the
-  period summary matches the other views when they use the same base-currency
-  query. Inspect daily dates and coverage in the structure data table. Switch
+  closes. Scroll past the summary, attribution and categories, set Trend to
+  Monthly and continue to Asset Structure. Inspect daily dates and coverage
+  in the structure data table. Switch
   amount and share, check the asset currency filter and cash toggle, then
   return to Trend and check that Monthly is still selected.
+- **Investment return**. Use return-trend-scroll and apply a one-week range.
+  Scroll past the trend and contributions. Open a closed day in the calendar
+  outside that week. Dismiss the detail, browse to the previous month and
+  switch to year and back. Check the toolbar range after each step. Analyze
+  the displayed month and check the summary, closed dates and retained filters.
+- **Workspace alignment**. In a graphical session check 480, 1050, 1600 and
+  1920 pt widths. Toggle the sidebar, compare the toolbar and filter edges
+  with the content, and check the rightmost scrollbar on Overview, reports,
+  history, both analysis pages, Maintenance and all six Settings sections.
+  Check list and detail scrolling independently in split layouts. Compare
+  the Ledger header and row edges with a short reconciliation list and
+  activity-scroll, using both legacy and overlay scrollbars. Repeat after
+  resizing, closing details and returning from another page.
 
 ## Native first-launch QA
 

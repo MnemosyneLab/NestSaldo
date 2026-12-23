@@ -53,6 +53,7 @@ struct TasksChecksScreen: View {
                 guard let count = navigation.count(option), count > 0 else { return title }
                 return strings.checks("withCount", title, strings.count(count))
             }
+            .mainPageColumn()
             if let paths {
                 switch navigation.route.section {
                 case .reconciliation:
@@ -70,7 +71,7 @@ struct TasksChecksScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .padding(MainPageLayout.inset)
+        .padding(.vertical, MainPageLayout.inset)
         .mainPage(strings: strings, back: detailBack, filters: filters, clearFilters: clearFilter) {
             if navigation.route.section == .reconciliation, let paths {
                 Button {
@@ -226,10 +227,10 @@ struct ChecksReadPanel<Value, Content: View>: View {
     var body: some View {
         if scrolls {
             if let scrollID {
-                VerticalScrollView { panels }.scrollPosition(id: scrollID, anchor: .top)
+                ScrollView { panels.mainPageColumn() }.scrollPosition(id: scrollID, anchor: .top)
                     .scrollEdgeEffectStyle(.hard, for: .top)
             } else {
-                VerticalScrollView { panels }.scrollEdgeEffectStyle(.hard, for: .top)
+                ScrollView { panels.mainPageColumn() }.scrollEdgeEffectStyle(.hard, for: .top)
             }
         } else {
             panels

@@ -8,6 +8,15 @@ private enum FinancialChartChecks {
     }
 
     static func main() throws {
+        // Workspace width excludes the docked sidebar or collapsed rail.
+        for (window, sidebar, expected) in [(480, 60, 0), (1050, 232, 0), (1552, 232, 0),
+                                            (1600, 232, 24), (1920, 232, 184), (1920, 60, 270)] {
+            let width = CGFloat(window - sidebar)
+            let gutter = MainPageLayout.gutter(for: width)
+            precondition(gutter == CGFloat(expected))
+            precondition(width - 2 * gutter == min(width, MainPageLayout.maximumWidth))
+        }
+
         let verified = Money(amount: "99999999999999999999.995", currency: "CNY")
         let provisional = Money(amount: "2.12345678", currency: "USD")
         let known = Money(amount: "5", currency: "CNY")

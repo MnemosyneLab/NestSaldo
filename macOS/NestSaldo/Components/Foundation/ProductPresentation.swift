@@ -2,6 +2,10 @@ import AppKit
 import SwiftUI
 
 enum MainPageLayout {
+    static func gutter(for workspaceWidth: CGFloat) -> CGFloat {
+        max(0, workspaceWidth - maximumWidth) / 2
+    }
+
     static let maximumWidth: CGFloat = 1320
     static let inset: CGFloat = 20
     static let compactWidth: CGFloat = 690
@@ -385,6 +389,7 @@ struct ProductStateView<Actions: View>: View {
         } actions: {
             actions()
         }
+        .frame(maxWidth: .infinity)
     }
 }
 

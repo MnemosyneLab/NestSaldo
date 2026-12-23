@@ -306,8 +306,8 @@ private struct OverviewDashboardScroll<Content: View>: View {
     var body: some View {
         GeometryReader { viewport in
             ScrollView {
-                content(viewport.size.width)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                content(min(viewport.size.width, MainPageLayout.maximumWidth))
+                    .mainPageColumn()
             }
             .scrollPosition($position)
             .onPixelScroll($position) { observation in
@@ -428,7 +428,7 @@ struct OverviewScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(MainPageLayout.inset)
+            .padding(.vertical, MainPageLayout.inset)
         }
         .task { if let paths { navigation.loadOperating(paths) } }
     }

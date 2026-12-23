@@ -155,13 +155,12 @@ struct InvestmentsScreen: View {
                         GlassSegmentedPicker(title: strings.text(.investmentAssets), selection: viewTab,
                                              options: InvestmentNavigation.ViewTab.allCases,
                                              accessibilityID: "investment-views") { strings.investment($0.rawValue) }
-                            .padding(.horizontal, MainPageLayout.inset)
+                            .mainPageColumn()
                             .padding(.top, MainPageLayout.inset)
                     }
                     if navigation.viewTab == .portfolio {
                         InvestmentPortfolioView(paths: paths, navigation: navigation, revision: revision,
                                                 strings: strings, openAccount: openAccount)
-                            .padding(.horizontal, MainPageLayout.inset)
                             .padding(.top, 12)
                     } else {
                         ListDetailView(layout: .workspace, accessibilityID: "investment-detail") { width in
@@ -238,7 +237,8 @@ struct InvestmentsScreen: View {
             }
         }
         .mainPage(strings: strings, back: detailBack,
-                  filters: navigation.selectedID != nil || navigation.viewTab != .holdings ? [] : appliedFilters, clearFilters: clearFilters) {
+                  filters: navigation.selectedID != nil || navigation.viewTab != .holdings ? [] : appliedFilters,
+                  clearFilters: clearFilters, hasActions: paths != nil && navigation.viewTab != .portfolio) {
             if paths != nil {
                 if navigation.selectedID != nil {
                     if let selection, selection.instrument.archivedAt == nil, selection.instrument.managedProductId == nil {
@@ -292,7 +292,6 @@ struct InvestmentsScreen: View {
                 .accessibilityIdentifier("instrument-row-actions")
             }
         }
-        .padding(.horizontal, MainPageLayout.inset)
         .padding(.bottom, MainPageLayout.inset)
         .padding(.top, 12)
     }
@@ -362,7 +361,7 @@ struct InvestmentsScreen: View {
                 ProgressView(strings.investment("loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(.horizontal, MainPageLayout.inset)
+        .mainPageColumn()
         .padding(.bottom, MainPageLayout.inset)
         .padding(.top, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

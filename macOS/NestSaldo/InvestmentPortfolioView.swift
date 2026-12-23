@@ -27,7 +27,7 @@ struct InvestmentPortfolioView: View {
     var body: some View {
         Group {
             if let page {
-                VerticalScrollView {
+                ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         if pageFailed {
                             InlineErrorBanner(message: strings.investment("portfolio.failed"), retryTitle: strings.text(.retry)) {
@@ -41,6 +41,7 @@ struct InvestmentPortfolioView: View {
                     }
                     .scrollTargetLayout()
                     .padding(.bottom, MainPageLayout.inset)
+                    .mainPageColumn()
                 }
                 .scrollEdgeEffectStyle(.hard, for: .top)
                 .scrollPosition(id: $navigation.portfolioScrollID)

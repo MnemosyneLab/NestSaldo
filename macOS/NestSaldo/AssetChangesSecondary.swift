@@ -467,30 +467,30 @@ struct AnalysisTabs: View {
     }
 }
 
-struct InsightModeBar<Mode: View, Actions: View>: View {
-    let scope: String
+struct AnalysisHeader<Tabs: View, Actions: View>: View {
+    let scope: String?
     let scopeID: String
-    @ViewBuilder let mode: () -> Mode
+    @ViewBuilder let tabs: () -> Tabs
     @ViewBuilder let actions: () -> Actions
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
-                mode().fixedSize()
+                tabs().fixedSize()
                 scopeLabel.lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 8)
                 actionRow
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    mode().fixedSize()
+                    tabs().fixedSize()
                     Spacer(minLength: 4)
                     actionRow
                 }
                 scopeLabel
             }
             VStack(alignment: .leading, spacing: 8) {
-                mode()
+                tabs()
                 scopeLabel
                 VStack(alignment: .leading, spacing: 5) { actions() }
                     .controlSize(.small)
@@ -498,8 +498,10 @@ struct InsightModeBar<Mode: View, Actions: View>: View {
         }
     }
 
-    private var scopeLabel: some View {
-        Text(scope).font(.callout).foregroundStyle(.secondary).accessibilityIdentifier(scopeID)
+    @ViewBuilder private var scopeLabel: some View {
+        if let scope {
+            Text(scope).font(.callout).foregroundStyle(.secondary).accessibilityIdentifier(scopeID)
+        }
     }
 
     private var actionRow: some View {

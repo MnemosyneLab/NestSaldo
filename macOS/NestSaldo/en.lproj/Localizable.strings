@@ -1607,7 +1607,6 @@
 "catalog.assetChanges.residualCount" = "Unexplained movement on %@ component days";
 "catalog.assetChanges.openClosingHistory" = "View Closing Day";
 "catalog.assetChanges.reviewData" = "Review Data Gaps";
-"catalog.assetChanges.view" = "Asset Changes view";
 "catalog.assetChanges.attribution" = "What changed the value?";
 "catalog.assetChanges.knownContributions" = "Known contributions only";
 "catalog.assetChanges.noChange" = "No net change and no contributions in this period.";
@@ -1740,7 +1739,6 @@
 "catalog.returnAnalysis.cashExcluded" = "Investment cash excluded";
 "catalog.returnAnalysis.closedRange" = "Choose a closed period";
 "catalog.returnAnalysis.closedRangeHint" = "Use the date control to choose closed days, or browse the calendar.";
-"catalog.returnAnalysis.view" = "Return Analysis view";
 "catalog.returnAnalysis.mode.trend" = "Trend";
 "catalog.returnAnalysis.mode.calendar" = "Return Calendar";
 "catalog.returnAnalysis.mode.contribution" = "Contributions";
@@ -2410,12 +2408,8 @@
 "catalog.returnAnalysis.analysisRange" = "Analysis period";
 "catalog.returnAnalysis.calendarAnalyzeMonth" = "Analyze this month";
 "catalog.returnAnalysis.calendarAnalyzeYear" = "Analyze this year";
-"catalog.returnAnalysis.mode.period" = "Period Analysis";
-"catalog.returnAnalysis.calendarSummaryTitle" = "%@ performance";
 "catalog.returnAnalysis.calendarWinLoss" = "%@ gain days · %@ loss days";
 "catalog.returnAnalysis.calendarWinLossMonths" = "%@ gain months · %@ loss months";
-"catalog.assetChanges.mode.attribution" = "Attribution";
-"catalog.assetChanges.mode.evolution" = "Trend & Structure";
 "catalog.assetChanges.metricGroup.balance" = "Balance";
 "catalog.assetChanges.metricGroup.cashflow" = "Cash Flows";
 "catalog.assetChanges.metricGroup.investment" = "Market & Investment";

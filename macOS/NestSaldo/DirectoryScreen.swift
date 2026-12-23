@@ -154,7 +154,8 @@ struct DirectoryScreen: View {
                 strings.directory("kind." + $0.rawValue)
             }
             .disabled(mutating)
-            feedback
+            .mainPageColumn()
+            feedback.mainPageColumn()
             if let data = currentData {
                 list(data, paths: paths)
             } else if read.failed(for: scope.scope, revision: revision) {
@@ -166,7 +167,7 @@ struct DirectoryScreen: View {
                 ProgressView(strings.text(.ledgerLoading)).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(MainPageLayout.inset)
+        .padding(.vertical, MainPageLayout.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -211,6 +212,7 @@ struct DirectoryScreen: View {
                 }
             }
             .disabled(mutating)
+            .mainPageColumn()
             if rows.isEmpty {
                 ProductStateView(title: strings.directory(matcher.terms.isEmpty ? "empty" : "noMatches"),
                                  symbol: matcher.terms.isEmpty ? emptySymbol : "magnifyingglass",
@@ -223,13 +225,14 @@ struct DirectoryScreen: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                VerticalScrollView {
+                ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
                             directoryRow(entry, index: index, total: rows.count, paths: paths)
                         }
                     }
                     .padding(.vertical, 2)
+                    .mainPageColumn()
                 }
                 .scrollEdgeEffectStyle(.hard, for: .top)
                 .accessibilityIdentifier("directory-list")

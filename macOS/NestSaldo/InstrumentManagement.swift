@@ -56,6 +56,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                 HStack { search.frame(width: 245); archived.fixedSize() }
                 VStack(alignment: .leading) { search; archived }
             }
+            .mainPageColumn()
             if let feedback {
                 HStack(spacing: 6) {
                     StatusBadge(label: feedback, symbol: writeFailed ? "exclamationmark.circle" : "checkmark.circle",
@@ -70,6 +71,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                         .accessibilityLabel(strings.catalog("catalog.clear"))
                     }
                 }
+                .mainPageColumn()
             }
             if let catalog {
                 if failed {
@@ -77,6 +79,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                         Text(strings.investment("failed")).foregroundStyle(.secondary)
                         Button(strings.text(.retry), action: retry)
                     }
+                    .mainPageColumn()
                 }
                 results(catalog)
             } else if failed {
@@ -116,7 +119,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                                  symbol: "magnifyingglass", detail: strings.investment("instrument.emptyHint")) {}
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                VerticalScrollView(trailingPadding: 12) {
+                ScrollView {
                     LazyVStack(alignment: .leading, spacing: 13) {
                         ForEach(groups) { group in
                             GroupedSectionCard {
@@ -160,7 +163,7 @@ struct InstrumentCatalogView<Actions: View>: View {
                             }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .mainPageColumn()
                 }
                 .scrollEdgeEffectStyle(.hard, for: .top)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
