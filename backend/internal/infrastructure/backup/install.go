@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -125,6 +126,9 @@ func openVerifiedBackupDatabase(ctx context.Context, path string) (*sqlite.DB, e
 	}
 	if err := db.VerifyWealthReportArchive(ctx); err != nil {
 		_ = db.Close()
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
+		}
 		return nil, &domain.Error{Code: domain.ErrBackupIntegrityFailed, Field: "report", Message: "wealth report archive failed integrity verification"}
 	}
 	return db, nil

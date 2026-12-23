@@ -2,6 +2,7 @@ package sqlite_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/backup"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
 func reportLedger(t *testing.T) (*sqlite.DB, *sqlite.Repository, domain.WealthReportCandidate) {
@@ -412,5 +414,185 @@ func TestWealthReportArchiveRejectsDamagedBackupBeforeSwap(t *testing.T) {
 				t.Fatalf("existing ledger replaced: %v", err)
 			}
 		})
+	}
+}
+
+func TestWealthReportArchiveFoldedConfigurationWrites(t *testing.T) {
+	ctx := t.Context()
+	db, r, c := reportLedger(t)
+	if _, err := db.SQL.ExecContext(ctx, `INSERT INTO history_snapshot_state(household_id,updated_at,resolver_policy_version) SELECT id,updated_at,'v1' FROM households`); err != nil {
+		t.Fatal(err)
+	}
+	cfg := sqlite.NewConfigurationRepository(db)
+	store := settings.NewStore(filepath.Join(t.TempDir(), "prefs.json"))
+	if err := store.Attach(cfg); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	c.Source, err = r.WealthReportSource(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishReport(t, r, c, 1, true)
+	// Record a dated manual FX quote so saved.Changes holds a proven impact.
+	if _, err := db.SQL.ExecContext(ctx, `INSERT INTO fx_quotes(id, household_id,base_currency,quote_currency,rate,source_kind,source_key,quoted_at,created_at)
+		SELECT '00000000-0000-4000-8000-000000004010',id,'SGD','CNY','5','manual','manual','2026-11-09T00:00:00Z','2026-11-09T00:00:00Z' FROM households`); err != nil {
+		t.Fatal(err)
+	}
+	// Publish a second report after the FX quote; this establishes a fresh
+	// report AND folds the FX impact into saved.Changes for the first report.
+	fresh := c
+	fresh.Key = "month/2026-11"
+	fresh.Source, err = r.WealthReportSource(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishReport(t, r, fresh, 1, true)
+	sourceBefore, err := r.WealthReportSource(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Non-financial configuration writes must fold without invalidating fresh
+	// reports or wiping saved.Changes for older reports.
+	for _, op := range []struct {
+		name string
+		fn   func() error
+	}{
+		{"mcp.operation insert", func() error { return cfg.SaveConfiguration("mcp.operation.op1", []byte(`{"id":"op1","status":"pending"}`)) }},
+		{"mcp.operation update", func() error { return cfg.SaveConfiguration("mcp.operation.op1", []byte(`{"id":"op1","status":"succeeded"}`)) }},
+		{"mcp.operation identical", func() error { return cfg.SaveConfiguration("mcp.operation.op1", []byte(`{"id":"op1","status":"succeeded"}`)) }},
+		{"mcp.connection insert", func() error { return cfg.SaveConfiguration(settings.MCPConnectionKey, []byte(`{"enabled":true}`)) }},
+		{"mcp.connection identical", func() error { return cfg.SaveConfiguration(settings.MCPConnectionKey, []byte(`{"enabled":true}`)) }},
+		{"mcp.connection update", func() error { return cfg.SaveConfiguration(settings.MCPConnectionKey, []byte(`{"enabled":false}`)) }},
+		{"coingecko api key", func() error {
+			prefs, err := store.Load()
+			if err != nil {
+				return err
+			}
+			prefs.CoinGeckoAPIKey = "cg-secret-key"
+			return store.Save(prefs)
+		}},
+		{"mcp.operation delete", func() error { return cfg.DeleteConfiguration("mcp.operation.op1") }},
+		{"mcp.operation delete missing", func() error { return cfg.DeleteConfiguration("mcp.operation.missing") }},
+		{"mcp.connection delete", func() error { return cfg.DeleteConfiguration(settings.MCPConnectionKey) }},
+	} {
+		if err := op.fn(); err != nil {
+			t.Fatalf("%s: %v", op.name, err)
+		}
+		gotSource, err := r.WealthReportSource(ctx)
+		if err != nil || gotSource != sourceBefore {
+			t.Fatalf("%s changed report source: got %+v, want %+v (%v)", op.name, gotSource, sourceBefore, err)
+		}
+		gotFresh, err := r.ReadWealthReport(ctx, fresh.Key, 0)
+		if err != nil || gotFresh.Stale {
+			t.Fatalf("%s invalidated fresh report: stale=%t err=%v", op.name, gotFresh.Stale, err)
+		}
+		gotOld, err := r.ReadWealthReport(ctx, c.Key, 0)
+		if err != nil || !gotOld.Stale || gotOld.Impact != (domain.WealthReportImpact{FX: "2026-11-09"}) {
+			t.Fatalf("%s damaged impact chain: stale=%t impact=%+v err=%v", op.name, gotOld.Stale, gotOld.Impact, err)
+		}
+	}
+	// A valuation-affecting settings edit must NOT fold.
+	prefs, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs.QuoteCacheTTL = settings.QuoteCacheTTL1h
+	if err := store.Save(prefs); err != nil {
+		t.Fatal(err)
+	}
+	gotFresh, err := r.ReadWealthReport(ctx, fresh.Key, 0)
+	if err != nil || !gotFresh.Stale || gotFresh.Impact != (domain.WealthReportImpact{}) {
+		t.Fatalf("valuation settings edit was mistakenly folded: stale=%t impact=%+v err=%v", gotFresh.Stale, gotFresh.Impact, err)
+	}
+}
+
+func TestWealthReportImpactDelayedDateCorrection(t *testing.T) {
+	ctx := t.Context()
+	db, r, c := reportLedger(t)
+	exec := func(stmt string) {
+		t.Helper()
+		if _, err := db.SQL.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO history_snapshot_state(household_id,updated_at,resolver_policy_version) SELECT id,updated_at,'v1' FROM households`)
+	exec(`INSERT INTO accounts(id,household_id,name,account_type,balance_sheet_role,tracking_mode,default_currency,icon_key,created_at,updated_at)
+		SELECT '00000000-0000-4000-8000-000000000020',id,'Bank','bank_account','asset','balance','CNY','bank','2026-10-01T00:00:00Z','2026-10-01T00:00:00Z' FROM households`)
+	exec(`INSERT INTO activities(id,household_id,kind,reason,effective_at,effective_local_date,created_at)
+		SELECT '00000000-0000-4000-8000-000000000101',id,'cash_in','income','2026-10-05T00:00:00Z','2026-10-05','2026-10-05T00:00:00Z' FROM households`)
+	exec(`INSERT INTO account_values(id,account_id,value_kind,amount,currency,effective_at,created_at,projection_kind)
+		VALUES('00000000-0000-4000-8000-000000000201','00000000-0000-4000-8000-000000000020','balance','100','CNY','2026-10-05T00:00:00Z','2026-10-05T00:00:00Z','event')`)
+	exec(`INSERT INTO account_values(id,account_id,value_kind,amount,currency,effective_at,created_at,projection_kind)
+		VALUES('00000000-0000-4000-8000-000000000202','00000000-0000-4000-8000-000000000020','balance','150','CNY','2026-10-10T00:00:00Z','2026-10-10T00:00:00Z','event')`)
+
+	var err error
+	c.Source, err = r.WealthReportSource(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishReport(t, r, c, 1, true)
+	// Delayed-date correction moves original at D1=2026-10-05 to D2=2026-10-20,
+	// with replay projections rewritten on dates in [D1, D2).
+	exec(`INSERT INTO activities(id,household_id,kind,reason,effective_at,effective_local_date,created_at,reverses_activity_id,correction_group_id)
+		SELECT '00000000-0000-4000-8000-000000000102',id,'reversal','correction','2026-10-20T00:00:00Z','2026-10-20','2026-10-20T00:00:00Z','00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000301' FROM households`)
+	exec(`INSERT INTO activities(id,household_id,kind,reason,effective_at,effective_local_date,created_at,correction_group_id)
+		SELECT '00000000-0000-4000-8000-000000000103',id,'cash_in','income','2026-10-20T00:00:00Z','2026-10-20','2026-10-20T00:00:00Z','00000000-0000-4000-8000-000000000301' FROM households`)
+	exec(`INSERT INTO activity_correction_groups(id,household_id,original_activity_id,replacement_activity_id,created_at)
+		SELECT '00000000-0000-4000-8000-000000000301',id,'00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000103','2026-10-20T00:00:00Z' FROM households`)
+	exec(`UPDATE account_values SET amount='50', projection_kind='replay' WHERE id='00000000-0000-4000-8000-000000000202'`)
+	exec(`UPDATE account_values SET amount='0', projection_kind='replay' WHERE id='00000000-0000-4000-8000-000000000201'`)
+
+	got, err := r.ReadWealthReport(ctx, c.Key, 0)
+	if err != nil || !got.Stale || got.Impact != (domain.WealthReportImpact{Activity: "2026-10-05"}) {
+		t.Fatalf("delayed-date correction lost impact chain: stale=%t impact=%+v err=%v", got.Stale, got.Impact, err)
+	}
+	// A replay projection earlier than D1 must still fall back to unverified.
+	exec(`INSERT INTO account_values(id,account_id,value_kind,amount,currency,effective_at,created_at,projection_kind)
+		VALUES('00000000-0000-4000-8000-000000000203','00000000-0000-4000-8000-000000000020','balance','10','CNY','2026-10-02T00:00:00Z','2026-10-02T00:00:00Z','replay')`)
+	got, err = r.ReadWealthReport(ctx, c.Key, 0)
+	if err != nil || !got.Stale || got.Impact != (domain.WealthReportImpact{}) {
+		t.Fatalf("projection earlier than D1 was not rejected: stale=%t impact=%+v err=%v", got.Stale, got.Impact, err)
+	}
+}
+
+func TestWealthReportIndexesBatchedQuery(t *testing.T) {
+	ctx := t.Context()
+	_, r, c := reportLedger(t)
+	publishReport(t, r, c, 1, true)
+	second := c
+	second.Key = "month/2026-11"
+	publishReport(t, r, second, 1, true)
+
+	empty, err := r.WealthReportIndexes(ctx, nil)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("empty keys: %+v %v", empty, err)
+	}
+	got, err := r.WealthReportIndexes(ctx, []string{c.Key, "month/2026-09", second.Key, c.Key})
+	if err != nil || len(got) != 2 || got[c.Key].Version != 1 || got[second.Key].Version != 1 {
+		t.Fatalf("batched indexes mismatch: %+v %v", got, err)
+	}
+}
+
+func TestBackupVerificationPreservesContextCancellation(t *testing.T) {
+	ctx := t.Context()
+	db, r, c := reportLedger(t)
+	publishReport(t, r, c, 1, true)
+	snapshot := filepath.Join(t.TempDir(), "snapshot.db")
+	if err := db.SnapshotTo(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, _, err := backup.NewRuntime().InspectDatabase(canceled, snapshot); !errors.Is(err, context.Canceled) {
+		t.Fatalf("InspectDatabase masked context.Canceled: %v", err)
+	}
+	if err := backup.VerifyExtractedDatabase(canceled, snapshot); !errors.Is(err, context.Canceled) {
+		t.Fatalf("VerifyExtractedDatabase masked context.Canceled: %v", err)
+	}
+	expired, cancelDeadline := context.WithDeadline(ctx, time.Now().Add(-time.Second))
+	defer cancelDeadline()
+	if _, _, err := backup.NewRuntime().InspectDatabase(expired, snapshot); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("InspectDatabase masked context.DeadlineExceeded: %v", err)
 	}
 }

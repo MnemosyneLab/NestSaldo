@@ -1,9 +1,11 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
@@ -25,51 +27,71 @@ func (r *ConfigurationRepository) LoadConfiguration(key string) ([]byte, bool, e
 	}
 	return data, err == nil, err
 }
+func isFoldableMCPConfigKey(key string) bool {
+	return key == settings.MCPConnectionKey || strings.HasPrefix(key, settings.MCPOperationKeyPrefix)
+}
+
 func (r *ConfigurationRepository) SaveConfiguration(key string, value []byte) error {
 	if r.database == nil || r.database.SQL == nil {
 		return sql.ErrConnDone
 	}
 	const upsert = "INSERT INTO app_configuration(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
-	if key != settings.DurableSettingsKey {
+	if key != settings.DurableSettingsKey && !isFoldableMCPConfigKey(key) {
 		_, err := r.database.SQL.Exec(upsert, key, string(value))
 		return err
 	}
 	ctx := context.Background()
-	return r.database.WithTx(ctx, func(tx *sql.Tx) error {
-		// An opt-in must not turn every saved period stale or obscure a
-		// pending backfill. Only fold an exact scheduling-only delta.
-		var prior []byte
-		err := tx.QueryRowContext(ctx, `SELECT value FROM app_configuration
-			WHERE key=? AND EXISTS (SELECT 1 FROM app_configuration WHERE key=?)`, key, reportAnchorKey).Scan(&prior)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
+	var shouldFold func(tx *sql.Tx) (bool, error)
+	if key == settings.DurableSettingsKey {
+		// An opt-in or credential edit must not turn every saved period stale or
+		// obscure a pending backfill. Only fold exact non-valuation deltas.
+		shouldFold = func(tx *sql.Tx) (bool, error) {
+			var prior []byte
+			err := tx.QueryRowContext(ctx, "SELECT value FROM app_configuration WHERE key=?", key).Scan(&prior)
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, nil
+			}
+			if err != nil {
+				return false, err
+			}
+			return settings.OnlyNonFinancialSettingsChanged(prior, value), nil
 		}
-		var state, saved reportAnchor
-		if prior != nil && settings.OnlyReportAutomationChanged(prior, value) {
-			state, saved, err = reportRevision(ctx, tx)
-			if err != nil {
-				return err
-			}
-			state, err = withReportImpact(ctx, tx, state, saved)
-			if err != nil {
-				return err
-			}
+	}
+	return r.database.withFoldedReportAnchor(ctx, shouldFold, func(tx *sql.Tx) (bool, error) {
+		var prior []byte
+		err := tx.QueryRowContext(ctx, "SELECT value FROM app_configuration WHERE key=?", key).Scan(&prior)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, err
+		}
+		if err == nil && bytes.Equal(prior, value) {
+			return false, nil
 		}
 		if _, err := tx.ExecContext(ctx, upsert, key, string(value)); err != nil {
-			return err
+			return false, err
 		}
-		if saved.Physical != 0 {
-			return advanceReportAnchor(ctx, tx, state)
-		}
-		return nil
+		return true, nil
 	})
 }
 func (r *ConfigurationRepository) DeleteConfiguration(key string) error {
 	if r.database == nil || r.database.SQL == nil {
 		return sql.ErrConnDone
 	}
-	_, err := r.database.SQL.Exec("DELETE FROM app_configuration WHERE key = ?", key)
-	return err
+	if !isFoldableMCPConfigKey(key) {
+		_, err := r.database.SQL.Exec("DELETE FROM app_configuration WHERE key = ?", key)
+		return err
+	}
+	ctx := context.Background()
+	return r.database.withFoldedReportAnchor(ctx, nil, func(tx *sql.Tx) (bool, error) {
+		res, err := tx.ExecContext(ctx, "DELETE FROM app_configuration WHERE key = ?", key)
+		if err != nil {
+			return false, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return false, err
+		}
+		return n > 0, nil
+	})
 }
 
 // RecentOperationSummaries reads receipt metadata in one query. Timestamps

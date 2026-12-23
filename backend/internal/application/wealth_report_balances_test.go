@@ -412,3 +412,38 @@ func TestWealthReportBalancesConfirmedManualPriceWithUnverifiedFX(t *testing.T) 
 	ambiguous := wealthBalances(t, input, "2026-08-02")
 	requireWealthAmount(t, ambiguous.Currencies[0].Closing.NetWorth, "SGD", "100", "ok", true)
 }
+
+func TestWealthReportBalancesSkipsNonexistentCivilDate(t *testing.T) {
+	t.Parallel()
+	id := domain.NewHouseholdID()
+	bank := analysisAccount(id, "CNY", domain.TrackingBalance, domain.RoleAsset)
+	input := wealthBalanceFixture(t, bank)
+	input.Origin.Timezone = "Pacific/Apia"
+	input.Origin.StartedAt = time.Date(2011, 12, 20, 0, 0, 0, 0, time.UTC)
+	input.Snapshots = []domain.DailyValuationSnapshot{
+		wealthClose("2011-12-28", wealthItem(bank, "CNY", "100", "100")),
+		wealthClose("2011-12-29", wealthItem(bank, "CNY", "110", "110")),
+		// Pacific/Apia skipped 2011-12-30 entirely when crossing the International Date Line.
+		wealthClose("2011-12-31", wealthItem(bank, "CNY", "125", "125")),
+	}
+	query := analysisBaseQuery(domain.ValuationBase)
+	query.From, query.To = "2011-12-29", "2011-12-31"
+	report, err := buildWealthReportBalances(t.Context(), input, query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Household.Trend) != 3 {
+		t.Fatalf("expected 3 aligned trend slots, got %d", len(report.Household.Trend))
+	}
+	if report.Household.Trend[1].Date != "2011-12-30" || report.Household.Trend[1].NetWorth.Status != string(domain.CompletenessUnavailable) {
+		t.Fatalf("expected skipped date slot to remain aligned and unavailable, got %+v", report.Household.Trend[1])
+	}
+	requireWealthAmount(t, report.Household.Opening.NetWorth, "CNY", "100", "ok", false)
+	requireWealthAmount(t, report.Household.Closing.NetWorth, "CNY", "125", "ok", false)
+	requireWealthAmount(t, report.Household.Change.NetWorth, "CNY", "25", "ok", false)
+	for _, src := range report.Sources {
+		if src.Reason == "snapshot" {
+			t.Fatalf("nonexistent civil date produced phantom missing-snapshot source: %+v", src)
+		}
+	}
+}

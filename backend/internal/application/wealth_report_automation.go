@@ -3,10 +3,12 @@ package application
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
@@ -18,21 +20,54 @@ type WealthReportSweep struct {
 	weekStart      string
 	create, update bool
 
-	today   string
-	source  domain.WealthReportSource
-	through string
-	window  []WealthReportPeriod
-	retry   bool
+	today       string
+	source      domain.WealthReportSource
+	through     string
+	window      []WealthReportPeriod
+	windowIndex map[string]domain.WealthReportRecord
+	indexSource domain.WealthReportSource
+	retry       bool
+	permanent   bool
+	deferred    bool
+	lastPeriod  string
 }
 
 func (s *Service) NewWealthReportSweep(p settings.Settings) *WealthReportSweep {
-	return &WealthReportSweep{app: s, weekStart: p.WeekStart, create: p.AutoGenerateReports, update: p.AutoUpdateReports}
+	weekStart := p.WeekStart
+	if weekStart == "" {
+		weekStart = settings.WeekStartMonday
+	}
+	return &WealthReportSweep{app: s, weekStart: weekStart, create: p.AutoGenerateReports, update: p.AutoUpdateReports}
+}
+
+// LastPeriod returns the calendar period key attempted by the most recent Step.
+func (w *WealthReportSweep) LastPeriod() string { return w.lastPeriod }
+
+// DeferredRetry reports that the pass just completed with earlier transient
+// failures queued for retry, so the caller should back off before restarting.
+func (w *WealthReportSweep) DeferredRetry() bool { return w.deferred }
+
+func isPermanentReportError(err error) bool {
+	var problem *domain.Error
+	if !errors.As(err, &problem) {
+		return false
+	}
+	switch problem.Code {
+	case domain.ErrIntegrity, domain.ErrDecimalOverflow:
+		return true
+	case domain.ErrValidation:
+		return problem.Field != ""
+	default:
+		return false
+	}
 }
 
 // Step checks at most one window and publishes at most one closed report.
 // Hold the gate for selection and publication, never across background
 // calculation. Recheck eligibility at commit in case a manual request won.
 func (w *WealthReportSweep) Step(ctx context.Context) (published, more bool, err error) {
+	w.lastPeriod = ""
+	w.deferred = false
 	if !w.create && !w.update {
 		return false, false, nil
 	}
@@ -57,9 +92,9 @@ func (w *WealthReportSweep) Step(ctx context.Context) (published, more bool, err
 		// token. A later write then starts another pass when this one drains
 		// instead of repeatedly sending a busy ledger back to the newest week.
 		idle := len(w.window) == 0 && w.through == ""
-		if c.Today != w.today || (idle && w.update && source != w.source) {
+		if c.Today != w.today || (idle && (w.update || w.permanent) && source != w.source) {
 			w.today, w.source = c.Today, source
-			w.window, w.through, w.retry = nil, "", false
+			w.window, w.windowIndex, w.through, w.retry, w.permanent = nil, nil, "", false, false
 			if c.Today > c.OriginDate {
 				today, _ := time.Parse(time.DateOnly, c.Today)
 				w.through = today.AddDate(0, 0, -1).Format(time.DateOnly)
@@ -70,43 +105,67 @@ func (w *WealthReportSweep) Step(ctx context.Context) (published, more bool, err
 			if err != nil {
 				return err
 			}
-			w.window, w.through = window, next
+			w.window, w.through, w.windowIndex = window, next, nil
 		}
 		if len(w.window) == 0 {
 			return nil
 		}
-		id, err = w.selectNext(ctx, repo)
+		id, err = w.selectNext(ctx, repo, source)
 		return err
 	})
 	if err == nil && id != "" {
+		w.lastPeriod = id
 		result, generateErr := w.app.generateReportWithRetry(ctx, repo, id, false, w)
 		published, err = result.Version != 0, generateErr
+		if published && w.windowIndex != nil {
+			if summary, marshalErr := jsoncodec.Marshal(wealthReportSummary{
+				Policy:  result.Policy,
+				Closing: result.Balances.Household.Closing.NetWorth,
+				Change:  result.Balances.Household.Change.NetWorth,
+			}); marshalErr == nil {
+				w.windowIndex[id] = domain.WealthReportRecord{
+					Key: id, Version: result.Version, Versions: result.Versions,
+					Summary: summary, Stale: result.Stale,
+				}
+			}
+		}
 	}
 	// Move past a failed period so it cannot starve other reports. Revisit
-	// failures on a later pass, even if the source token is unchanged.
-	w.retry = w.retry || err != nil
+	// transient failures on a later pass; permanent data errors wait until the
+	// ledger source or calendar day changes so the worker does not spin.
+	if err != nil {
+		if isPermanentReportError(err) {
+			w.permanent = true
+		} else {
+			w.retry = true
+		}
+	}
 	more = len(w.window) != 0 || w.through != ""
 	if !more && w.retry {
 		w.today = ""
+		w.deferred = true
 	}
 	return published, more, err
 }
 
-func (w *WealthReportSweep) selectNext(ctx context.Context, repo wealthReportArchive) (string, error) {
-	keys := make([]string, len(w.window))
-	for i, p := range w.window {
-		keys[i] = p.ID
-	}
-	records, err := repo.WealthReportIndexes(ctx, keys)
-	if err != nil {
-		// Revisit an unreadable window next pass without blocking older ones.
-		w.window = nil
-		return "", err
+func (w *WealthReportSweep) selectNext(ctx context.Context, repo wealthReportArchive, source domain.WealthReportSource) (string, error) {
+	if w.windowIndex == nil || w.indexSource != source {
+		keys := make([]string, len(w.window))
+		for i, p := range w.window {
+			keys[i] = p.ID
+		}
+		records, err := repo.WealthReportIndexes(ctx, keys)
+		if err != nil {
+			// Revisit an unreadable window next pass without blocking older ones.
+			w.window, w.windowIndex = nil, nil
+			return "", err
+		}
+		w.windowIndex, w.indexSource = records, source
 	}
 	for len(w.window) > 0 {
 		p := w.window[0]
 		w.window = w.window[1:]
-		needed, err := w.needsReport(p, records)
+		needed, err := w.needsReport(p, w.windowIndex)
 		if err != nil {
 			return "", err
 		}
@@ -114,6 +173,7 @@ func (w *WealthReportSweep) selectNext(ctx context.Context, repo wealthReportArc
 			return p.ID, nil
 		}
 	}
+	w.windowIndex = nil
 	return "", nil
 }
 

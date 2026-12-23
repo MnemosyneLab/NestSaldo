@@ -1,7 +1,9 @@
 package application
 
 import (
+	"reflect"
 	"testing"
+	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
@@ -77,5 +79,79 @@ func TestWealthReportMetricComparisonGuards(t *testing.T) {
 	h.Months[2].Savings = nil
 	if err := h.averages(); err != nil || h.AverageSavings != nil || h.AverageInvestmentReturn != nil || h.AverageChange == nil || h.AverageChange.Amount != "0.0001" {
 		t.Fatal(h, err)
+	}
+}
+
+func TestWealthReportLightweightMonthlyHistoryMatchesFull(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, _, owner, now := overviewFixture(t)
+	cny := overviewAccount(t, s, owner, "CNY Bank", "bank_account", "asset", "balance", "CNY", "1000").Account
+	usd := overviewAccount(t, s, owner, "USD Bank", "bank_account", "asset", "balance", "USD", "100").Account
+	if _, err := s.fixtureSetFXPreference(ctx, "USD", "CNY", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AppendManualFXQuote(ctx, "USD", "CNY", "7", "2026-08-01T00:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = time.Date(2026, 8, 5, 10, 0, 0, 0, time.UTC)
+	if _, err := s.RecordChange(ctx, domain.MoneyAddedInput{
+		HouseholdID: cny.HouseholdID, AccountID: cny.ID, Amount: mustMoney(t, "250", "CNY"),
+		Reason: domain.ReasonIncome, EffectiveAt: *now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordChange(ctx, domain.MoneyRemovedInput{
+		HouseholdID: usd.HouseholdID, AccountID: usd.ID, Amount: mustMoney(t, "10", "USD"),
+		Reason: domain.ReasonExpense, EffectiveAt: *now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	*now = time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)
+	p := WealthReportPeriod{Kind: "month", From: "2026-08-01", To: "2026-08-31", OpeningDate: "2026-07-31"}
+	input, err := s.analysisService().loadInputs(ctx, p.query())
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc, err := time.LoadLocation("UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence := reportDisplayEvidence(input, loc)
+	history, err := s.reportAccountHistory(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := history.analysisScope(input, p, loc)
+	full, err := referenceValues(ctx, input, p, true, scope, &evidence, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	light, err := referenceValues(ctx, input, p, false, scope, &evidence, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"change", "savings", "investmentReturn"} {
+		if light.household[key] != full.household[key] {
+			t.Fatalf("metric %s mismatch: light=%q full=%q", key, light.household[key], full.household[key])
+		}
+	}
+	if len(light.currencies) != 0 {
+		t.Fatalf("lightweight mode should skip native currencies, got %+v", light.currencies)
+	}
+	// Verify householdOnly balances also skip Sources and Currencies while matching Household.
+	bLight, err := projectWealthReportBalancesWithOptions(ctx, input, p.query(), wealthBalanceOptions{evidence: &evidence, householdOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bFull, err := projectWealthReportBalancesWithOptions(ctx, input, p.query(), wealthBalanceOptions{evidence: &evidence})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bLight.Sources) != 0 || len(bLight.Currencies) != 0 || !reflect.DeepEqual(bLight.Household, bFull.Household) {
+		t.Fatalf("householdOnly balances diverged: sources=%d currencies=%d", len(bLight.Sources), len(bLight.Currencies))
 	}
 }

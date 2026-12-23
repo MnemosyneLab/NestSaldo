@@ -304,19 +304,34 @@ func periodWindow(input AnalysisInputs, p WealthReportPeriod, loc *time.Location
 	return window
 }
 
-func referenceValues(ctx context.Context, input AnalysisInputs, p WealthReportPeriod, native bool, scope reportAnalysisScope) (reportPeriodValues, error) {
+func referenceValues(ctx context.Context, input AnalysisInputs, p WealthReportPeriod, native bool, scope reportAnalysisScope, evidence *snapshotDisplayEvidence, loc *time.Location) (reportPeriodValues, error) {
 	q := p.query()
-	b, err := buildWealthReportBalances(ctx, input, q)
+	b, err := projectWealthReportBalancesWithOptions(ctx, input, q, wealthBalanceOptions{
+		evidence:      evidence,
+		householdOnly: !native,
+	})
 	if err != nil {
 		return reportPeriodValues{}, err
 	}
-	a, err := buildWealthReportAnalysis(ctx, input, q, b.Household.Change.NetWorth, scope)
+	a, err := buildWealthReportAnalysisWithOptions(ctx, input, q, b.Household.Change.NetWorth, scope, wealthAnalysisOptions{
+		evidence:    evidence,
+		location:    loc,
+		summaryOnly: !native,
+	})
 	if err != nil {
 		return reportPeriodValues{}, err
 	}
 	var rows []WealthReportNativeAnalysis
 	if native {
-		rows, err = buildWealthReportNative(ctx, input, q, b, scope)
+		var exchanges []WealthReportExchange
+		if len(scope.mismatch) == 0 {
+			exchanges = a.Exchanges
+		}
+		rows, err = buildWealthReportNativeWithOptions(ctx, input, q, b, scope, wealthNativeOptions{
+			evidence:  evidence,
+			exchanges: exchanges,
+			location:  loc,
+		})
 		if err != nil {
 			return reportPeriodValues{}, err
 		}
@@ -334,7 +349,7 @@ func (s *Service) reportPeriodHistory(ctx context.Context, c reportCalendar, bod
 	current := reportValues(body.Balances, body.Analysis, body.NativeAnalysis)
 	// An inactive current period may not have loaded account history.
 	// Share the observations but check only the effects in each window.
-	reference := func(input AnalysisInputs, p WealthReportPeriod, native bool) (reportPeriodValues, error) {
+	reference := func(input AnalysisInputs, p WealthReportPeriod, native bool, evidence *snapshotDisplayEvidence) (reportPeriodValues, error) {
 		if accounts == nil && len(input.Activities) > 0 {
 			history, err := s.reportAccountHistory(ctx, input)
 			if err != nil {
@@ -342,9 +357,10 @@ func (s *Service) reportPeriodHistory(ctx context.Context, c reportCalendar, bod
 			}
 			accounts = history
 		}
-		return referenceValues(ctx, input, p, native, accounts.analysisScope(input, p, c.location))
+		return referenceValues(ctx, input, p, native, accounts.analysisScope(input, p, c.location), evidence, c.location)
 	}
 	var history AnalysisInputs
+	var historyEvidence *snapshotDisplayEvidence
 	cache := map[string]reportPeriodValues{}
 	if len(months) > 0 {
 		q := months[0].query()
@@ -353,11 +369,13 @@ func (s *Service) reportPeriodHistory(ctx context.Context, c reportCalendar, bod
 		if err != nil {
 			return err
 		}
+		shared := reportDisplayEvidence(history, c.location)
+		historyEvidence = &shared
 		h := &WealthReportMonthlyHistory{}
 		base := domain.CurrencyCode(body.Balances.Household.Currency)
 		for i, month := range months {
 			fullRef := !body.Period.Preview && (i == len(months)-1 || len(months) == 12 && i == 0)
-			values, err := reference(periodWindow(history, month, c.location), month, fullRef)
+			values, err := reference(periodWindow(history, month, c.location), month, fullRef, historyEvidence)
 			if err != nil {
 				return err
 			}
@@ -377,15 +395,19 @@ func (s *Service) reportPeriodHistory(ctx context.Context, c reportCalendar, bod
 		prior, ok := cache[ref.period.ID]
 		if !ok {
 			var input AnalysisInputs
+			var evidence *snapshotDisplayEvidence
 			if len(months) > 0 {
 				input = periodWindow(history, ref.period, c.location)
+				evidence = historyEvidence
 			} else {
 				input, err = analysis.loadInputs(ctx, ref.period.query())
 				if err != nil {
 					return err
 				}
+				shared := reportDisplayEvidence(input, c.location)
+				evidence = &shared
 			}
-			prior, err = reference(input, ref.period, true)
+			prior, err = reference(input, ref.period, true, evidence)
 			if err != nil {
 				return err
 			}

@@ -44,7 +44,7 @@ func highlightSeries(t *testing.T, calendar reportCalendar, id, initial string, 
 func reportHighlights(t *testing.T, calendar reportCalendar, p WealthReportPeriod, balances WealthReportBalances) WealthReportHighlights {
 	t.Helper()
 	input := AnalysisInputs{Origin: domain.HistoryOrigin{Timezone: calendar.Timezone}}
-	out, err := buildWealthReportHighlights(t.Context(), input, p, balances, WealthReportAnalysis{})
+	out, err := buildWealthReportHighlights(t.Context(), input, p, balances)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,11 +172,11 @@ func TestWealthReportHighlightsRejectInvalidInput(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := buildWealthReportHighlights(ctx, AnalysisInputs{}, p, series, WealthReportAnalysis{}); !errors.Is(err, context.Canceled) {
+	if _, err := buildWealthReportHighlights(ctx, AnalysisInputs{}, p, series); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	series.Household.Trend[1].NetWorth.Currency = "USD"
-	if _, err := buildWealthReportHighlights(t.Context(), AnalysisInputs{}, p, series, WealthReportAnalysis{}); err == nil {
+	if _, err := buildWealthReportHighlights(t.Context(), AnalysisInputs{}, p, series); err == nil {
 		t.Fatal("mixed daily closing currencies")
 	}
 }

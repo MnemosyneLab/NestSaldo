@@ -72,7 +72,11 @@ func highlightDay(date time.Time, net WealthReportAmount, currency domain.Curren
 
 // Read only the projected amounts that will be published. Differences of
 // these exact decimals telescope across daily, monthly and quarterly cutoffs.
-func buildWealthReportHighlights(ctx context.Context, input AnalysisInputs, period WealthReportPeriod, balances WealthReportBalances, _ WealthReportAnalysis) (WealthReportHighlights, error) {
+func buildWealthReportHighlights(ctx context.Context, input AnalysisInputs, period WealthReportPeriod, balances WealthReportBalances) (WealthReportHighlights, error) {
+	return buildWealthReportHighlightsInLocation(ctx, input, period, balances, nil)
+}
+
+func buildWealthReportHighlightsInLocation(ctx context.Context, input AnalysisInputs, period WealthReportPeriod, balances WealthReportBalances, loc *time.Location) (WealthReportHighlights, error) {
 	out := WealthReportHighlights{TopDays: []WealthReportPoint{}, Months: []WealthReportContribution{}, Quarters: []WealthReportContribution{}}
 	if err := ctx.Err(); err != nil {
 		return out, err
@@ -81,9 +85,11 @@ func buildWealthReportHighlights(ctx context.Context, input AnalysisInputs, peri
 	if err != nil {
 		return out, err
 	}
-	loc, err := displayLedgerLocation(&input.Origin)
-	if err != nil {
-		return out, err
+	if loc == nil {
+		loc, err = displayLedgerLocation(&input.Origin)
+		if err != nil {
+			return out, err
+		}
 	}
 	series := balances.Household
 	if len(series.Trend) != count {

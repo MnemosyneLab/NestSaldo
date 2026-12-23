@@ -31,6 +31,10 @@ func computeAnalysisForValuationUniverse(input AnalysisInputs, query domain.Anal
 }
 
 func computeAnalysisForValuationUniverseContext(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, investmentOnly bool) (domain.PeriodAnalysisResult, error) {
+	return computeAnalysisForValuationUniverseWithEvidence(ctx, input, query, investmentOnly, nil)
+}
+
+func computeAnalysisForValuationUniverseWithEvidence(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, investmentOnly bool, sharedEvidence *snapshotDisplayEvidence) (domain.PeriodAnalysisResult, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.PeriodAnalysisResult{}, err
 	}
@@ -62,7 +66,12 @@ func computeAnalysisForValuationUniverseContext(ctx context.Context, input Analy
 	universe.activityPresence = make(map[componentActivityKey]bool)
 	universe.activityChecked = make(map[componentActivityKey]bool)
 	universe.indexStampedQuotes(input)
-	universe.displayEvidence = newSnapshotDisplayEvidence(domain.HistoricalSnapshotBatch{Portfolio: input.Portfolio, InstrumentQuoteFacts: input.InstrumentQuotes, FXQuoteFacts: input.FXQuotes}, time.Time{}, 12*time.Hour)
+	if sharedEvidence != nil {
+		universe.displayEvidence = *sharedEvidence
+		universe.displayEvidence.marketDate = ""
+	} else {
+		universe.displayEvidence = newSnapshotDisplayEvidence(domain.HistoricalSnapshotBatch{Portfolio: input.Portfolio, InstrumentQuoteFacts: input.InstrumentQuotes, FXQuoteFacts: input.FXQuotes}, time.Time{}, 12*time.Hour)
+	}
 	universe.displayEvidence.ledgerLocation = location
 	universe.displayEvidence.balances = make(map[balanceDisplayKey]balanceDisplayValue)
 	valuationComponents := universe.context.Universe.Components

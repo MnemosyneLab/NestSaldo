@@ -215,8 +215,12 @@ func buildWealthReportEvents(ctx context.Context, input AnalysisInputs, period W
 			if err != nil {
 				return nil, err
 			}
+			baseView, err := rationalMoneyView(value, h.BaseCurrency)
+			if err != nil {
+				return nil, err
+			}
 			row.FXID = q.ID.String()
-			row.Base = &domain.MoneyView{Amount: decimalAtMoneyBoundary(value).String(), Currency: h.BaseCurrency}
+			row.Base = &baseView
 		}
 		if row.Base == nil {
 			unpriced = unpriced.add(row, a.EffectiveAt, new(big.Rat))
@@ -262,6 +266,7 @@ func reportMilestones(ctx context.Context, loc *time.Location, period WealthRepo
 	var positive, threshold, cleared *WealthReportMilestone
 	var prevNet, prevDebt wealthHighlightDay
 	netOK, debtOK := true, true
+	hadDebt := false
 	next := decimal.NewFromInt(10_000)
 	for i := -1; i < count; i++ {
 		if err := ctx.Err(); err != nil {
@@ -311,20 +316,48 @@ func reportMilestones(ctx context.Context, loc *time.Location, period WealthRepo
 				next = next.Shift(1)
 			}
 		}
-		if debtOK && cleared == nil && prevDebt.verified && prevDebt.value.IsPositive() && debt.value.IsZero() {
-			// A nonzero foreign balance can round to zero in the base currency.
+		// Track nonzero liabilities across both household and verified native
+		// currency series so a small foreign balance that rounds to zero in the
+		// base currency keeps debt outstanding until it actually reaches zero.
+		hasDebt := debt.verified && debt.value.IsPositive()
+		if debtOK {
 			for _, native := range balances.Currencies {
-				if i >= len(native.Trend) || native.Trend[i].Date != row.Date {
+				var nativeRow WealthReportBalance
+				if i == -1 {
+					nativeRow = native.Opening
+				} else if i >= len(native.Trend) {
+					debtOK = false
+					break
+				} else {
+					nativeRow = native.Trend[i]
+				}
+				if nativeRow.Date != row.Date {
 					debtOK = false
 					break
 				}
-				v := native.Trend[i].Liabilities
-				if v.Status != "ok" || v.Estimated || v.Amount != "0" {
+				v := nativeRow.Liabilities
+				if v.Status != string(domain.CompletenessOK) || v.Estimated {
 					debtOK = false
 					break
+				}
+				nativeDebt, err := highlightDay(day, v, domain.CurrencyCode(native.Currency))
+				if err != nil {
+					return nil, err
+				}
+				if !nativeDebt.verified || nativeDebt.value.IsNegative() {
+					debtOK = false
+					break
+				}
+				if nativeDebt.value.IsPositive() {
+					hasDebt = true
 				}
 			}
-			cleared = &WealthReportMilestone{Kind: "debt_zero", Before: prevDebt.point(currency), After: debt.point(currency)}
+		}
+		if debtOK {
+			if i >= 0 && cleared == nil && prevDebt.verified && hadDebt && !hasDebt {
+				cleared = &WealthReportMilestone{Kind: "debt_zero", Before: prevDebt.point(currency), After: debt.point(currency)}
+			}
+			hadDebt = hasDebt
 		}
 		prevNet, prevDebt = net, debt
 	}

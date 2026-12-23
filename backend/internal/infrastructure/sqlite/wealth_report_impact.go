@@ -49,8 +49,8 @@ func validReportImpacts(saved reportAnchor) bool {
 }
 
 func appendReportImpact(changes []reportImpact, next reportImpact) []reportImpact {
-	out := changes[:0]
-	for _, change := range append(changes, next) {
+	out := make([]reportImpact, 0, len(changes)+1)
+	for _, change := range changes {
 		d := &change.Days
 		d.Activity = earlierReportDay(d.Activity, next.Days.Activity)
 		d.Valuation = earlierReportDay(d.Valuation, next.Days.Valuation)
@@ -60,8 +60,11 @@ func appendReportImpact(changes []reportImpact, next reportImpact) []reportImpac
 			out = append(out, change)
 		}
 	}
+	if len(out) == 0 || out[len(out)-1].Days != next.Days {
+		out = append(out, next)
+	}
 	if len(out) > reportImpactLimit {
-		out = out[len(out)-reportImpactLimit:]
+		out = append([]reportImpact(nil), out[len(out)-reportImpactLimit:]...)
 	}
 	return out
 }
@@ -94,6 +97,7 @@ type reportJournal struct {
 	location                 *time.Location
 	days                     domain.WealthReportImpact
 	activityIDs              map[string]string
+	earliestProjection       string
 	generations, corrections int64
 	datedInput               bool
 }
@@ -136,10 +140,13 @@ func (j *reportJournal) observe(table, op, id, at string, raw []byte) bool {
 		}
 		j.corrections++
 	case "account_values", "account_cash_values", "holding_quantity_values":
-		// Replay may rewrite later event projections. It cannot establish
-		// an earlier bound or be the only evidence of an activity.
-		return day != "" && s.EffectiveAt == at && (s.Projection == "event" || s.Projection == "replay") &&
-			len(j.activityIDs) > 0 && day >= earlierReportDay(j.days.Activity, j.days.Valuation)
+		// Replay may rewrite later event projections or projections starting at
+		// a corrected original's earlier date. Record the earliest projection
+		// day and validate it once correctionStart resolves any root dates.
+		if day == "" || s.EffectiveAt != at || (s.Projection != "event" && s.Projection != "replay") || len(j.activityIDs) == 0 {
+			return false
+		}
+		j.earliestProjection = earlierReportDay(j.earliestProjection, day)
 	case "instrument_quotes", "fx_quotes":
 		if s.Source != "manual" || day == "" || s.QuotedAt != at || s.ValueAt != "" || s.EffectiveDate != "" {
 			return false
@@ -226,6 +233,12 @@ func readReportImpact(ctx context.Context, tx *sql.Tx, saved, state reportAnchor
 			return reportImpact{}, err
 		}
 		j.days.Activity = earlierReportDay(j.days.Activity, first)
+	}
+	if j.earliestProjection != "" {
+		earliestInput := earlierReportDay(j.days.Activity, j.days.Valuation)
+		if earliestInput == "" || j.earliestProjection < earliestInput {
+			return reportImpact{}, nil
+		}
 	}
 	return reportImpact{After: saved.Source.Revision, Days: j.days}, nil
 }

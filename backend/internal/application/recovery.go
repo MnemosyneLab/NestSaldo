@@ -113,9 +113,8 @@ func (r *Recovery) InspectBackup(ctx context.Context, sourcePath string) (Restor
 		_ = os.Remove(inspectPath + "-shm")
 		_ = os.Remove(inspectPath)
 	}()
-	if err := r.backup.VerifyExtracted(ctx, inspectPath); err != nil {
-		return RestorePreview{}, err
-	}
+	// InspectDatabase opens through the full verified read-only path (SQLite
+	// integrity + wealth report archive verification) before reading metadata.
 	summary, counts, err := r.backup.InspectDatabase(ctx, inspectPath)
 	if err != nil {
 		return RestorePreview{}, err

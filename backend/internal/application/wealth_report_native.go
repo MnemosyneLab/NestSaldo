@@ -14,10 +14,20 @@ type WealthReportNativeAnalysis struct {
 	Analysis WealthReportAnalysis `json:"analysis"`
 }
 
+type wealthNativeOptions struct {
+	evidence  *snapshotDisplayEvidence
+	exchanges []WealthReportExchange
+	location  *time.Location
+}
+
 // Each currency is its own physical universe. Keep every activity intact:
 // the classifier needs both endpoints to distinguish internal movements,
 // transfers across the selected boundary and a reversal of an earlier trade.
 func buildWealthReportNative(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, balances WealthReportBalances, scope reportAnalysisScope) ([]WealthReportNativeAnalysis, error) {
+	return buildWealthReportNativeWithOptions(ctx, input, query, balances, scope, wealthNativeOptions{})
+}
+
+func buildWealthReportNativeWithOptions(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, balances WealthReportBalances, scope reportAnalysisScope, opts wealthNativeOptions) ([]WealthReportNativeAnalysis, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -25,17 +35,35 @@ func buildWealthReportNative(ctx context.Context, input AnalysisInputs, query do
 	if len(balances.Currencies) == 0 {
 		return out, nil
 	}
-	pairs, err := wealthReportExchanges(input, query, scope.eligible)
-	if err != nil {
-		return nil, err
+	location := opts.location
+	if location == nil && opts.evidence != nil {
+		location = opts.evidence.ledgerLocation
 	}
-	evidence := newSnapshotDisplayEvidence(domain.HistoricalSnapshotBatch{
-		Portfolio: input.Portfolio, InstrumentQuoteFacts: input.InstrumentQuotes, FXQuoteFacts: input.FXQuotes,
-	}, time.Time{}, 12*time.Hour)
-	evidence.ledgerLocation, err = displayLedgerLocation(&input.Origin)
-	if err != nil {
-		return nil, err
+	if location == nil {
+		var err error
+		location, err = displayLedgerLocation(&input.Origin)
+		if err != nil {
+			return nil, err
+		}
 	}
+	pairs := opts.exchanges
+	if pairs == nil {
+		var err error
+		pairs, err = wealthReportExchangesInLocation(input, query, scope.eligible, location)
+		if err != nil {
+			return nil, err
+		}
+	}
+	var evidence snapshotDisplayEvidence
+	if opts.evidence != nil {
+		evidence = *opts.evidence
+		evidence.ledgerLocation = location
+	} else {
+		evidence = reportDisplayEvidence(input, location)
+	}
+	nativeEvidence := evidence
+	nativeEvidence.fx = nil
+	nativeEvidence.fxBasis = nil
 	for _, series := range balances.Currencies {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -57,7 +85,7 @@ func buildWealthReportNative(ctx context.Context, input AnalysisInputs, query do
 					row.Analysis.Exchanges = append(row.Analysis.Exchanges, pair)
 				}
 			}
-			if err := row.analyze(ctx, native, query, series.Change.NetWorth); err != nil {
+			if err := row.analyze(ctx, native, query, series.Change.NetWorth, &nativeEvidence); err != nil {
 				return nil, err
 			}
 		}
@@ -80,13 +108,13 @@ func nativeReportInputs(input AnalysisInputs, currency domain.CurrencyCode, evid
 		}
 		items := day.Items
 		day.Items, day.MissingCount = nil, 0
-		evidence.marketDate = day.LocalDate
+		dayEvidence := evidence.forMarketDate(day.LocalDate)
 		for _, item := range items {
 			if item.NativeCurrency != currency {
 				continue
 			}
 			if !item.Complete || item.QuoteID != nil {
-				value, _, err := wealthBalanceLeaf(item, evidence)
+				value, _, err := wealthBalanceLeaf(item, dayEvidence)
 				if err != nil {
 					return AnalysisInputs{}, err
 				}
@@ -106,10 +134,10 @@ func nativeReportInputs(input AnalysisInputs, currency domain.CurrencyCode, evid
 	return native, nil
 }
 
-func (row *WealthReportNativeAnalysis) analyze(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, delta WealthReportAmount) error {
+func (row *WealthReportNativeAnalysis) analyze(ctx context.Context, input AnalysisInputs, query domain.AnalysisQuery, delta WealthReportAmount, evidence *snapshotDisplayEvidence) error {
 	// The full component pass also finalizes daily returns over the independent
 	// investment subset. Its denomination is necessarily the same here.
-	period, err := computeAnalysisForValuationUniverseContext(ctx, input, query, false)
+	period, err := computeAnalysisForValuationUniverseWithEvidence(ctx, input, query, false, evidence)
 	if err != nil {
 		var problem *domain.Error
 		if errors.As(err, &problem) && problem.Code == domain.ErrValidation && problem.Field == "valuation" {

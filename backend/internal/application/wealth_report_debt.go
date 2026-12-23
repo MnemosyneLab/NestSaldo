@@ -333,6 +333,11 @@ func (d *debtLedger) project(input AnalysisInputs, household bool, missing [2]bo
 					if err != nil {
 						return err
 					}
+					if exact != nil {
+						if err := domain.CheckExactMoneyRange(exact); err != nil {
+							return err
+						}
+					}
 				}
 			}
 			amount, err := debtAmount(wealthValue{known: exact != nil, amount: decimalAtMoneyBoundary(exact)}, code)
@@ -406,10 +411,13 @@ func buildWealthReportDebt(ctx context.Context, input AnalysisInputs, period Wea
 		}
 	}
 	missing[1] = gaps[period.To]
-	originals := map[domain.ActivityID]*domain.Activity{}
+	originals := make(map[domain.ActivityID]*domain.Activity, len(input.Activities))
 	for i := range input.Activities {
 		a := &input.Activities[i]
 		originals[a.ID] = a
+	}
+	for i := range input.Activities {
+		a := &input.Activities[i]
 		date := a.EffectiveAt.In(loc).Format(time.DateOnly)
 		if date < period.From || date > period.To {
 			continue

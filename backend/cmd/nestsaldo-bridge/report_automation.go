@@ -2,15 +2,32 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
+
+func sanitizedReportErrorCode(err error) string {
+	var problem *domain.Error
+	if errors.As(err, &problem) && problem.Code != "" {
+		return string(problem.Code)
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "deadline_exceeded"
+	}
+	if errors.Is(err, context.Canceled) {
+		return "canceled"
+	}
+	return "internal"
+}
 
 // Session operations are serialized by withOpenSession. The worker never
 // borrows a bridge handle, reopens a path or waits for the session mutex.
 func (m *managementSession) startReports(prefs settings.Settings) {
+	m.stopReports()
 	if !prefs.AutoGenerateReports && !prefs.AutoUpdateReports {
 		return
 	}
@@ -42,10 +59,14 @@ func (m *managementSession) startReports(prefs settings.Settings) {
 			// Yield between periods and back off on a busy gate or failure.
 			switch {
 			case err != nil:
-				slog.Warn("automatic wealth report check deferred")
+				slog.Warn("automatic wealth report check deferred",
+					"period", sweep.LastPeriod(),
+					"error_code", sanitizedReportErrorCode(err))
 				timer.Reset(30 * time.Second)
 			case more:
 				timer.Reset(250 * time.Millisecond)
+			case sweep.DeferredRetry():
+				timer.Reset(30 * time.Second)
 			default:
 				timer.Reset(5 * time.Second)
 			}

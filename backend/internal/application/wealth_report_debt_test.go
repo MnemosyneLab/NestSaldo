@@ -1,7 +1,9 @@
 package application
 
 import (
+	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -231,5 +233,84 @@ func TestWealthReportDebtMissingInventoryIsNotExclusion(t *testing.T) {
 	requireWealthAmount(t, excluded.PrincipalPaid, "CNY", "0", "ok", false)
 	if len(excluded.Events) != 0 {
 		t.Fatal("an excluded account generated a payment", excluded)
+	}
+}
+
+func TestWealthReportDebtReversalBeforeOriginalOrder(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, _, owner, now := overviewFixture(t)
+	bank := overviewAccount(t, s, owner, "Bank", "bank_account", "asset", "balance", "CNY", "1000").Account
+	loan := overviewAccount(t, s, owner, "Loan", "loan", "liability", "balance", "CNY", "200").Account
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = time.Date(2026, 8, 2, 10, 0, 0, 0, time.UTC)
+	pay, err := s.RecordChange(ctx, domain.DebtPaymentInput{
+		HouseholdID: loan.HouseholdID, DebtAccountID: loan.ID, CashAccountID: bank.ID,
+		Principal: mustMoney(t, "50", "CNY"), EffectiveAt: *now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Hour)
+	if _, err := s.UndoChange(ctx, pay.Activity.ID); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.AddDate(0, 0, 1)
+	p := WealthReportPeriod{From: "2026-08-02", To: "2026-08-02"}
+	input, err := s.analysisService().loadInputs(ctx, p.query())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := buildWealthReportBalances(ctx, input, p.query())
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := s.reportAccountHistory(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := buildWealthReportDebt(ctx, input, p, b, history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Place reversal before its original activity to prove two-pass lookup.
+	reversed := input
+	reversed.Activities = append([]domain.Activity(nil), input.Activities...)
+	slices.Reverse(reversed.Activities)
+	got, err := buildWealthReportDebt(ctx, reversed, p, b, history)
+	if err != nil {
+		t.Fatalf("reversal before original failed: %v", err)
+	}
+	if len(got) != len(want) || got[0].PrincipalPaid != want[0].PrincipalPaid {
+		t.Fatalf("mismatch: got %+v, want %+v", got, want)
+	}
+}
+
+func TestWealthReportDebtFXOverflow(t *testing.T) {
+	t.Parallel()
+	h := domain.NewHouseholdID()
+	cash := analysisAccount(h, "USD", domain.TrackingBalance, domain.RoleAsset)
+	loan := analysisAccount(h, "USD", domain.TrackingBalance, domain.RoleLiability)
+	input := wealthBalanceFixture(t, cash, loan)
+	state := reviewChangeState(t, h, reviewAccountState(t, cash, "999999999999"), reviewAccountState(t, loan, "999999999999"))
+	huge := mustMoney(t, "999999999999", "USD")
+	input.Activities = []domain.Activity{
+		reviewApplyChange(t, &state, domain.DebtPaymentInput{
+			HouseholdID: h, DebtAccountID: loan.ID, CashAccountID: cash.ID, Principal: huge, EffectiveAt: state.Now,
+		}),
+	}
+	input.Snapshots = []domain.DailyValuationSnapshot{
+		wealthClose("2026-08-01", wealthItem(cash, "USD", "999999999999", "999999999999"), wealthItem(loan, "USD", "999999999999", "999999999999")),
+		wealthClose("2026-08-02", wealthItem(cash, "USD", "0", "0"), wealthItem(loan, "USD", "0", "0")),
+	}
+	input.FXQuotes = []domain.FXQuote{analysisFXQuote(t, h, "USD", "CNY", "100", state.Now.Add(-time.Hour))}
+	p := WealthReportPeriod{From: "2026-08-02", To: "2026-08-02"}
+	b := wealthBalances(t, input, p.To)
+	_, err := buildWealthReportDebt(t.Context(), input, p, b, nil)
+	var problem *domain.Error
+	if !errors.As(err, &problem) || problem.Code != domain.ErrDecimalOverflow {
+		t.Fatalf("want ErrDecimalOverflow, got %v", err)
 	}
 }

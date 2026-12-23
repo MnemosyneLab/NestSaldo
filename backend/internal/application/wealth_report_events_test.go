@@ -293,3 +293,69 @@ func TestWealthReportMilestonesPreviewAndGaps(t *testing.T) {
 		t.Fatal("annual milestones leaked into a quarter", rows)
 	}
 }
+
+func TestWealthReportMilestonesSmallForeignDebtPayoff(t *testing.T) {
+	calendar := testReportCalendar(t, "UTC", "2023-01-03T00:00:00Z", "2025-01-01T12:00:00Z")
+	p, balances := highlightSeries(t, calendar, "year/2024-01-01/2024-12-31/", "50", map[string]string{
+		"2024-01-01": "50", "2024-01-02": "50",
+	})
+	s := &balances.Household
+	s.Opening.Liabilities = WealthReportAmount{Currency: "CNY", Amount: "1", Status: string(domain.CompletenessOK)}
+	for i := range s.Trend {
+		// Day 1 rounds tiny JPY debt to 0 in base currency CNY; Day 2 is truly 0.
+		s.Trend[i].Liabilities = WealthReportAmount{Currency: "CNY", Amount: "0", Status: string(domain.CompletenessOK)}
+	}
+	jpyTrend := make([]WealthReportBalance, len(s.Trend))
+	for i, row := range s.Trend {
+		amt := "0"
+		if i == 0 {
+			amt = "0.0001"
+		}
+		jpyTrend[i] = WealthReportBalance{
+			Date:        row.Date,
+			Liabilities: WealthReportAmount{Currency: "JPY", Amount: amt, Status: string(domain.CompletenessOK)},
+		}
+	}
+	balances.Currencies = []WealthReportSeries{{
+		Currency: "JPY",
+		Opening: WealthReportBalance{
+			Date:        s.Opening.Date,
+			Liabilities: WealthReportAmount{Currency: "JPY", Amount: "100", Status: string(domain.CompletenessOK)},
+		},
+		Trend: jpyTrend,
+	}}
+	input := wealthBalanceFixture(t, analysisAccount(domain.NewHouseholdID(), "CNY", domain.TrackingBalance, domain.RoleAsset))
+	out := reportEventFixture(t, input, p, balances)
+	if out == nil || len(out.Milestones) != 1 {
+		t.Fatalf("expected debt_zero milestone on day 2, got %+v", out)
+	}
+	got := out.Milestones[0]
+	if got.Kind != "debt_zero" || got.Before.Date != "2024-01-01" || got.After.Date != "2024-01-02" || got.After.Money.Amount != "0" {
+		t.Fatalf("unexpected debt_zero milestone: %+v", got)
+	}
+	// Incomplete/estimated native liability data must still suppress debt_zero.
+	balances.Currencies[0].Trend[0].Liabilities.Estimated = true
+	if suppressed := reportEventFixture(t, input, p, balances); suppressed != nil {
+		t.Fatalf("estimated native liability should suppress debt_zero, got %+v", suppressed)
+	}
+}
+
+func TestWealthReportEventsFXOverflow(t *testing.T) {
+	h := domain.NewHouseholdID()
+	src := analysisAccount(h, "USD", domain.TrackingBalance, domain.RoleAsset)
+	dst := analysisAccount(h, "USD", domain.TrackingBalance, domain.RoleAsset)
+	input := wealthBalanceFixture(t, src, dst)
+	state := reviewChangeState(t, h, reviewAccountState(t, src, "999999999999"), reviewAccountState(t, dst, "0"))
+	huge := mustMoney(t, "999999999999", "USD")
+	input.Activities = []domain.Activity{
+		reviewApplyChange(t, &state, domain.CashTransferInput{
+			HouseholdID: h, FromAccountID: src.ID, ToAccountID: dst.ID, Sent: huge, Received: huge, EffectiveAt: state.Now,
+		}),
+	}
+	input.FXQuotes = []domain.FXQuote{analysisFXQuote(t, h, "USD", "CNY", "100", state.Now.Add(-time.Hour))}
+	_, err := buildWealthReportEvents(t.Context(), input, WealthReportPeriod{Kind: "week", From: "2026-08-02", To: "2026-08-02"}, WealthReportBalances{}, nil)
+	var problem *domain.Error
+	if !errors.As(err, &problem) || problem.Code != domain.ErrDecimalOverflow {
+		t.Fatalf("want ErrDecimalOverflow, got %v", err)
+	}
+}
