@@ -384,7 +384,8 @@ final class LedgerPageStateTests: XCTestCase {
     func testCashEntryReviewUsesReportReasonsForTheSelectedDirection() throws {
         typealias Kind = LedgerEntryEditor.Kind
         let options = try postingOptions([postingAccount("bank", type: "bank_account"),
-                                          postingAccount("closed", type: "bank_account", archived: true)], holdings: [])
+                                          postingAccount("closed", type: "bank_account", archived: true),
+                                          postingAccount("excluded", type: "bank_account", includeInNetWorth: false)], holdings: [])
         let account = options.accounts[0].account
         XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "income", account: account, options: options), "entry.reportIncome")
         XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "gift", account: account, options: options), "entry.reportIncome")
@@ -393,15 +394,17 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "interest", account: account, options: options), "entry.reportOutsideCashFlow")
         XCTAssertEqual(Kind.moneyOut.reportHintKey(reason: "other", account: account, options: options), "entry.reportOutsideCashFlow")
         XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "income", account: options.accounts[1].account, options: options),
+                       "entry.reportIncome")
+        XCTAssertEqual(Kind.moneyIn.reportHintKey(reason: "income", account: options.accounts[2].account, options: options),
                        "entry.reportExcludedAccount")
         XCTAssertNil(Kind.cardPurchase.reportHintKey(reason: "card_purchase", account: account, options: options))
     }
 
     private func postingAccount(_ id: String, type: String, role: String = "asset", mode: String = "balance",
-                                currency: String = "USD", archived: Bool = false) -> [String: Any] {
+                                currency: String = "USD", archived: Bool = false, includeInNetWorth: Bool = true) -> [String: Any] {
         var account: [String: Any] = [
             "id": id, "name": id, "accountType": type, "balanceSheetRole": role, "trackingMode": mode,
-            "defaultCurrency": currency, "iconKey": "wallet", "includeInNetWorth": true,
+            "defaultCurrency": currency, "iconKey": "wallet", "includeInNetWorth": includeInNetWorth,
         ]
         if archived { account["archivedAt"] = "2026-12-04" }
         return ["account": account, "displayIconKey": "wallet", "ownership": []]

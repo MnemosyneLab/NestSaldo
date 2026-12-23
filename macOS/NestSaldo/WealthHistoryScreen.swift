@@ -329,15 +329,11 @@ struct WealthHistoryScreen: View {
                 Button(strings.history("swapDays")) { navigation.swapDays() }
                     .accessibilityIdentifier("history-swap-days")
             }
-            if let result = visibleOverview {
-                if let range = result.assetChangesRange {
-                    Button(strings.asset("openPeriodChanges", strings.assetPeriod(range))) {
-                        openAssetChanges(range, nil)
-                    }
-                    .accessibilityIdentifier("wealth-history-open-asset-changes")
-                } else {
-                    Text(strings.asset("closedEmpty"))
+            if let range = visibleOverview?.assetChangesRange {
+                Button(strings.asset("openPeriodChanges", strings.assetPeriod(range))) {
+                    openAssetChanges(range, nil)
                 }
+                .accessibilityIdentifier("wealth-history-open-asset-changes")
             }
         }
         .accessibilityIdentifier("history-more-actions")

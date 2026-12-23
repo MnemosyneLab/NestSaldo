@@ -218,6 +218,8 @@ struct WealthReportMilestone: Decodable, Sendable {
     let kind: String
     let before, after: WealthReportPoint
     let threshold: Money?
+
+    var milestoneID: String { "\(kind)-\(after.date)" }
 }
 
 struct WealthReportDetail: Decodable, Sendable {
@@ -295,7 +297,7 @@ enum WealthReportsClient {
     }
 
     static func generate(_ paths: LedgerPaths, _ period: WealthReportPeriod) async throws -> WealthReportDetail {
-        guard let session = period.session else { throw CancellationError() }
+        guard let session = period.session else { throw LedgerFailure.invalidResponse }
         return try await request(paths, GenerateRequest(id: period.id, preview: period.preview),
                                  nestsaldo_wealth_report_generate, requiring: session) { $0.period.session = $1 }
     }

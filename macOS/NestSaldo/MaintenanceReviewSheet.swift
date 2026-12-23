@@ -62,8 +62,9 @@ struct MaintenanceReviewSheet: View {
                                 id: "maintenance-review-error", focus: $errorFocused)
             }
         } footer: {
+            let noWork = market?.hasWork == false
             HStack {
-                Button(strings.catalog("catalog.cancel"), role: .cancel, action: onClose)
+                Button(strings.catalog(noWork ? "catalog.ledger.done" : "catalog.cancel"), role: .cancel, action: onClose)
                     .disabled(confirming)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("maintenance-review-cancel")
@@ -74,7 +75,7 @@ struct MaintenanceReviewSheet: View {
                 }
                 Spacer()
                 if confirming { ProgressView().controlSize(.small) }
-                if market?.hasWork != false {
+                if !noWork {
                     Button(strings.maintenance("runPlan"), action: confirm)
                         .disabled(!canExecute)
                         .buttonStyle(.borderedProminent)
@@ -344,6 +345,7 @@ struct MaintenanceRebuildSheet: View {
     let active: Bool
     let onClose: () -> Void
     let onRebuilt: () -> Void
+    @AccessibilityFocusState private var issueFocused: Bool
     @State private var rebuilding = false
     @State private var rebuilt: LocalRebuildResult?
     @State private var issue: String?
@@ -356,8 +358,9 @@ struct MaintenanceRebuildSheet: View {
                 if rebuilding {
                     ProgressView(strings.localData("rebuilding"))
                 } else if let rebuilt {
-                    Text(strings.localData("rebuilt", strings.civilDate(rebuilt.from), strings.civilDate(rebuilt.to),
-                                           strings.count(rebuilt.snapshotDays), strings.count(rebuilt.incompleteDays)))
+                    StatusBadge(label: strings.localData("rebuilt", strings.civilDate(rebuilt.from), strings.civilDate(rebuilt.to),
+                                                         strings.count(rebuilt.snapshotDays), strings.count(rebuilt.incompleteDays)),
+                                symbol: "checkmark.circle", tone: .success)
                         .accessibilityIdentifier("maintenance-rebuilt")
                 } else if active {
                     StatusBadge(label: strings.maintenance("jobConflict"), symbol: "clock.arrow.circlepath", tone: .warning)
@@ -366,8 +369,7 @@ struct MaintenanceRebuildSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         } banner: {
             if let issue {
-                InlineErrorBanner(message: strings.localData(issue))
-                    .accessibilityIdentifier("maintenance-rebuild-error")
+                FormIssueBanner(message: strings.localData(issue), id: "maintenance-rebuild-error", focus: $issueFocused)
             }
         } footer: {
             HStack {
@@ -396,7 +398,10 @@ struct MaintenanceRebuildSheet: View {
             do {
                 rebuilt = try await LocalDataClient.rebuild(paths)
                 onRebuilt()
-            } catch { issue = LocalRestoreFile.errorKey(error) }
+            } catch {
+                issue = LocalRestoreFile.errorKey(error)
+                issueFocused = true
+            }
         }
     }
 }

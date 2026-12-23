@@ -64,9 +64,12 @@ struct ChecksReconciliation: View {
                         }
                         let page = min(navigation.sessionPage, max(0, (filtered.count - 1) / 20))
                         if filtered.isEmpty {
-                            PanelEmptyState(title: navigation.sessionFilter == .completed
-                                            ? strings.checks("noCompletedSessions") : strings.checks("noMatchingSessions"),
-                                            symbol: "clock.arrow.circlepath", minHeight: 56)
+                            let emptyTitle = switch navigation.sessionFilter {
+                            case .all: strings.reconciliation("empty")
+                            case .completed: strings.checks("noCompletedSessions")
+                            default: strings.checks("noMatchingSessions")
+                            }
+                            PanelEmptyState(title: emptyTitle, symbol: "clock.arrow.circlepath", minHeight: 56)
                         } else {
                             let pageRows = Array(filtered.dropFirst(page * 20).prefix(20))
                             VStack(spacing: 0) {

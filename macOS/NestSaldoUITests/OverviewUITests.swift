@@ -375,7 +375,7 @@ final class OverviewUITests: XCTestCase {
             account.click()
             XCTAssertTrue(account.isSelected)
         }
-        label(app, accountPicker + "-selection-count", contains: "Accounts selected · 3")
+        label(app, accountPicker + "-selection-count", contains: "3 accounts selected")
         app.buttons[accountPicker + "-apply"].click()
         XCTAssertTrue(accountSearch.waitForNonExistence(timeout: 5))
         app.buttons["tasks-start-preview"].click()
@@ -1509,8 +1509,8 @@ final class OverviewUITests: XCTestCase {
         let middle = try row(daysBeforeClose: 3)
         let next = try row(daysBeforeClose: 2)
         let last = try row(daysBeforeClose: 0)
+        for _ in 0..<8 where !middle.exists || !middle.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -120) }
         XCTAssertTrue(middle.waitForExistence(timeout: 10))
-        for _ in 0..<8 where !middle.isHittable { gutter.scroll(byDeltaX: 0, deltaY: -120) }
         XCTAssertTrue(middle.isHittable)
         center(middle, in: app).click()
         XCTAssertTrue(middle.wait(for: \.isSelected, toEqual: true, timeout: 5))

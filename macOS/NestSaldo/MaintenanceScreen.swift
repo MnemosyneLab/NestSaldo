@@ -131,7 +131,10 @@ struct MaintenanceScreen: View {
                     switch current {
                     case .rebuild:
                         MaintenanceRebuildSheet(paths: paths, strings: strings, active: operations.active,
-                                                onClose: { sheet = nil }, onRebuilt: { operations.health.refresh(paths) })
+                                                onClose: { sheet = nil }, onRebuilt: {
+                                                    operations.health.refresh(paths)
+                                                    onMarketChanged()
+                                                })
                     case let .issue(issue): issueInspector(issue)
                     case let .review(_, kind):
                         reviewSheet(paths, kind: kind)

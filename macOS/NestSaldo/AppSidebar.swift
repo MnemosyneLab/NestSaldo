@@ -606,7 +606,9 @@ struct AppSidebar: View {
         let target = router.destination(backward: backward)
         let key = backward ? "navigation.back" : "navigation.forward"
         let name = target.map { target in
-            let page = strings.text(target.page.title)
+            let page = target.page.sidebarTitle == target.page.title
+                ? strings.text(target.page.sidebarTitle)
+                : strings.text(target.page.sidebarTitle) + " · " + strings.text(target.page.title)
             let destination = target.object.flatMap { objectNames[$0] }.map { page + " · " + $0 } ?? page
             return strings.catalog(key + ".to", destination)
         } ?? strings.catalog(key)

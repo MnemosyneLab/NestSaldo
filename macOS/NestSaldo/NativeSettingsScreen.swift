@@ -150,7 +150,7 @@ struct NativeSettingsScreen: View {
                       accessibilityID: "settings-" + field, optionTitle: label)
     }
 
-    private func reportToggle(_ field: String, _ key: KeyPath<NativePreferences, Bool>) -> some View {
+    private func reportToggle(_ field: String, detailKey: String, _ key: KeyPath<NativePreferences, Bool>) -> some View {
         let saved = (preferences.saved ?? snapshot?.preferences)?[keyPath: key] ?? false
         let label = strings.preference(field)
         let binding = Binding(
@@ -160,10 +160,19 @@ struct NativeSettingsScreen: View {
                 notice = nil
             }
         )
-        return LabeledContent(label) {
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                Text(strings.preference(detailKey))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
             Toggle(label, isOn: binding)
                 .labelsHidden()
                 .toggleStyle(.switch)
+                .accessibilityLabel(label)
                 .accessibilityIdentifier("settings-" + field)
         }
     }
@@ -237,14 +246,11 @@ struct NativeSettingsScreen: View {
                 }
             }
             SectionPanel {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text(strings.text(.wealthReports)).font(.headline).accessibilityAddTraits(.isHeader)
-                    ResponsiveFormRows(labelWidth: 240) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            reportToggle("autoGenerateReports", \.autoGenerateReports)
-                            reportToggle("autoUpdateReports", \.autoUpdateReports)
-                        }
-                    }
+                    reportToggle("autoGenerateReports", detailKey: "autoGenerateReportsDetail", \.autoGenerateReports)
+                    Divider().opacity(0.6)
+                    reportToggle("autoUpdateReports", detailKey: "autoUpdateReportsDetail", \.autoUpdateReports)
                 }
             }
         }

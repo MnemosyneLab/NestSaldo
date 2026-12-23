@@ -31,7 +31,6 @@ struct DirectoryEditor: View {
     let existing: DirectoryEntry?
     let data: DirectoryPageData
     let strings: AppLocalization
-    let creationNote: String?
     let saved: (DirectoryEntry) -> Void
     @Environment(\.dismiss) private var dismiss
     @FocusState private var nameFocused: Bool
@@ -43,13 +42,12 @@ struct DirectoryEditor: View {
     @State private var error: Error?
 
     init(paths: LedgerPaths, kind: DirectoryKind, existing: DirectoryEntry?, data: DirectoryPageData,
-         strings: AppLocalization, creationNote: String? = nil, saved: @escaping (DirectoryEntry) -> Void) {
+         strings: AppLocalization, saved: @escaping (DirectoryEntry) -> Void) {
         self.paths = paths
         self.kind = kind
         self.existing = existing
         self.data = data
         self.strings = strings
-        self.creationNote = creationNote
         self.saved = saved
         let type = existing?.institutionType ?? data.institutionTypes.first ?? ""
         _name = State(initialValue: existing?.name ?? "")
@@ -75,10 +73,6 @@ struct DirectoryEditor: View {
                     preferredWidth: 400, scrollHeight: 320) {
             ResponsiveFormRows(labelWidth: 106, minimumSideBySideWidth: 352) {
                 VStack(alignment: .leading, spacing: 9) {
-                    if let creationNote {
-                        Text(creationNote).font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                     LabeledContent(strings.directory("name")) {
                         TextField(strings.directory("name"), text: $name)
                             .labelsHidden()

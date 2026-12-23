@@ -380,7 +380,7 @@ struct ExternalMCPChanges: ViewModifier {
     let center: LedgerInvalidationCenter
     @Environment(\.scenePhase) private var scenePhase
     @State private var lastRevision: UInt64 = 0
-    @State private var lastReportRevision: UInt64 = 0
+    @State private var lastReportRevision: UInt64?
 
     private struct Observation: Equatable {
         let paths: LedgerPaths?
@@ -392,33 +392,52 @@ struct ExternalMCPChanges: ViewModifier {
         content
             .onChange(of: paths) {
                 lastRevision = 0
-                lastReportRevision = 0
+                lastReportRevision = nil
+            }
+            .onChange(of: observingReports) { _, active in
+                if !active { lastReportRevision = nil }
             }
             .task(id: Observation(paths: paths, active: observing && scenePhase == .active, reports: observingReports)) {
                 guard let paths, observing, scenePhase == .active else { return }
-                await refreshRevision(paths)
-                if !observingReports {
-                    guard !Task.isCancelled, let status = try? await ExternalMCPClient.status(paths),
-                          status.running else { return }
+                await refreshMCPRevision(paths)
+                if observingReports {
+                    if lastReportRevision == nil {
+                        if let revision = try? await WealthReportsClient.revision(paths), !Task.isCancelled {
+                            lastReportRevision = revision
+                        }
+                    } else {
+                        await refreshReportRevision(paths)
+                    }
                 }
+                guard !Task.isCancelled else { return }
+                let mcpRunning = (try? await ExternalMCPClient.status(paths))?.running == true
+                guard !Task.isCancelled, mcpRunning || observingReports else { return }
                 repeat {
                     do { try await Task.sleep(for: .seconds(5)) } catch { return }
-                    await refreshRevision(paths)
+                    if mcpRunning { await refreshMCPRevision(paths) }
+                    if observingReports { await refreshReportRevision(paths) }
                 } while !Task.isCancelled
             }
     }
 
-    private func refreshRevision(_ paths: LedgerPaths) async {
+    private func refreshMCPRevision(_ paths: LedgerPaths) async {
         if let revision = try? await ExternalMCPClient.revision(paths), !Task.isCancelled,
            lastRevision != revision {
             lastRevision = revision
             // The external revision API reports a ledger-wide version.
             center.send(.init(paths: paths, revision: revision, scope: .all))
         }
-        if observingReports, !Task.isCancelled, let revision = try? await WealthReportsClient.revision(paths),
-           !Task.isCancelled, lastReportRevision != revision {
+    }
+
+    private func refreshReportRevision(_ paths: LedgerPaths) async {
+        guard !Task.isCancelled, let revision = try? await WealthReportsClient.revision(paths),
+              !Task.isCancelled else { return }
+        if let previous = lastReportRevision {
+            guard previous != revision else { return }
             lastReportRevision = revision
             center.send(.init(paths: paths, revision: revision, scope: .reportArchive))
+        } else {
+            lastReportRevision = revision
         }
     }
 }

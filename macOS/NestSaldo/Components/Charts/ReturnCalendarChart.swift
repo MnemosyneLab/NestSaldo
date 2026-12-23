@@ -203,7 +203,7 @@ struct ReturnCalendarGrid: View {
                 Text(weekdays[(first - 1 + offset) % 7]).font(.caption.weight(.medium))
                     .foregroundStyle(palette.increasedContrast ? palette.chartText : Color.secondary).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 7)
+                    .padding(.leading, compact ? 3 : 7)
             }
             ForEach(0..<slots, id: \.self) { index in
                 if (includesAdjacentDays || index >= leading), let month,

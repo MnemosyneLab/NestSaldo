@@ -100,6 +100,18 @@ final class InputModelTests: XCTestCase {
                                                items: [], dataChecks: []))
             return navigation
         }
+        let delayed = ChecksNavigation()
+        delayed.prepareSidebarVisit()
+        XCTAssertEqual(delayed.route.section, .reconciliation)
+        delayed.reviews = .ready(.init(items: [], nextCursor: nil, publishedOn: nil, projectionStatus: "complete",
+                                       summary: .init(actionableRules: 1, matchedGroups: 1)))
+        delayed.upcoming = .ready(.init(asOf: "", localDate: "", timezone: "UTC", windowStartOn: "", windowEndOn: "",
+                                        completeness: "complete", scopeWarnings: [],
+                                        counts: .init(attention: 0, scheduled: 0, eligible: 0, dataChecks: 0),
+                                        items: [], dataChecks: []))
+        delayed.prepareSidebarVisit()
+        XCTAssertEqual(delayed.route.section, .review)
+
         let empty = checks(reviews: 0, upcoming: 0)
         empty.prepareSidebarVisit()
         XCTAssertEqual(empty.route.section, .reconciliation)

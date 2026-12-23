@@ -392,6 +392,8 @@ struct InvestmentsScreen: View {
                 Button(strings.catalog("catalog.clear")) { clearFilters() }
                     .accessibilityIdentifier("investments-clear-empty-filters")
             }
+        } else if options == nil {
+            PanelLoadingState(title: strings.investment("loading"))
         } else {
             let status = availability
             ProductStateView(title: strings.investment("empty"), symbol: "chart.pie",
@@ -399,13 +401,16 @@ struct InvestmentsScreen: View {
                 switch status {
                 case .needsAccount:
                     Button(strings.investment("createAccount")) { creatingAccount = true }
+                        .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("investments-create-account")
                 case .needsInstrument:
                     Button(strings.investment("newInstrument")) { instrumentSheet = .new }
+                        .buttonStyle(.borderedProminent)
                         .disabled(catalog == nil)
                         .accessibilityIdentifier("investments-create-instrument")
                 case .ready:
                     Button(strings.investment("entry.title")) { entry = Entry(accountID: navigation.accountID) }
+                        .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("investments-start-recording")
                 case .unavailable:
                     EmptyView()

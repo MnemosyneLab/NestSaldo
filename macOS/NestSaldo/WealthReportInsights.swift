@@ -11,9 +11,9 @@ extension FinancialValueText {
     }
 
     init(reportRatio decimal: String?, strings: AppLocalization, signed: Bool = false, points: Bool = false,
-         role: FinancialAmountRole = .row) {
+         role: FinancialAmountRole = .row, tone: ProductTone? = nil) {
         guard let decimal else {
-            self.init(strings.text(.notAvailableMark), role: role)
+            self.init(strings.text(.notAvailableMark), role: role, tone: tone)
             return
         }
         func label(_ percent: String) -> String {
@@ -25,7 +25,7 @@ extension FinancialValueText {
         // Tiny share movements can otherwise be presented as +0.00 pp.
         let belowPrecision = MoneyText.direction(of: decimal) != 0 && formatted.hasSuffix("%")
             && !formatted.contains(where: { ($0.wholeNumberValue ?? 0) > 0 })
-        self.init(label(belowPrecision ? exact : formatted), role: role, help: label(exact))
+        self.init(label(belowPrecision ? exact : formatted), role: role, tone: tone, help: label(exact))
     }
 }
 
@@ -38,7 +38,7 @@ extension AppLocalization {
     }
 
     // Facts, their order and the choice of driver are frozen in the report.
-    func reportSummary(_ facts: [WealthReportSummaryFact], currency: String) -> String? {
+    func reportSummary(_ facts: [WealthReportSummaryFact], currency: String, includeChange: Bool = true) -> String? {
         // Keep the exact amounts in the detail rows, but avoid repeating the
         // same figure three times for a period with one recorded cash flow.
         let change = facts.first { $0.key == "change" }?.money
@@ -47,6 +47,7 @@ extension AppLocalization {
             let key = "summary." + fact.key
             switch fact.key {
             case "change", "savings", "driver":
+                if fact.key == "change", !includeChange { return nil }
                 guard let money = fact.money, money.currency == currency else { return nil }
                 if fact.key == "savings", money == change, money == driverAmount { return nil }
                 let value = MoneyText.audit(money, strings: self, signed: true)
@@ -124,45 +125,48 @@ struct WealthReportPeriodComparisons: View {
     let native: Bool
     let comparisons: [WealthReportPeriodComparison]
 
-    var body: some View {
-        SectionPanel {
-            DisclosureGroup {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(strings.wealthReport("period.current") + " · " + strings.reportRange(period))
-                        .font(.callout)
-                    if comparisons.isEmpty { unavailable }
-                    ForEach(comparisons, id: \.kind) { comparison in
-                        Divider()
-                        comparisonSection(comparison)
-                    }
-                }
-                .padding(.top, 10)
-            } label: {
-                Text(strings.wealthReport("period.title")).font(.headline)
-            }
-            .disclosureIdentifier("wealth-report-period-comparison")
+    private var availableComparisons: [(comparison: WealthReportPeriodComparison, metrics: [WealthReportComparisonMetric])] {
+        comparisons.compactMap { item in
+            let metrics = native ? item.currencies.first { $0.currency == currency }?.metrics ?? [] : item.household
+            return metrics.isEmpty ? nil : (item, metrics)
         }
     }
 
-    private var unavailable: some View {
-        Text(strings.wealthReport("period.unavailable")).font(.callout).foregroundStyle(.secondary)
+    @ViewBuilder
+    var body: some View {
+        let items = availableComparisons
+        if !items.isEmpty {
+            SectionPanel {
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(strings.wealthReport("period.current") + " · " + strings.reportRange(period))
+                            .font(.caption).foregroundStyle(.secondary)
+                        ForEach(items.indices, id: \.self) { index in
+                            if index > 0 { Divider() }
+                            comparisonSection(items[index].comparison, metrics: items[index].metrics)
+                        }
+                    }
+                    .padding(.top, 10)
+                } label: {
+                    Text(strings.wealthReport("period.title")).font(.headline).accessibilityAddTraits(.isHeader)
+                }
+                .disclosureIdentifier("wealth-report-period-comparison")
+            }
+        }
     }
 
-    @ViewBuilder private func comparisonSection(_ item: WealthReportPeriodComparison) -> some View {
+    @ViewBuilder private func comparisonSection(_ item: WealthReportPeriodComparison,
+                                                metrics: [WealthReportComparisonMetric]) -> some View {
         let title = strings.wealthReport("period." + item.kind)
         let dates = strings.intervalLabel(item.from, item.to)
-        let metrics = native ? item.currencies.first { $0.currency == currency }?.metrics ?? [] : item.household
-        Text(title + " · " + dates).font(.subheadline.weight(.semibold))
-        if metrics.isEmpty {
-            unavailable
-        } else {
-            let columns = item.comparable ? ["current", "reference", "delta", "rate"] : ["current", "reference"]
-            if !item.comparable {
-                Text(strings.wealthReport("period.differentDays")).font(.callout).foregroundStyle(.secondary)
-            }
-            ReportFigures(columns: columns.map { strings.wealthReport("period." + $0) },
-                          rows: metrics.compactMap { $0.figures(strings: strings, currency: currency, comparable: item.comparable) })
+        Text(title + " · " + dates).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+        let columns = item.comparable ? ["current", "reference", "delta", "rate"] : ["current", "reference"]
+        if !item.comparable {
+            StatusBadge(label: strings.wealthReport("period.differentDays"), symbol: "info.circle", tone: .neutral, style: .inline)
+                .font(.caption)
         }
+        ReportFigures(columns: columns.map { strings.wealthReport("period." + $0) },
+                      rows: metrics.compactMap { $0.figures(strings: strings, currency: currency, comparable: item.comparable) })
     }
 }
 
@@ -215,47 +219,88 @@ struct WealthReportInsights: View {
     let period: WealthReportPeriod
     let highlights: WealthReportHighlights?
     let monthlyHistory: WealthReportMonthlyHistory?
+    @Binding var isExpanded: Bool
     let openDay: (String) -> Void
 
-    var body: some View {
-        SectionPanel {
-            DisclosureGroup {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let highlights {
-                        dailyHighlights(highlights)
-                        contributions(highlights)
-                    }
-                    if let monthlyHistory, !monthlyHistory.months.isEmpty {
-                        history(monthlyHistory)
-                    }
-                }
-                .padding(.top, 10)
-            } label: {
-                Text(strings.wealthReport("highlights." + period.kind)).font(.headline)
+    @State private var selectedContribution: String?
+    @State private var selectedHistoryMonth: String?
+    @State private var contributionsTableOpen = false
+    @State private var historyTableOpen = false
+
+    private var hasContent: Bool {
+        if let highlights {
+            if !highlights.topDays.isEmpty || highlights.high != nil || highlights.low != nil
+                || highlights.drawdown != nil || !highlights.quarters.isEmpty || !highlights.months.isEmpty
+                || highlights.validCloses < highlights.totalDays || highlights.comparableDays < highlights.totalDays {
+                return true
             }
-            .disclosureIdentifier("wealth-report-highlights")
+        }
+        return monthlyHistory.map { !$0.months.isEmpty } ?? false
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if hasContent {
+            SectionPanel {
+                DisclosureGroup(isExpanded: $isExpanded) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let highlights {
+                            dailyHighlights(highlights)
+                            contributions(highlights)
+                        }
+                        if let monthlyHistory, !monthlyHistory.months.isEmpty {
+                            history(monthlyHistory)
+                        }
+                    }
+                    .padding(.top, 10)
+                } label: {
+                    Text(strings.wealthReport("highlights." + period.kind))
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .disclosureIdentifier("wealth-report-highlights")
+            }
         }
     }
 
     @ViewBuilder private func dailyHighlights(_ value: WealthReportHighlights) -> some View {
-        Text(strings.wealthReport("highlights.coverage", strings.count(value.totalDays),
-                                  strings.count(value.validCloses), strings.count(value.comparableDays)))
-            .font(.callout).foregroundStyle(.secondary)
+        if value.validCloses < value.totalDays || value.comparableDays < value.totalDays {
+            StatusBadge(label: strings.wealthReport("highlights.coverage", strings.count(value.totalDays),
+                                                    strings.count(value.validCloses), strings.count(value.comparableDays)),
+                        symbol: "exclamationmark.triangle", tone: .warning, style: .inline)
+                .font(.caption)
+        }
         if !value.topDays.isEmpty {
             heading("highlights.topDays")
-            ForEach(value.topDays, id: \.date) { point in
-                day(point, signed: true)
+            VStack(spacing: 4) {
+                ForEach(value.topDays.indices, id: \.self) { index in
+                    day(value.topDays[index], signed: true)
+                        .padding(.vertical, 3)
+                        .padding(.horizontal, 6)
+                        .alternatingDataRow(index, showsDivider: index < value.topDays.count - 1)
+                }
             }
         }
-        if let high = value.high { day(high, label: "highlights.high") }
-        if let low = value.low { day(low, label: "highlights.low") }
+        if value.high != nil || value.low != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                if let high = value.high { day(high, label: "highlights.high") }
+                if let low = value.low { day(low, label: "highlights.low") }
+            }
+        }
         if let drawdown = value.drawdown {
-            heading("highlights.drawdown")
-            day(drawdown.peak, label: "highlights.peak")
-            day(drawdown.trough, label: "highlights.trough")
-            LabeledContent(strings.wealthReport("highlights.decline")) {
-                FinancialValueText(reportAmount: drawdown.change, strings: strings, signed: true, colorBySign: true)
-                FinancialValueText(reportRatio: drawdown.rate, strings: strings)
+            SectionPanel(style: .inset) {
+                VStack(alignment: .leading, spacing: 8) {
+                    heading("highlights.drawdown")
+                    day(drawdown.peak, label: "highlights.peak")
+                    day(drawdown.trough, label: "highlights.trough")
+                    LabeledContent(strings.wealthReport("highlights.decline")) {
+                        HStack(spacing: 8) {
+                            FinancialValueText(reportAmount: drawdown.change, strings: strings, signed: true, colorBySign: true)
+                            FinancialValueText(reportRatio: drawdown.rate, strings: strings, tone: .loss)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
     }
@@ -265,7 +310,7 @@ struct WealthReportInsights: View {
         return LabeledContent {
             FinancialValueText(reportAmount: point.money, strings: strings, signed: signed, colorBySign: signed)
         } label: {
-            HStack {
+            HStack(spacing: 6) {
                 if let label { Text(strings.wealthReport(label)) }
                 Button(date) { openDay(point.date) }
                     .buttonStyle(.link)
@@ -276,27 +321,79 @@ struct WealthReportInsights: View {
 
     @ViewBuilder private func contributions(_ value: WealthReportHighlights) -> some View {
         if !value.quarters.isEmpty {
+            Divider().opacity(0.6)
             heading("highlights.quarters")
-            ForEach(value.quarters, id: \.from) { contribution($0) }
+            contributionChartAndList(value.quarters, highest: nil, lowest: nil, rankedCount: nil)
         }
         if !value.months.isEmpty {
-            heading("highlights.months")
-            Text(strings.wealthReport("highlights.ranked", strings.count(value.comparableMonths)))
-                .font(.caption).foregroundStyle(.secondary)
-            if let highest = value.highestMonth { contribution(highest, label: "highlights.highest") }
-            if let lowest = value.lowestMonth { contribution(lowest, label: "highlights.lowest") }
-            Divider()
-            ForEach(value.months, id: \.from) { contribution($0) }
+            Divider().opacity(0.6)
+            HStack(spacing: 8) {
+                heading("highlights.months")
+                if value.comparableMonths < value.months.count {
+                    Text(strings.wealthReport("highlights.ranked", strings.count(value.comparableMonths)))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            contributionChartAndList(value.months, highest: value.highestMonth, lowest: value.lowestMonth,
+                                     rankedCount: value.comparableMonths)
         }
     }
 
-    private func contribution(_ item: WealthReportContribution, label: String? = nil) -> some View {
+    @ViewBuilder private func contributionChartAndList(_ items: [WealthReportContribution],
+                                                       highest: WealthReportContribution?,
+                                                       lowest: WealthReportContribution?,
+                                                       rankedCount: Int?) -> some View {
+        let chartRows = items.map { item -> FinancialChartRow in
+            let state: ChartValueState = item.change == nil ? .missing : (item.comparable ? .verified : .partial)
+            return FinancialChartRow(id: item.from, label: shortPeriodLabel(item.from, item.to),
+                                     amount: item.change, state: state)
+        }
+        let plottableCount = chartRows.filter { $0.coordinate != nil }.count
+        if plottableCount >= 2 {
+            CategoryBarChart(rows: chartRows, orientation: .vertical, strings: strings, selection: $selectedContribution)
+            ChartDataDisclosure(isExpanded: $contributionsTableOpen, accessibilityID: "wealth-report-contributions-table") {
+                Text(strings.catalog("catalog.charts.data"))
+            } accessory: {
+                EmptyView()
+            } content: {
+                contributionRows(items, highest: highest, lowest: lowest)
+            }
+        } else {
+            contributionRows(items, highest: highest, lowest: lowest)
+        }
+    }
+
+    private func contributionRows(_ items: [WealthReportContribution],
+                                  highest: WealthReportContribution?,
+                                  lowest: WealthReportContribution?) -> some View {
+        VStack(spacing: 0) {
+            ForEach(items.indices, id: \.self) { index in
+                let item = items[index]
+                let isHighest = highest?.from == item.from && highest?.to == item.to
+                let isLowest = lowest?.from == item.from && lowest?.to == item.to && !isHighest
+                contribution(item, highest: isHighest, lowest: isLowest)
+                    .padding(.vertical, 5)
+                    .padding(.horizontal, 6)
+                    .alternatingDataRow(index, showsDivider: index < items.count - 1)
+            }
+        }
+    }
+
+    private func contribution(_ item: WealthReportContribution, highest: Bool = false, lowest: Bool = false) -> some View {
         LabeledContent {
             FinancialValueText(reportAmount: item.change, strings: strings, signed: true, colorBySign: true)
         } label: {
             VStack(alignment: .leading, spacing: 3) {
-                if let label { Text(strings.wealthReport(label)).font(.subheadline.weight(.semibold)) }
-                Text(strings.intervalLabel(item.from, item.to))
+                HStack(spacing: 6) {
+                    Text(strings.intervalLabel(item.from, item.to))
+                    if highest {
+                        StatusBadge(label: strings.wealthReport("highestBadge"), symbol: "arrow.up", tone: .success)
+                            .font(.caption2)
+                    } else if lowest {
+                        StatusBadge(label: strings.wealthReport("lowestBadge"), symbol: "arrow.down", tone: .loss)
+                            .font(.caption2)
+                    }
+                }
                 if !item.comparable && item.change != nil {
                     Text(strings.wealthReport("highlights.partial")).font(.caption).foregroundStyle(.secondary)
                 }
@@ -304,8 +401,15 @@ struct WealthReportInsights: View {
         }
     }
 
+    private func shortPeriodLabel(_ from: String, _ to: String) -> String {
+        if from.count >= 7, to.count >= 7, from.prefix(7) == to.prefix(7) {
+            return String(from.prefix(7))
+        }
+        return strings.intervalLabel(from, to)
+    }
+
     private func heading(_ key: String) -> some View {
-        Text(strings.wealthReport(key)).font(.subheadline.weight(.semibold)).padding(.top, 4)
+        Text(strings.wealthReport(key)).font(.subheadline.weight(.semibold)).padding(.top, 2)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -322,12 +426,39 @@ struct WealthReportInsights: View {
         if averages.contains(where: { $0 != nil }) {
             rows.append(row(strings.wealthReport("history.average"), averages))
         }
+        let chartRows = value.months.map { month in
+            FinancialChartRow(id: month.from, label: shortPeriodLabel(month.from, month.to),
+                              amount: month.change, state: month.change == nil ? .missing : .verified)
+        }
+        let plottable = chartRows.filter { $0.coordinate != nil }.count >= 2
         return VStack(alignment: .leading, spacing: 10) {
-            Divider()
-            heading("history.months")
-            Text(strings.wealthReport("history.hint")).font(.caption).foregroundStyle(.secondary)
-            ReportFigures(columns: [strings.asset("change"), strings.wealthReport("savings"),
-                                    strings.performance("returnAmount")], rows: rows)
+            Divider().opacity(0.6)
+            HStack(spacing: 6) {
+                heading("history.months")
+                ReportInfoHint(text: strings.wealthReport("history.hint"), label: strings.wealthReport("about"))
+            }
+            if plottable {
+                CategoryBarChart(rows: chartRows, orientation: .vertical, strings: strings, selection: $selectedHistoryMonth)
+                if let avgChange = value.averageChange {
+                    HStack(spacing: 16) {
+                        LabeledContent(strings.wealthReport("history.average")) {
+                            FinancialValueText(reportAmount: avgChange, strings: strings, signed: true, colorBySign: true)
+                        }
+                    }
+                    .font(.callout)
+                }
+                ChartDataDisclosure(isExpanded: $historyTableOpen, accessibilityID: "wealth-report-history-table") {
+                    Text(strings.catalog("catalog.charts.data"))
+                } accessory: {
+                    EmptyView()
+                } content: {
+                    ReportFigures(columns: [strings.asset("change"), strings.wealthReport("savings"),
+                                            strings.performance("returnAmount")], rows: rows)
+                }
+            } else {
+                ReportFigures(columns: [strings.asset("change"), strings.wealthReport("savings"),
+                                        strings.performance("returnAmount")], rows: rows)
+            }
         }
     }
 }

@@ -97,15 +97,21 @@ struct LedgerPostingMenu: View {
     let select: (LedgerPostingAction) -> Void
 
     var body: some View {
+        let hasTopLevel = actions.contains { $0.group == .everyday || $0.group == .card }
+        let hasInvestmentSubmenu = !actions.allSatisfy { $0.group == .investments } && actions.contains { $0.group == .investments }
+        let hasAdjustmentsSubmenu = actions.contains { $0.group == .adjustments }
         buttons(.everyday)
         buttons(.card)
+        if hasTopLevel && (hasInvestmentSubmenu || hasAdjustmentsSubmenu) {
+            Divider()
+        }
         if actions.allSatisfy({ $0.group == .investments }) {
             buttons(.investments)
-        } else if actions.contains(where: { $0.group == .investments }) {
+        } else if hasInvestmentSubmenu {
             Menu(strings.ledger("menu.investments")) { buttons(.investments) }
                 .accessibilityIdentifier(identifierPrefix + "investments")
         }
-        if actions.contains(where: { $0.group == .adjustments }) {
+        if hasAdjustmentsSubmenu {
             Menu(strings.ledger("menu.adjustments")) { buttons(.adjustments) }
                 .accessibilityIdentifier(identifierPrefix + "adjustments")
         }
@@ -218,7 +224,7 @@ struct LedgerEntryEditor: View {
             default: return nil
             }
             guard let eligible else { return nil }
-            guard account.includeInNetWorth, !account.archived else { return "entry.reportExcludedAccount" }
+            guard account.includeInNetWorth else { return "entry.reportExcludedAccount" }
             guard eligible.contains(reason) else { return "entry.reportOutsideCashFlow" }
             return self == .moneyIn ? "entry.reportIncome" : "entry.reportSpending"
         }
@@ -573,7 +579,8 @@ struct LedgerEntryEditor: View {
     @ViewBuilder private var debtAdjustmentHint: some View {
         if draft.kind.adjustsDebtOnly {
             Text(strings.ledger("entry.debtAdjustmentOnly"))
-                .font(.callout)
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("ledger-entry-debt-adjustment-hint")
         }
@@ -673,13 +680,24 @@ struct LedgerEntryEditor: View {
     }
 
     private var reasonField: some View {
-        row(.reason) {
-            FormPickerRow(title: strings.ledger("entry.reason"),
-                          selection: Binding(get: { selectedReason }, set: { draft.reason = $0 }),
-                          options: reasons, accessibilityID: "ledger-entry-reason") {
-                strings.ledger("reason." + $0)
+        VStack(alignment: .leading, spacing: 4) {
+            row(.reason) {
+                FormPickerRow(title: strings.ledger("entry.reason"),
+                              selection: Binding(get: { selectedReason }, set: { draft.reason = $0 }),
+                              options: reasons, accessibilityID: "ledger-entry-reason") {
+                    strings.ledger("reason." + $0)
+                }
+                .focused($focused, equals: .reason)
             }
-            .focused($focused, equals: .reason)
+            if reconciliation == nil, let account = account(id: draft.accountID)?.account,
+               let key = draft.kind.reportHintKey(reason: selectedReason, account: account, options: options),
+               key == "entry.reportOutsideCashFlow" || key == "entry.reportExcludedAccount" {
+                Text(strings.ledger(key))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("ledger-entry-reason-cash-flow")
+            }
         }
     }
 
@@ -879,11 +897,14 @@ struct LedgerEntryEditor: View {
             fact("entry.amount", exact(amount.amount, currency: amount.currency))
         }
         if draft.kind.hasReason { fact("entry.reason", strings.ledger("reason." + preview.activity.reason)) }
-        debtAdjustmentHint
         if reconciliation == nil, let account = account(id: draft.accountID)?.account,
            let key = draft.kind.reportHintKey(reason: preview.activity.reason, account: account, options: options) {
-            Text(strings.ledger(key))
-                .font(.callout)
+            let muted = key == "entry.reportOutsideCashFlow" || key == "entry.reportExcludedAccount"
+            StatusBadge(label: strings.ledger(key),
+                        symbol: muted ? "info.circle" : "doc.text",
+                        tone: .neutral,
+                        style: .inline)
+                .font(.caption)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("ledger-entry-review-cash-flow")
         }

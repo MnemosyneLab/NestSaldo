@@ -5,7 +5,7 @@ import SwiftUI
 struct WealthReportTopicState {
     enum Grouping { case classes, institutions, currencies }
     var grouping = Grouping.classes
-    var allocation = false
+    var allocation = true
     var debt = false
     var events = false
     var milestones = false
@@ -51,45 +51,57 @@ struct WealthReportTopics<ActivityLink: View>: View {
     let openChanges: () -> Void
     let checkFX: (String, String) -> Void
 
+    @Environment(\.themePalette) private var palette
+    @State private var selectedAllocation: String?
+
     var body: some View {
         // Household and native scopes can have the very same currency code.
         if let value = detail.allocations?.first(where: { $0.household == household && $0.currency == currency }) {
-            topic("allocation", expanded: $state.allocation) { allocation(value) }
+            let note = state.grouping == .institutions
+                ? strings.wealthReport("allocation.hint") + "\n" + strings.wealthReport("allocation.directory")
+                : strings.wealthReport("allocation.hint")
+            topic("allocation", expanded: $state.allocation, info: note) { allocation(value) }
         }
         if let value = detail.debt?.first(where: { $0.household == household && $0.currency == currency }),
            !value.accounts.isEmpty {
-            topic("debt", expanded: $state.debt) { debt(value) }
+            topic("debt", expanded: $state.debt, info: strings.wealthReport("debt.hint")) { debt(value) }
         }
         if let events = detail.events {
             let ranked = household ? events.household : events.currencies.first { $0.currency == currency }?.top ?? []
             let unpriced = household ? events.unpriced : []
             if !ranked.isEmpty || !unpriced.isEmpty {
-                topic("events", expanded: $state.events) { importantEvents(ranked, unpriced: unpriced) }
+                topic("events", expanded: $state.events,
+                      info: strings.wealthReport(household ? "events.household" : "events.native")) {
+                    importantEvents(ranked, unpriced: unpriced)
+                }
             }
             if household && detail.period.kind == "year" && !events.milestones.isEmpty {
-                topic("milestones", expanded: $state.milestones) { milestones(events.milestones) }
+                topic("milestones", expanded: $state.milestones, info: strings.wealthReport("milestones.hint")) {
+                    milestones(events.milestones)
+                }
             }
         }
     }
 
-    private func topic(_ key: String, expanded: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
+    private func topic(_ key: String, expanded: Binding<Bool>, info: String? = nil,
+                       @ViewBuilder content: @escaping () -> some View) -> some View {
         SectionPanel {
             DisclosureGroup(isExpanded: expanded) {
-                VStack(alignment: .leading, spacing: 10) { content() }.padding(.top, 8)
+                VStack(alignment: .leading, spacing: 12) { content() }.padding(.top, 10)
             } label: {
-                Text(strings.wealthReport(key + ".title")).font(.headline)
+                HStack(spacing: 6) {
+                    Text(strings.wealthReport(key + ".title")).font(.headline).accessibilityAddTraits(.isHeader)
+                    if let info {
+                        ReportInfoHint(text: info, label: strings.wealthReport("about"))
+                    }
+                }
             }
             .disclosureIdentifier("wealth-report-" + key)
         }
     }
 
-    private func hint(_ key: String) -> some View {
-        Text(strings.wealthReport(key)).font(.callout).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
     private func accountLink(_ id: String, name: String) -> some View {
-        Button(name.isEmpty ? id : name) { openAccount(id) }
+        Button(name.isEmpty ? strings.text(.unavailable) : name) { openAccount(id) }
             .buttonStyle(.link)
             .disabled(id.isEmpty)
             .help(strings.wealthReport("viewAccount"))
@@ -117,37 +129,90 @@ private extension WealthReportTopics {
         case .institutions: value.institutions
         case .currencies: value.currencies
         }
-        hint("allocation.hint")
-        amounts([strings.wealthReport("allocation.opening"), strings.wealthReport("allocation.closing")],
-                [value.opening, value.closing])
-        GlassSegmentedPicker(title: strings.wealthReport("allocation.group"), selection: selection,
-                             options: options, accessibilityID: "wealth-report-allocation-group") { option in
-            switch option {
-            case .classes: strings.asset("assetClass")
-            case .institutions: strings.account("institution")
-            case .currencies: strings.asset("currency")
-            }
+        SectionPanel(style: .inset) {
+            amounts([strings.wealthReport("allocation.opening"), strings.wealthReport("allocation.closing")],
+                    [value.opening, value.closing])
         }
-        if active == .institutions { hint("allocation.directory") }
-        if rows.isEmpty { hint("allocation.empty") }
-        ForEach(rows, id: \.key) { row in
-            Divider()
-            Text(groupName(row, by: active)).font(.subheadline.weight(.semibold))
-            ReportColumns(labels: [strings.wealthReport("allocation.openShare"),
-                                   strings.wealthReport("allocation.closeShare"),
-                                   strings.wealthReport("allocation.deltaShare")]) { index in
-                if index == 2 {
-                    FinancialValueText(reportAmount: row.change, strings: strings, signed: true, role: .rowMedium)
-                    FinancialValueText(reportRatio: row.shareChange, strings: strings, signed: true,
-                                       points: true, role: .caption)
-                } else {
-                    WealthReportValue(amount: index == 0 ? row.opening : row.closing, strings: strings)
-                    FinancialValueText(reportRatio: index == 0 ? row.openingShare : row.closingShare,
-                                       strings: strings, role: .caption)
+        HStack {
+            GlassSegmentedPicker(title: strings.wealthReport("allocation.group"), selection: selection,
+                                 options: options, accessibilityID: "wealth-report-allocation-group") { option in
+                switch option {
+                case .classes: strings.asset("assetClass")
+                case .institutions: strings.account("institution")
+                case .currencies: strings.asset("currency")
+                }
+            }
+            Spacer(minLength: 8)
+            Button(strings.wealthReport("viewChanges"), action: openChanges).buttonStyle(.link)
+        }
+        if rows.isEmpty {
+            PanelEmptyState(title: strings.wealthReport("allocation.empty"), symbol: "chart.pie", minHeight: 68)
+        } else {
+            let chartRows = rows.map { row -> FinancialChartRow in
+                let state: ChartValueState = switch row.closing.status {
+                case "ok": row.closing.estimated ? .provisional : .verified
+                case "partial": .knownSubtotal
+                default: .missing
+                }
+                return FinancialChartRow(id: row.key, label: groupName(row, by: active),
+                                         amount: row.closing.money, state: state, shareRatio: row.closingShare)
+            }
+            if chartRows.filter({ $0.coordinate != nil }).count >= 2 {
+                CategoryBarChart(rows: chartRows, orientation: .horizontal, strings: strings, selection: $selectedAllocation)
+            }
+            VStack(spacing: 0) {
+                ForEach(rows.indices, id: \.self) { index in
+                    let row = rows[index]
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 8) {
+                            if active == .currencies, !row.key.isEmpty {
+                                CurrencyCodeLabel(code: row.key, locale: strings.locale)
+                                    .font(.subheadline.weight(.semibold))
+                            } else {
+                                Text(groupName(row, by: active))
+                                    .font(.subheadline.weight(.semibold))
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            Spacer(minLength: 8)
+                            if let share = row.closingShare {
+                                shareBar(ratio: Double(share) ?? 0, color: palette.categorySeries(index))
+                                    .frame(width: 96, height: 6)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        ReportColumns(labels: [strings.wealthReport("allocation.openShare"),
+                                               strings.wealthReport("allocation.closeShare"),
+                                               strings.wealthReport("allocation.deltaShare")]) { column in
+                            if column == 2 {
+                                FinancialValueText(reportAmount: row.change, strings: strings, signed: true, role: .rowMedium,
+                                                   colorBySign: true)
+                                FinancialValueText(reportRatio: row.shareChange, strings: strings, signed: true,
+                                                   points: true, role: .caption)
+                            } else {
+                                WealthReportValue(amount: column == 0 ? row.opening : row.closing, strings: strings)
+                                FinancialValueText(reportRatio: column == 0 ? row.openingShare : row.closingShare,
+                                                   strings: strings, role: .caption)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 6)
+                    .alternatingDataRow(index, showsDivider: index < rows.count - 1)
                 }
             }
         }
-        Button(strings.wealthReport("viewChanges"), action: openChanges).buttonStyle(.link)
+    }
+
+    private func shareBar(ratio: Double, color: Color) -> some View {
+        let clamped = max(0, min(1, ratio))
+        return GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(palette.insetSurface)
+                if clamped > 0 {
+                    Capsule().fill(color).frame(width: max(4, proxy.size.width * clamped))
+                }
+            }
+        }
     }
 
     func groupName(_ row: WealthReportAllocationRow, by group: Grouping) -> String {
@@ -171,24 +236,31 @@ private extension WealthReportTopics {
     }
 
     @ViewBuilder func debt(_ value: WealthReportDebt) -> some View {
-        hint("debt.hint")
-        amounts(debtLabels, [value.borrowed, value.principalPaid, value.interestAndFees])
+        SectionPanel(style: .inset) {
+            amounts(debtLabels, [value.borrowed, value.principalPaid, value.interestAndFees])
+        }
         ForEach(value.accounts, id: \.accountId) { account in
-            Divider()
-            HStack(alignment: .firstTextBaseline) {
-                accountLink(account.accountId, name: account.accountName)
-                Text(strings.account("type." + account.accountType)).font(.caption).foregroundStyle(.secondary)
+            SectionPanel(style: .inset) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .center, spacing: 8) {
+                        accountLink(account.accountId, name: account.accountName)
+                            .font(.subheadline.weight(.semibold))
+                        StatusBadge(label: strings.account("type." + account.accountType),
+                                    symbol: "creditcard", tone: .neutral)
+                            .font(.caption2)
+                    }
+                    amounts([strings.wealthReport("debt.opening"), strings.wealthReport("debt.closing"),
+                             strings.wealthReport("debt.change")], [account.opening, account.closing, account.change],
+                            showChange: true)
+                    if [account.openingOverpayment, account.closingOverpayment].contains(where: {
+                        $0.status != "ok" || $0.estimated || MoneyText.direction(of: $0.amount) != 0
+                    }) {
+                        amounts([strings.wealthReport("debt.openingCredit"), strings.wealthReport("debt.closingCredit")],
+                                [account.openingOverpayment, account.closingOverpayment])
+                    }
+                    if !account.events.isEmpty { debtActivity(account) }
+                }
             }
-            amounts([strings.wealthReport("debt.opening"), strings.wealthReport("debt.closing"),
-                     strings.wealthReport("debt.change")], [account.opening, account.closing, account.change],
-                    showChange: true)
-            if [account.openingOverpayment, account.closingOverpayment].contains(where: {
-                $0.status != "ok" || $0.estimated || MoneyText.direction(of: $0.amount) != 0
-            }) {
-                amounts([strings.wealthReport("debt.openingCredit"), strings.wealthReport("debt.closingCredit")],
-                        [account.openingOverpayment, account.closingOverpayment])
-            }
-            if !account.events.isEmpty { debtActivity(account) }
         }
     }
 
@@ -232,63 +304,79 @@ private extension WealthReportTopics {
 private extension WealthReportTopics {
     @ViewBuilder func importantEvents(_ ranked: [WealthReportEvent], unpriced: [WealthReportEvent]) -> some View {
         if !ranked.isEmpty {
-            hint(household ? "events.household" : "events.native")
             ForEach(ranked, id: \.activityId) { event($0, unpriced: false) }
         }
         if !unpriced.isEmpty {
-            Text(strings.wealthReport("events.unpriced")).font(.subheadline.weight(.semibold))
-            hint("events.unpricedHint")
+            HStack(spacing: 6) {
+                Text(strings.wealthReport("events.unpriced")).font(.subheadline.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                ReportInfoHint(text: strings.wealthReport("events.unpricedHint"), label: strings.wealthReport("about"))
+            }
+            .padding(.top, ranked.isEmpty ? 0 : 4)
             ForEach(unpriced, id: \.activityId) { event($0, unpriced: true) }
         }
     }
 
     @ViewBuilder func event(_ item: WealthReportEvent, unpriced: Bool) -> some View {
-        Divider()
-        Text(strings.ledger("kind." + item.kind)).font(.subheadline.weight(.semibold))
-        activityLink(item.activityId, item.date)
-        LabeledContent {
-            FinancialValueText(reportAmount: item.money, strings: strings, signed: false)
-        } label: {
-            HStack {
-                if item.otherMoney != nil { Text(strings.wealthReport("events.out")) }
-                accountLink(item.accountId, name: item.name)
-            }
-        }
-        if let other = item.otherMoney {
-            LabeledContent {
-                FinancialValueText(reportAmount: other, strings: strings, signed: false)
-            } label: {
-                HStack {
-                    Text(strings.wealthReport("events.in"))
-                    if let id = item.otherAccountId { accountLink(id, name: item.otherName ?? "") }
+        SectionPanel(style: .inset) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
+                    Text(strings.ledger("kind." + item.kind)).font(.subheadline.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    activityLink(item.activityId, item.date)
+                }
+                LabeledContent {
+                    FinancialValueText(reportAmount: item.money, strings: strings, signed: false)
+                } label: {
+                    HStack(spacing: 6) {
+                        if item.otherMoney != nil {
+                            Text(strings.wealthReport("events.out")).foregroundStyle(.secondary)
+                        }
+                        accountLink(item.accountId, name: item.name)
+                    }
+                }
+                if let other = item.otherMoney {
+                    LabeledContent {
+                        FinancialValueText(reportAmount: other, strings: strings, signed: false)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(strings.wealthReport("events.in")).foregroundStyle(.secondary)
+                            if let id = item.otherAccountId { accountLink(id, name: item.otherName ?? "") }
+                        }
+                    }
+                }
+                if household, let base = item.base, base.currency != item.money.currency {
+                    LabeledContent(strings.wealthReport("translated", base.currency)) {
+                        FinancialValueText(reportAmount: base, strings: strings, signed: false)
+                    }
+                } else if unpriced {
+                    Button(strings.wealthReport("checkDate", strings.civilDate(item.date))) {
+                        checkFX(item.money.currency, item.date)
+                    }
+                    .buttonStyle(.link)
                 }
             }
-        }
-        if household, let base = item.base, base.currency != item.money.currency {
-            LabeledContent(strings.wealthReport("translated", base.currency)) {
-                FinancialValueText(reportAmount: base, strings: strings, signed: false)
-                    .help(item.fxId ?? base.exactDescription)
-            }
-        } else if unpriced {
-            Button(strings.wealthReport("checkDate", strings.civilDate(item.date))) {
-                checkFX(item.money.currency, item.date)
-            }
-            .buttonStyle(.link)
         }
     }
 
     @ViewBuilder func milestones(_ values: [WealthReportMilestone]) -> some View {
-        hint("milestones.hint")
-        ForEach(values, id: \.kind) { item in
-            Divider()
-            if let threshold = item.threshold {
-                Text(strings.wealthReport("milestones.net_threshold", MoneyText.audit(threshold, strings: strings)))
-                    .font(.subheadline.weight(.semibold))
-            } else {
-                Text(strings.wealthReport("milestones." + item.kind)).font(.subheadline.weight(.semibold))
+        ForEach(values, id: \.milestoneID) { item in
+            SectionPanel(style: .inset) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let threshold = item.threshold {
+                        Text(strings.wealthReport("milestones.net_threshold", MoneyText.audit(threshold, strings: strings)))
+                            .font(.subheadline.weight(.semibold))
+                            .accessibilityAddTraits(.isHeader)
+                    } else {
+                        Text(strings.wealthReport("milestones." + item.kind))
+                            .font(.subheadline.weight(.semibold))
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    milestonePoint(item.before)
+                    milestonePoint(item.after)
+                }
             }
-            milestonePoint(item.before)
-            milestonePoint(item.after)
         }
     }
 

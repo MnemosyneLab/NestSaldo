@@ -12,6 +12,14 @@ enum ChecksRead<Value> {
     }
 
     var isReady: Bool { if case .ready = self { true } else { false } }
+
+    var isInitialLoad: Bool {
+        switch self {
+        case .idle: true
+        case .loading(let value): value == nil
+        case .ready, .failed: false
+        }
+    }
 }
 
 @MainActor
@@ -46,9 +54,9 @@ final class ChecksNavigation: ObservableObject {
     private var hasVisited = false
 
     func prepareSidebarVisit() {
-        guard !hasVisited else { return }
+        guard !hasVisited, let sidebarCount else { return }
         hasVisited = true
-        guard let sidebarCount, sidebarCount > 0 else { return }
+        guard sidebarCount > 0 else { return }
         route = (count(.review) ?? 0) > 0
             ? ChecksRoute(section: .review)
             : ChecksRoute(section: .upcoming, upcomingFilter: .attention)
@@ -68,6 +76,10 @@ final class ChecksNavigation: ObservableObject {
         guard let review = reviews.value?.summary.actionableRules, let attention = upcoming.value?.counts.attention
         else { return nil }
         return review + attention
+    }
+
+    var isInitiallyLoading: Bool {
+        sessions.isInitialLoad || reviews.isInitialLoad || upcoming.isInitialLoad
     }
 
     var allClear: Bool {

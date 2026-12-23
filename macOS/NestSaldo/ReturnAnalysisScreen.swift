@@ -386,7 +386,8 @@ struct ReturnAnalysisScreen: View {
     private func content(_ paths: LedgerPaths) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if contextFailed && navigation.context == nil { analysisTabs }
+                analysisTabs
+                    .id("return-heading")
                 if contextFailed {
                     ReturnAnalysisRetry(title: strings.performance("calendarError"), strings: strings) { revision += 1 }
                 }
@@ -510,12 +511,10 @@ struct ReturnAnalysisScreen: View {
 
     private func topModeBar(_ context: ReturnAnalysisContext) -> some View {
         InsightModeBar(scope: modeSubtitle(context), scopeID: "return-analysis-scope") {
-            analysisTabs
-        } actions: {
             modePicker
+        } actions: {
             contextualActions(context)
         }
-        .id("return-heading")
     }
 
     private func modeSubtitle(_ context: ReturnAnalysisContext) -> String {
@@ -821,10 +820,10 @@ struct ReturnAnalysisScreen: View {
                 }
                 if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("return-analysis-" + id)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("return-analysis-" + id)
     }
 
     private func secondaryMetric(_ label: String, money: Money?, provisional: Bool, id: String) -> some View {
@@ -849,10 +848,10 @@ struct ReturnAnalysisScreen: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(id)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(id)
     }
 
     private func compactMetric(_ name: String, _ value: String, help: String?, detail: String?, id: String,
@@ -865,6 +864,7 @@ struct ReturnAnalysisScreen: View {
                 if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
             }
         }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("return-analysis-" + id)
     }
 
