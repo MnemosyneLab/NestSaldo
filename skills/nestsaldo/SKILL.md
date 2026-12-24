@@ -1,6 +1,6 @@
 ---
 name: nestsaldo
-description: Use the native NestSaldo app through its local MCP to manage accounts, record completed financial transactions and existing investments, reconcile balances, maintain sourced prices, repair data health, and explain investment returns or asset changes. Applies to NestSaldo users' ledgers, not development of the NestSaldo codebase.
+description: Use the native NestSaldo app through its local MCP to manage accounts, record completed financial transactions and existing investments, reconcile balances, maintain sourced prices, repair data health, read or generate household wealth reports, and explain investment returns or asset changes. Applies to NestSaldo users' ledgers, not development of the NestSaldo codebase.
 ---
 
 # NestSaldo
@@ -18,6 +18,7 @@ Read only the reference for the request.
 | Compare two dates | `compare_financial_context` | [Two-state comparison](references/financial-comparison.md) |
 | Why did it change; was that profit | `compare_financial_attribution` | [Change attribution](references/financial-attribution.md) |
 | Period returns, income/expense, asset drivers, historical endpoints, upcoming actions, investment reviews | `analyze_period`, `get_overview`, `get_historical_overview` | [Analysis](references/analysis.md) |
+| Weekly, monthly, quarterly or annual wealth reports (read, preview, compare versions, generate/refresh) | `list_wealth_reports` → `get_wealth_report`, `compare_wealth_report_versions`, `generate_wealth_report` | [Wealth reports](references/wealth-reports.md) |
 | Choose an icon for an entity | `list_icon_choices` | [Accounts and instruments](references/accounts-and-instruments.md#choosing-icons) |
 | Add or edit accounts, members, institutions, groups, instruments | `list_*` first, then create/update | [Accounts and instruments](references/accounts-and-instruments.md) |
 | Record buys, sells, dividends, existing holdings, transfers, statement batches | `preview_batch` | [Positions and trades](references/positions-and-trades.md) |
@@ -66,5 +67,6 @@ Use the App itself for setup, history starting-point changes, backups and restor
 - “银行余额应该是 12,500 元，帮我对账，不要记成收入。”
 - “补入这只中国基金昨天公布的单位净值，再检查数据健康。”
 - “解释上个月资产为什么上涨，并列出主要收益贡献。”
+- “生成并总结上个月的家庭财富报告，并分别查看人民币和美元的原币变动。”
 
 For overlapping tool choices, follow [analysis](references/analysis.md#choosing-overlapping-tools).

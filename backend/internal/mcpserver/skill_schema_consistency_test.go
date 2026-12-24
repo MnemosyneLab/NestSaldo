@@ -43,6 +43,12 @@ var skillSchemaExamples = map[string]map[string][]string{
 	"analysis": {
 		"get_historical_overview": {"historical-overview", "historical-overview-series", "historical-pending"}, "analyze_period": {"analyze-period"}, "preview_investment_review_rule": {"review-rule-preview"},
 	},
+	"wealth-reports": {
+		"list_wealth_reports":            {"wealth-reports-list"},
+		"get_wealth_report":              {"wealth-report-read", "wealth-report-preview"},
+		"compare_wealth_report_versions": {"wealth-report-compare"},
+		"generate_wealth_report":         {"wealth-report-generate", "wealth-report-generate-batch"},
+	},
 	"financial-context": {
 		"get_financial_context": {"financial-context", "financial-context-named"}, "get_read_page": {"financial-context-positions-page", "financial-context-gaps-page", "financial-context-evidence-page"},
 	},
