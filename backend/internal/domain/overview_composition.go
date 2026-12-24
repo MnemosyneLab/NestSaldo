@@ -28,6 +28,7 @@ type OverviewAssetPath struct {
 type OverviewAssetNode struct {
 	ID, ParentID, Kind, Key string
 	Amount                  decimal.Decimal
+	ShareRatio              string
 	Label                   string `json:"-"`
 	Provisional             bool
 }

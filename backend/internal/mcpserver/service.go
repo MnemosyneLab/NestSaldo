@@ -74,6 +74,7 @@ type Service struct {
 	server                  *http.Server
 	handler                 *atomic.Pointer[http.Handler]
 	restoreRevoked          atomic.Bool
+	lastPrunedUnix          atomic.Int64
 	listener                net.Listener
 	endpoint                string
 	lastError               string

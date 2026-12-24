@@ -86,6 +86,22 @@ func TestStrictTrailingAndMalformed(t *testing.T) {
 	}
 }
 
+func TestCompact(t *testing.T) {
+	input := []byte("{\n  \"a\" : \"hello \\\"world\\\" \u2028\u2029\",\t\"b\": [ 1, 2, true ]\n}")
+	var buf bytes.Buffer
+	if err := jsoncodec.Compact(&buf, input); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"a":"hello \"world\" \u2028\u2029","b":[1,2,true]}`
+	if buf.String() != want {
+		t.Fatalf("Compact = %q, want %q", buf.String(), want)
+	}
+	buf.Reset()
+	if err := jsoncodec.Compact(&buf, []byte(`{"bad": ]`)); err == nil {
+		t.Fatal("expected error for invalid JSON")
+	}
+}
+
 func TestStreamStrictFieldsAndCase(t *testing.T) {
 	type record struct {
 		Name string `json:"name"`

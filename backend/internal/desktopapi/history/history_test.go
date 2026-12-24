@@ -628,3 +628,33 @@ func TestValueCorrectionDTOIntegration(t *testing.T) {
 		t.Fatalf("DTO: %+v", dto)
 	}
 }
+
+func TestListActivityPageComputesExactAccountChange(t *testing.T) {
+	fx := newFixture(t)
+	ctx := context.Background()
+	if _, err := fx.service.RecordChange(ctx, history.ChangeCommandRequest{
+		Kind: history.ChangeMoneyAdded, AccountID: fx.checkingID, Amount: "1000", Currency: "USD", Reason: "income",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := fx.service.RecordChange(ctx, history.ChangeCommandRequest{
+		Kind: history.ChangeCashTransfer, FromAccountID: fx.checkingID, ToAccountID: fx.savingsID,
+		Sent: "50.25", SentCurrency: "USD", Received: "50.25", ReceivedCurrency: "USD",
+		Fee: "2.50", FeeCurrency: "USD",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountID := fx.checkingID
+	page, err := fx.service.ListActivityPage(ctx, history.ActivityQueryRequest{AccountID: &accountID, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Activities) == 0 || page.Activities[0].AccountChange == nil {
+		t.Fatalf("expected Go-computed AccountChange, got %+v", page.Activities)
+	}
+	got := page.Activities[0].AccountChange
+	if got.Amount != "-52.75" || got.Currency != "USD" {
+		t.Fatalf("AccountChange = %+v, want -52.75 USD", got)
+	}
+}

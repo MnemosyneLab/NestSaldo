@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
@@ -94,6 +95,104 @@ func (r *ConfigurationRepository) DeleteConfiguration(key string) error {
 		}
 		return n > 0, nil
 	})
+}
+
+// PruneMCPState removes expired MCP preview plans (past a 1-hour grace window)
+// and excess completed MCP operation receipts while preserving pending/unknown
+// receipts and folding the report anchor so saved wealth reports stay fresh.
+func (r *ConfigurationRepository) PruneMCPState(now time.Time, maxCompletedOperations int) (int64, error) {
+	if r.database == nil || r.database.SQL == nil {
+		return 0, sql.ErrConnDone
+	}
+	if maxCompletedOperations < 20 {
+		maxCompletedOperations = 20
+	}
+	ctx := context.Background()
+	planCutoff := now.UTC().Add(-time.Hour)
+	var totalDeleted int64
+	err := r.database.withFoldedReportAnchorCount(ctx, nil, func(tx *sql.Tx) (int64, error) {
+		var keysToDelete []string
+		planRows, err := tx.QueryContext(ctx, `
+			SELECT key, coalesce(value->>'$.expiresAt', value->>'$.plan.expiresAt', '')
+			FROM app_configuration
+			WHERE key GLOB 'mcp.plan.*'`)
+		if err != nil {
+			return 0, err
+		}
+		for planRows.Next() {
+			var key, expiresRaw string
+			if err := planRows.Scan(&key, &expiresRaw); err != nil {
+				_ = planRows.Close()
+				return 0, err
+			}
+			expiresAt, parseErr := time.Parse(time.RFC3339Nano, expiresRaw)
+			if parseErr != nil {
+				expiresAt, parseErr = time.Parse(time.RFC3339, expiresRaw)
+			}
+			if parseErr == nil && expiresAt.Before(planCutoff) {
+				keysToDelete = append(keysToDelete, key)
+			}
+		}
+		if err := planRows.Err(); err != nil {
+			_ = planRows.Close()
+			return 0, err
+		}
+		if err := planRows.Close(); err != nil {
+			return 0, err
+		}
+
+		opRows, err := tx.QueryContext(ctx, `
+			SELECT key
+			FROM app_configuration
+			WHERE key GLOB 'mcp.operation.*'
+			  AND coalesce(value->>'$.status', '') IN ('succeeded', 'failed')
+			ORDER BY rtrim(coalesce(value->>'$.createdAt', ''), 'Z') DESC, key DESC
+			LIMIT -1 OFFSET ?`, maxCompletedOperations)
+		if err != nil {
+			return 0, err
+		}
+		for opRows.Next() {
+			var key string
+			if err := opRows.Scan(&key); err != nil {
+				_ = opRows.Close()
+				return 0, err
+			}
+			keysToDelete = append(keysToDelete, key)
+		}
+		if err := opRows.Err(); err != nil {
+			_ = opRows.Close()
+			return 0, err
+		}
+		if err := opRows.Close(); err != nil {
+			return 0, err
+		}
+		if len(keysToDelete) == 0 {
+			return 0, nil
+		}
+		var deleted int64
+		const chunkSize = 200
+		for start := 0; start < len(keysToDelete); start += chunkSize {
+			end := min(start+chunkSize, len(keysToDelete))
+			chunk := keysToDelete[start:end]
+			placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
+			args := make([]any, len(chunk))
+			for i, k := range chunk {
+				args[i] = k
+			}
+			res, err := tx.ExecContext(ctx, "DELETE FROM app_configuration WHERE key IN ("+placeholders+")", args...)
+			if err != nil {
+				return 0, err
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return 0, err
+			}
+			deleted += n
+		}
+		totalDeleted = deleted
+		return deleted, nil
+	})
+	return totalDeleted, err
 }
 
 // RecentOperationSummaries reads receipt metadata in one query. Timestamps

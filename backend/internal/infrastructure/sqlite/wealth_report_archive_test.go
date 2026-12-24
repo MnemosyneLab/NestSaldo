@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -507,6 +508,95 @@ func TestWealthReportArchiveFoldedConfigurationWrites(t *testing.T) {
 	gotFresh, err := r.ReadWealthReport(ctx, fresh.Key, 0)
 	if err != nil || !gotFresh.Stale || gotFresh.Impact != (domain.WealthReportImpact{}) {
 		t.Fatalf("valuation settings edit was mistakenly folded: stale=%t impact=%+v err=%v", gotFresh.Stale, gotFresh.Impact, err)
+	}
+}
+
+func TestPruneMCPStateFoldsReportAnchorAndPreservesActiveRows(t *testing.T) {
+	ctx := t.Context()
+	db, r, c := reportLedger(t)
+	if _, err := db.SQL.ExecContext(ctx, `INSERT INTO history_snapshot_state(household_id,updated_at,resolver_policy_version) SELECT id,updated_at,'v1' FROM households`); err != nil {
+		t.Fatal(err)
+	}
+	cfg := sqlite.NewConfigurationRepository(db)
+	var err error
+	c.Source, err = r.WealthReportSource(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishReport(t, r, c, 1, true)
+	if _, err := db.SQL.ExecContext(ctx, `INSERT INTO fx_quotes(id, household_id,base_currency,quote_currency,rate,source_kind,source_key,quoted_at,created_at)
+		SELECT '00000000-0000-4000-8000-000000004011',id,'SGD','CNY','5','manual','manual','2026-11-09T00:00:00Z','2026-11-09T00:00:00Z' FROM households`); err != nil {
+		t.Fatal(err)
+	}
+	fresh := c
+	fresh.Key = "month/2026-11"
+	fresh.Source, err = r.WealthReportSource(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishReport(t, r, fresh, 1, true)
+
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	// Expired direct plan, expired reconciliation_session plan, active plan, within-grace plan.
+	plans := map[string]string{
+		"mcp.plan.expired-batch":   `{"id":"p1","expiresAt":"2026-12-24T10:00:00Z"}`,
+		"mcp.plan.expired-session": `{"id":"p2","type":"reconciliation_session","plan":{"expiresAt":"2026-12-24T09:00:00Z"}}`,
+		"mcp.plan.grace":           `{"id":"p3","expiresAt":"2026-12-24T11:30:00Z"}`,
+		"mcp.plan.active":          `{"id":"p4","expiresAt":"2026-12-24T12:10:00Z"}`,
+	}
+	for k, v := range plans {
+		if err := cfg.SaveConfiguration(k, []byte(v)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 25 completed operations + 2 pending/unknown operations.
+	for i := 0; i < 25; i++ {
+		key := fmt.Sprintf("mcp.operation.done-%02d", i)
+		ts := now.Add(time.Duration(i) * time.Minute).Format(time.RFC3339Nano)
+		val := fmt.Sprintf(`{"id":"done-%02d","tool":"t","status":"succeeded","createdAt":%q}`, i, ts)
+		if err := cfg.SaveConfiguration(key, []byte(val)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, st := range []string{"pending", "unknown"} {
+		val := fmt.Sprintf(`{"id":"%s","tool":"t","status":%q,"createdAt":"2026-01-01T00:00:00Z"}`, st, st)
+		if err := cfg.SaveConfiguration("mcp.operation."+st, []byte(val)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sourceBefore, err := r.WealthReportSource(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := cfg.PruneMCPState(now, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Expect 2 expired plans + 5 excess completed operations = 7 deleted rows.
+	if deleted != 7 {
+		t.Fatalf("PruneMCPState deleted = %d, want 7", deleted)
+	}
+	gotSource, err := r.WealthReportSource(ctx)
+	if err != nil || gotSource != sourceBefore {
+		t.Fatalf("PruneMCPState changed report source: got %+v, want %+v (%v)", gotSource, sourceBefore, err)
+	}
+	gotFresh, err := r.ReadWealthReport(ctx, fresh.Key, 0)
+	if err != nil || gotFresh.Stale {
+		t.Fatalf("PruneMCPState invalidated fresh report: stale=%t err=%v", gotFresh.Stale, err)
+	}
+	gotOld, err := r.ReadWealthReport(ctx, c.Key, 0)
+	if err != nil || !gotOld.Stale || gotOld.Impact != (domain.WealthReportImpact{FX: "2026-11-09"}) {
+		t.Fatalf("PruneMCPState damaged impact chain: stale=%t impact=%+v err=%v", gotOld.Stale, gotOld.Impact, err)
+	}
+	for _, kept := range []string{"mcp.plan.grace", "mcp.plan.active", "mcp.operation.pending", "mcp.operation.unknown", "mcp.operation.done-24"} {
+		if _, ok, err := cfg.LoadConfiguration(kept); err != nil || !ok {
+			t.Fatalf("expected %s to remain after prune (ok=%t err=%v)", kept, ok, err)
+		}
+	}
+	for _, gone := range []string{"mcp.plan.expired-batch", "mcp.plan.expired-session", "mcp.operation.done-00", "mcp.operation.done-04"} {
+		if _, ok, err := cfg.LoadConfiguration(gone); err != nil || ok {
+			t.Fatalf("expected %s to be pruned (ok=%t err=%v)", gone, ok, err)
+		}
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/preview"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/shopspring/decimal"
 )
 
 type Service struct {
@@ -295,14 +296,70 @@ func (s *Service) ListActivityPage(ctx context.Context, request ActivityQueryReq
 		return wire.ActivityPageDTO{}, apierror.Wrap(err)
 	}
 	dto := wire.FromActivityPage(page)
+	var scopedAccount *domain.Account
+	if query.AccountID != nil {
+		if accounts, listErr := s.app.ListAccounts(ctx, domain.AccountFilter{IncludeArchived: true}); listErr == nil {
+			for i := range accounts {
+				if accounts[i].Account.ID == *query.AccountID {
+					acc := accounts[i].Account
+					scopedAccount = &acc
+					break
+				}
+			}
+		}
+	}
 	for i := range dto.Activities {
 		status := statuses[page.Activities[i].ID]
 		dto.Activities[i].RepeatEligible = status == "eligible"
 		if status != "eligible" {
 			dto.Activities[i].RepeatIneligibleReason = status
 		}
+		if scopedAccount != nil {
+			dto.Activities[i].AccountChange = activityAccountChange(page.Activities[i], *scopedAccount)
+		}
 	}
 	return dto, nil
+}
+
+func activityAccountChange(activity domain.Activity, account domain.Account) *wire.MoneyView {
+	type signedMoney struct {
+		amount   decimal.Decimal
+		currency domain.CurrencyCode
+	}
+	liability := account.BalanceSheetRole == domain.RoleLiability
+	var signed []signedMoney
+	for _, effect := range activity.Effects {
+		if effect.AccountID == nil || *effect.AccountID != account.ID || effect.Money == nil {
+			continue
+		}
+		isPositive := (liability && effect.Direction == domain.EffectRemoved) ||
+			(!liability && effect.Direction == domain.EffectAdded)
+		amt := effect.Money.Amount().Abs()
+		if !isPositive {
+			amt = amt.Neg()
+		}
+		signed = append(signed, signedMoney{amount: amt, currency: effect.Money.Currency()})
+	}
+	if len(signed) == 0 {
+		return nil
+	}
+	if len(signed) == 1 {
+		return &wire.MoneyView{Amount: signed[0].amount.String(), Currency: string(signed[0].currency)}
+	}
+	targetCurrency := signed[0].currency
+	for _, item := range signed {
+		if item.currency == account.DefaultCurrency {
+			targetCurrency = account.DefaultCurrency
+			break
+		}
+	}
+	total := decimal.Zero
+	for _, item := range signed {
+		if item.currency == targetCurrency {
+			total = total.Add(item.amount)
+		}
+	}
+	return &wire.MoneyView{Amount: total.String(), Currency: string(targetCurrency)}
 }
 
 // DailySnapshotStateDTO mirrors domain.DailySnapshotState.
