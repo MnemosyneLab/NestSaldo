@@ -247,26 +247,29 @@ func (db *DB) WithTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err != nil {
 		return err
 	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
 	if err := validateReconciliationLinkTx(ctx, tx); err != nil {
-		_ = tx.Rollback()
 		return err
 	}
 	linkCount, err := reconciliationLinkCountTx(ctx, tx)
 	if err != nil {
-		_ = tx.Rollback()
 		return err
 	}
 	if err := fn(tx); err != nil {
-		_ = tx.Rollback()
 		return mapSQLiteError(err)
 	}
 	if err := finishReconciliationLinkTx(ctx, tx, linkCount); err != nil {
-		_ = tx.Rollback()
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return mapSQLiteError(err)
 	}
+	committed = true
 	return nil
 }
 

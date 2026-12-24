@@ -21,9 +21,35 @@ func TestAnalysisReturnModifiedDietzAndGeometricLinking(t *testing.T) {
 		t.Fatalf("noon Modified Dietz rate = %s, want 1/55", rate)
 	}
 	linked := GeometricLink([]decimal.Decimal{rate, decimal.RequireFromString("0.01")})
-	want := decimal.NewFromInt(1).Add(rate).Mul(decimal.RequireFromString("1.01")).Sub(decimal.NewFromInt(1))
+	want := decimal.NewFromInt(1).Add(rate).Mul(decimal.RequireFromString("1.01")).Sub(decimal.NewFromInt(1)).RoundBank(16)
 	if !linked.Equal(want) {
 		t.Fatalf("geometric link = %s, want %s", linked, want)
+	}
+}
+
+func TestGeometricLinkAndAggregateDailyReturnRateBoundPrecision(t *testing.T) {
+	t.Parallel()
+	// 1/300 produces a repeating 16-digit decimal rate when divided.
+	dailyRate := decimal.NewFromInt(1).Div(decimal.NewFromInt(300))
+	for _, days := range []int{365, 3650} {
+		rates := make([]decimal.Decimal, days)
+		daily := make([]domain.DailyReturn, days)
+		for i := range days {
+			r := dailyRate
+			rates[i] = r
+			daily[i] = domain.DailyReturn{Date: "2026-01-01", Rate: &r, Status: domain.CompletenessOK}
+		}
+		linked := GeometricLink(rates)
+		if linked.Exponent() < -geometricLinkFinalScale {
+			t.Fatalf("GeometricLink(%d days) exponent = %d, want >= -%d (value=%s)", days, linked.Exponent(), geometricLinkFinalScale, linked)
+		}
+		agg, cov := aggregateDailyReturnRate(daily)
+		if agg == nil || cov.RatedDays != days || !agg.Equal(linked) {
+			t.Fatalf("aggregateDailyReturnRate(%d days) = %v (%+v), want %s", days, agg, cov, linked)
+		}
+		if len(agg.String()) > 40 {
+			t.Fatalf("aggregateDailyReturnRate(%d days) serialized length = %d (%s), want compact bounded decimal", days, len(agg.String()), agg)
+		}
 	}
 }
 

@@ -193,25 +193,26 @@ func readArchive(path string) (Package, error) {
 		if file.FileInfo().IsDir() || strings.HasSuffix(name, "/") {
 			return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup archive contains a directory"}
 		}
-		if file.UncompressedSize64 > MaxMemberBytes {
-			return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup member exceeds the size limit"}
-		}
-		total += int64(file.UncompressedSize64)
-		if total > MaxTotalBytes {
-			return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup archive exceeds the size limit"}
+		limit := memberSizeLimit(name)
+		if file.UncompressedSize64 > uint64(limit) {
+			return Package{}, memberSizeError(name)
 		}
 		opened, err := file.Open()
 		if err != nil {
 			return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup member could not be read"}
 		}
-		limited := io.LimitReader(opened, MaxMemberBytes+1)
+		limited := io.LimitReader(opened, limit+1)
 		data, err := io.ReadAll(limited)
 		_ = opened.Close()
 		if err != nil {
 			return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup member could not be read"}
 		}
-		if int64(len(data)) > MaxMemberBytes {
-			return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup member exceeds the size limit"}
+		if int64(len(data)) > limit {
+			return Package{}, memberSizeError(name)
+		}
+		total += int64(len(data))
+		if total > MaxTotalBytes {
+			return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup archive exceeds the size limit"}
 		}
 		contents[name] = data
 	}
@@ -223,12 +224,6 @@ func readArchive(path string) (Package, error) {
 	}
 	if len(contents) != 3 {
 		return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup archive contains unexpected files"}
-	}
-	if int64(len(contents[MemberManifest])) > MaxManifestSize {
-		return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup manifest exceeds the size limit"}
-	}
-	if int64(len(contents[MemberSettings])) > MaxSettingsSize {
-		return Package{}, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup settings exceed the size limit"}
 	}
 	var manifest Manifest
 	if err := jsoncodec.Unmarshal(contents[MemberManifest], &manifest); err != nil {
@@ -273,12 +268,39 @@ func verifyMember(manifest Manifest, name string, data []byte) error {
 	return nil
 }
 
+func memberSizeLimit(name string) int64 {
+	switch name {
+	case MemberManifest:
+		return MaxManifestSize
+	case MemberSettings:
+		return MaxSettingsSize
+	default:
+		return MaxMemberBytes
+	}
+}
+
+func memberSizeError(name string) error {
+	switch name {
+	case MemberManifest:
+		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup manifest exceeds the size limit"}
+	case MemberSettings:
+		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup settings exceed the size limit"}
+	default:
+		return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup member exceeds the size limit"}
+	}
+}
+
 func rejectUnsafeMembers(files []*zip.File) error {
+	seen := make(map[string]struct{}, len(files))
 	for _, file := range files {
 		name := filepath.ToSlash(file.Name)
 		if name != MemberManifest && name != MemberDatabase && name != MemberSettings {
 			return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup archive contains an unexpected file"}
 		}
+		if _, exists := seen[name]; exists {
+			return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup archive contains duplicate files"}
+		}
+		seen[name] = struct{}{}
 		if strings.Contains(name, "..") || strings.Contains(name, "/") || strings.Contains(name, "\\") {
 			return &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup archive contains an unsafe path"}
 		}
@@ -331,9 +353,13 @@ func ExtractDatabase(pkg Package, dest string) error {
 		return err
 	}
 	if err := os.Rename(tmpName, dest); err != nil {
+		_ = os.Remove(tmpName + "-wal")
+		_ = os.Remove(tmpName + "-shm")
 		_ = os.Remove(tmpName)
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore staging file could not be installed"}
 	}
+	_ = os.Remove(tmpName + "-wal")
+	_ = os.Remove(tmpName + "-shm")
 	_ = syncDir(filepath.Dir(dest))
 	return nil
 }

@@ -10,6 +10,27 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+const (
+	geometricLinkIntermediateScale int32 = 32
+	geometricLinkFinalScale        int32 = 16
+)
+
+func geometricLinkStep(linked, rate decimal.Decimal) decimal.Decimal {
+	next := linked.Mul(decimal.NewFromInt(1).Add(rate))
+	if next.Exponent() < -geometricLinkIntermediateScale {
+		next = next.RoundBank(geometricLinkIntermediateScale)
+	}
+	return next
+}
+
+func finishGeometricLink(linked decimal.Decimal) decimal.Decimal {
+	rate := linked.Sub(decimal.NewFromInt(1))
+	if rate.Exponent() < -geometricLinkFinalScale {
+		rate = rate.RoundBank(geometricLinkFinalScale)
+	}
+	return rate
+}
+
 func aggregateDailyReturnRate(dailyReturns []domain.DailyReturn) (*decimal.Decimal, domain.RateCoverage) {
 	coverage := domain.RateCoverage{TotalDays: len(dailyReturns)}
 	linked := decimal.NewFromInt(1)
@@ -17,13 +38,13 @@ func aggregateDailyReturnRate(dailyReturns []domain.DailyReturn) (*decimal.Decim
 		if daily.Rate == nil || daily.Status != domain.CompletenessOK {
 			continue
 		}
-		linked = linked.Mul(decimal.NewFromInt(1).Add(*daily.Rate))
+		linked = geometricLinkStep(linked, *daily.Rate)
 		coverage.RatedDays++
 	}
 	if coverage.RatedDays == 0 || coverage.RatedDays*2 < coverage.TotalDays {
 		return nil, coverage
 	}
-	rate := linked.Sub(decimal.NewFromInt(1))
+	rate := finishGeometricLink(linked)
 	return &rate, coverage
 }
 
@@ -358,9 +379,9 @@ func (c dailyReturnCapital) amount() decimal.Decimal {
 func GeometricLink(rates []decimal.Decimal) decimal.Decimal {
 	linked := decimal.NewFromInt(1)
 	for _, rate := range rates {
-		linked = linked.Mul(decimal.NewFromInt(1).Add(rate))
+		linked = geometricLinkStep(linked, rate)
 	}
-	return linked.Sub(decimal.NewFromInt(1))
+	return finishGeometricLink(linked)
 }
 
 // ModifiedDietzRate applies event-time weights within the supplied window.

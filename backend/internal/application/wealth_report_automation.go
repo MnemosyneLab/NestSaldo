@@ -21,6 +21,7 @@ type WealthReportSweep struct {
 	create, update bool
 
 	today       string
+	originDate  string
 	source      domain.WealthReportSource
 	through     string
 	window      []WealthReportPeriod
@@ -92,8 +93,8 @@ func (w *WealthReportSweep) Step(ctx context.Context) (published, more bool, err
 		// token. A later write then starts another pass when this one drains
 		// instead of repeatedly sending a busy ledger back to the newest week.
 		idle := len(w.window) == 0 && w.through == ""
-		if c.Today != w.today || (idle && (w.update || w.permanent) && source != w.source) {
-			w.today, w.source = c.Today, source
+		if c.Today != w.today || c.OriginDate != w.originDate || (idle && (w.update || w.permanent) && source != w.source) {
+			w.today, w.originDate, w.source = c.Today, c.OriginDate, source
 			w.window, w.windowIndex, w.through, w.retry, w.permanent = nil, nil, "", false, false
 			if c.Today > c.OriginDate {
 				today, _ := time.Parse(time.DateOnly, c.Today)

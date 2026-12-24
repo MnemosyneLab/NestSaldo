@@ -28,7 +28,9 @@ func (r *ConfigurationRepository) LoadConfiguration(key string) ([]byte, bool, e
 	return data, err == nil, err
 }
 func isFoldableMCPConfigKey(key string) bool {
-	return key == settings.MCPConnectionKey || strings.HasPrefix(key, settings.MCPOperationKeyPrefix)
+	return key == settings.MCPConnectionKey ||
+		strings.HasPrefix(key, settings.MCPOperationKeyPrefix) ||
+		strings.HasPrefix(key, settings.MCPPlanKeyPrefix)
 }
 
 func (r *ConfigurationRepository) SaveConfiguration(key string, value []byte) error {

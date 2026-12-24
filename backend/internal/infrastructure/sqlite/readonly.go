@@ -82,8 +82,9 @@ func (db *DB) CheckpointWAL(ctx context.Context) error {
 	if db == nil || db.SQL == nil {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "database is not open"}
 	}
-	_, err := db.SQL.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
-	if err != nil {
+	var busy, logFrames, checkpointed int
+	err := db.SQL.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed)
+	if err != nil || busy != 0 || checkpointed < logFrames {
 		return &domain.Error{Code: domain.ErrBackupRestoreSwapFailed, Message: "database checkpoint failed"}
 	}
 	return nil

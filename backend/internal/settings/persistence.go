@@ -33,6 +33,9 @@ const MCPConnectionKey = "mcp.connection"
 // MCPOperationKeyPrefix namespaces MCP operation receipts in app_configuration.
 const MCPOperationKeyPrefix = "mcp.operation."
 
+// MCPPlanKeyPrefix namespaces staged MCP preview plans in app_configuration.
+const MCPPlanKeyPrefix = "mcp.plan."
+
 // MCPOperationSummary is the metadata displayed in the native settings list.
 type MCPOperationSummary struct {
 	ID        string `json:"id"`

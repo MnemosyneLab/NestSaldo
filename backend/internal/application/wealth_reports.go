@@ -321,71 +321,19 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 			return s.ensureSnapshotCoverage(ctx, before.HouseholdID, from, to)
 		})
 	}
-	query := period.query()
-	input, err := loader.loadInputs(ctx, query)
+	body, originHouseholdID, err := s.computeWealthReportBody(ctx, loader, c, period)
 	if err != nil {
-		return empty, err
-	}
-	evidence := reportDisplayEvidence(input, c.location)
-	var book wealthAllocationBook
-	balances, err := projectWealthReportBalancesWithOptions(ctx, input, query, wealthBalanceOptions{
-		allocations: &book,
-		evidence:    &evidence,
-	})
-	if err != nil {
-		return empty, err
-	}
-	allocations, err := book.project(input, balances)
-	if err != nil {
-		return empty, err
-	}
-	history, err := s.reportAccountHistory(ctx, input)
-	if err != nil {
-		return empty, err
-	}
-	debt, err := buildWealthReportDebt(ctx, input, period, balances, history)
-	if err != nil {
-		return empty, err
-	}
-	events, err := buildWealthReportEvents(ctx, input, period, balances, history)
-	if err != nil {
-		return empty, err
-	}
-	scope := history.analysisScope(input, period, c.location)
-	analysis, err := buildWealthReportAnalysisWithOptions(ctx, input, query, balances.Household.Change.NetWorth, scope, wealthAnalysisOptions{
-		evidence: &evidence,
-		location: c.location,
-	})
-	if err != nil {
-		return empty, err
-	}
-	analysis.Summary = wealthReportSummaryFacts(balances.Household, analysis, len(scope.mismatch) > 0)
-	highlights, err := buildWealthReportHighlightsInLocation(ctx, input, period, balances, c.location)
-	if err != nil {
-		return empty, err
-	}
-	var exchanges []WealthReportExchange
-	if len(scope.mismatch) == 0 {
-		exchanges = analysis.Exchanges
-	}
-	native, err := buildWealthReportNativeWithOptions(ctx, input, query, balances, scope, wealthNativeOptions{
-		evidence:  &evidence,
-		exchanges: exchanges,
-		location:  c.location,
-	})
-	if err != nil {
-		return empty, err
-	}
-	for i := range native {
-		mismatch := scope.mismatch[domain.CurrencyCode(native[i].Currency)]
-		native[i].Analysis.Summary = wealthReportSummaryFacts(balances.Currencies[i], native[i].Analysis, mismatch)
-	}
-	body := WealthReportContent{
-		Policy: wealthReportPolicy, Period: period, HouseholdName: input.Portfolio.Household.Name, Timezone: c.Timezone,
-		Balances: balances, Analysis: analysis, Highlights: &highlights, NativeAnalysis: native,
-		Allocations: allocations, Debt: debt, Events: events,
-	}
-	if err := s.reportPeriodHistory(ctx, c, &body, history, loader); err != nil {
+		if sweep != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			var after domain.WealthReportSource
+			checkErr := s.WithRead(ctx, func(ctx context.Context) error {
+				var readErr error
+				after, readErr = repo.WealthReportSource(ctx)
+				return readErr
+			})
+			if checkErr == nil && after != before {
+				return empty, &domain.Error{Code: domain.ErrConflict, Field: "reportSource", Message: "ledger changed during report calculation"}
+			}
+		}
 		return empty, err
 	}
 	var candidate domain.WealthReportCandidate
@@ -394,7 +342,7 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 		if err != nil {
 			return empty, err
 		}
-		summary, err := jsoncodec.Marshal(wealthReportSummary{Policy: body.Policy, Closing: balances.Household.Closing.NetWorth, Change: balances.Household.Change.NetWorth})
+		summary, err := jsoncodec.Marshal(wealthReportSummary{Policy: body.Policy, Closing: body.Balances.Household.Closing.NetWorth, Change: body.Balances.Household.Change.NetWorth})
 		if err != nil {
 			return empty, err
 		}
@@ -410,7 +358,7 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 			return err
 		}
 		now := s.clock().UTC()
-		if after != before || input.Origin.HouseholdID != before.HouseholdID || now.In(c.location).Format(time.DateOnly) != c.Today {
+		if after != before || originHouseholdID != before.HouseholdID || now.In(c.location).Format(time.DateOnly) != c.Today {
 			return &domain.Error{Code: domain.ErrConflict, Field: "reportSource", Message: "ledger changed during report calculation"}
 		}
 		if preview {
@@ -435,4 +383,76 @@ func (s *Service) generateWealthReport(ctx context.Context, repo wealthReportArc
 		return nil
 	})
 	return result, err
+}
+
+func (s *Service) computeWealthReportBody(ctx context.Context, loader *AnalysisService, c reportCalendar, period WealthReportPeriod) (WealthReportContent, domain.HouseholdID, error) {
+	var empty WealthReportContent
+	query := period.query()
+	input, err := loader.loadInputs(ctx, query)
+	if err != nil {
+		return empty, "", err
+	}
+	evidence := reportDisplayEvidence(input, c.location)
+	var book wealthAllocationBook
+	balances, err := projectWealthReportBalancesWithOptions(ctx, input, query, wealthBalanceOptions{
+		allocations: &book,
+		evidence:    &evidence,
+	})
+	if err != nil {
+		return empty, "", err
+	}
+	allocations, err := book.project(input, balances)
+	if err != nil {
+		return empty, "", err
+	}
+	history, err := s.reportAccountHistory(ctx, input)
+	if err != nil {
+		return empty, "", err
+	}
+	debt, err := buildWealthReportDebt(ctx, input, period, balances, history)
+	if err != nil {
+		return empty, "", err
+	}
+	events, err := buildWealthReportEvents(ctx, input, period, balances, history)
+	if err != nil {
+		return empty, "", err
+	}
+	scope := history.analysisScope(input, period, c.location)
+	analysis, err := buildWealthReportAnalysisWithOptions(ctx, input, query, balances.Household.Change.NetWorth, scope, wealthAnalysisOptions{
+		evidence: &evidence,
+		location: c.location,
+	})
+	if err != nil {
+		return empty, "", err
+	}
+	analysis.Summary = wealthReportSummaryFacts(balances.Household, analysis, len(scope.mismatch) > 0)
+	highlights, err := buildWealthReportHighlightsInLocation(ctx, input, period, balances, c.location)
+	if err != nil {
+		return empty, "", err
+	}
+	var exchanges []WealthReportExchange
+	if len(scope.mismatch) == 0 {
+		exchanges = analysis.Exchanges
+	}
+	native, err := buildWealthReportNativeWithOptions(ctx, input, query, balances, scope, wealthNativeOptions{
+		evidence:  &evidence,
+		exchanges: exchanges,
+		location:  c.location,
+	})
+	if err != nil {
+		return empty, "", err
+	}
+	for i := range native {
+		mismatch := scope.mismatch[domain.CurrencyCode(native[i].Currency)]
+		native[i].Analysis.Summary = wealthReportSummaryFacts(balances.Currencies[i], native[i].Analysis, mismatch)
+	}
+	body := WealthReportContent{
+		Policy: wealthReportPolicy, Period: period, HouseholdName: input.Portfolio.Household.Name, Timezone: c.Timezone,
+		Balances: balances, Analysis: analysis, Highlights: &highlights, NativeAnalysis: native,
+		Allocations: allocations, Debt: debt, Events: events,
+	}
+	if err := s.reportPeriodHistory(ctx, c, &body, history, loader); err != nil {
+		return empty, "", err
+	}
+	return body, input.Origin.HouseholdID, nil
 }

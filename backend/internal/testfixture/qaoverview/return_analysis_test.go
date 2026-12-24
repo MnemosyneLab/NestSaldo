@@ -45,7 +45,7 @@ func TestNativeReturnReference(t *testing.T) {
 			t.Fatal(err)
 		}
 		value := result.Summary
-		const linked = "0.2328767123287671161670583290346"
+		const linked = "0.2328767123287671"
 		if !result.Available || result.Status != "ok" || value.AmountStatus != "complete" ||
 			!isMoney(value.BeginningInvestedValue, "200", "CNY") || !isMoney(value.EndingInvestedValue, "270", "CNY") ||
 			!isMoney(value.ReturnAmount, "51", "CNY") || value.ReturnRate == nil || *value.ReturnRate != linked ||

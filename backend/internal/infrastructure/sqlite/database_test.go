@@ -317,3 +317,38 @@ func TestOpenRejectsInitializedLedgerWithoutOrigin(t *testing.T) {
 		t.Fatal("invalid ledger reopened")
 	}
 }
+
+func TestWithTxRollsBackOnPanic(t *testing.T) {
+	ctx := context.Background()
+	db, err := Open(filepath.Join(t.TempDir(), "panic-tx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	panicked := false
+	func() {
+		defer func() {
+			if recover() != nil {
+				panicked = true
+			}
+		}()
+		_ = db.WithTx(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO app_configuration(key,value) VALUES('panic.key','1')"); err != nil {
+				return err
+			}
+			panic("boom inside WithTx")
+		})
+	}()
+	if !panicked {
+		t.Fatal("expected panic")
+	}
+	// If WithTx failed to roll back, the single-connection pool would deadlock here.
+	var count int
+	if err := db.SQL.QueryRowContext(ctx, "SELECT COUNT(*) FROM app_configuration WHERE key = 'panic.key'").Scan(&count); err != nil {
+		t.Fatalf("pool unavailable after panic: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("rolled-back row count = %d, want 0", count)
+	}
+}
