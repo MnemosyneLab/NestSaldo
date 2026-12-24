@@ -50,7 +50,8 @@ final class ChecksNavigation: ObservableObject {
 
     private var paths: LedgerPaths?
     private var reads: [ChecksSection: Task<Void, Never>] = [:]
-    private var reviewTask: Task<Void, Never>?
+    private var reviewGeneration = 0
+    private(set) var reviewTask: Task<Void, Never>?
     private var upcomingReadAt: Date?
     private var hasVisited = false
 
@@ -101,6 +102,7 @@ final class ChecksNavigation: ObservableObject {
         guard self.paths != paths else { return }
         reads.values.forEach { $0.cancel() }
         reads = [:]
+        reviewGeneration += 1
         reviewTask?.cancel()
         reviewTask = nil
         reviewing = false
@@ -160,24 +162,30 @@ final class ChecksNavigation: ObservableObject {
         return calendar.dateInterval(of: .day, for: now)?.end
     }
 
-    func evaluateReviews(strings: AppLocalization) {
+    func evaluateReviews(
+        strings: AppLocalization,
+        reconcile: @escaping (LedgerPaths) async throws -> Void = { paths in
+            let _: ReviewClient.Result = try await ReviewClient.send(paths, "reconcile", ChecksClient.Empty())
+        }
+    ) {
         guard let paths, !reviewing else { return }
         reviewing = true
         reviewIssue = nil
-        reviewTask?.cancel()
+        // A cancelled review can finish after the same ledger is activated again.
+        let generation = reviewGeneration
         reviewTask = Task { [weak self] in
             defer {
-                if self?.paths == paths {
+                if self?.reviewGeneration == generation {
                     self?.reviewing = false
                     self?.reviewTask = nil
                 }
             }
             do {
-                let _: ReviewClient.Result = try await ReviewClient.send(paths, "reconcile", ChecksClient.Empty())
-                guard let self, self.paths == paths, !Task.isCancelled else { return }
+                try await reconcile(paths)
+                guard let self, self.reviewGeneration == generation, !Task.isCancelled else { return }
                 self.refresh(.review)
             } catch {
-                guard let self, self.paths == paths, !Task.isCancelled else { return }
+                guard let self, self.reviewGeneration == generation, !Task.isCancelled else { return }
                 self.reviewIssue = AccountService.error(error, strings: strings)
             }
         }

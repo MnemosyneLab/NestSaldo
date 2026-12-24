@@ -814,6 +814,47 @@ extension InputModelTests {
     }
 
     @MainActor
+    func testCancelledReviewCannotClearNewReviewAfterReturningToSameLedger() async throws {
+        let a = try maintenanceTestPaths()
+        let b = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/b.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/b.json"
+        ]))
+        let navigation = ChecksNavigation()
+        defer { navigation.activate(nil) }
+        let strings = AppLocalization(.english)
+        navigation.activate(a)
+        let pending = await withCheckedContinuation { started in
+            navigation.evaluateReviews(strings: strings) { _ in
+                await withCheckedContinuation { (resume: CheckedContinuation<Void, Never>) in
+                    started.resume(returning: resume)
+                }
+            }
+        }
+        let old = try XCTUnwrap(navigation.reviewTask)
+        navigation.activate(b)
+        navigation.activate(a)
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        navigation.evaluateReviews(strings: strings) { _ in
+            for await _ in gate.stream {}
+        }
+        let current = try XCTUnwrap(navigation.reviewTask)
+        let revision = navigation.reviewRevision
+        pending.resume()
+        await old.value
+
+        XCTAssertTrue(old.isCancelled)
+        XCTAssertTrue(navigation.reviewing)
+        XCTAssertEqual(navigation.reviewTask, current)
+        XCTAssertEqual(navigation.reviewRevision, revision)
+        gate.continuation.finish()
+        await current.value
+        XCTAssertFalse(navigation.reviewing)
+        XCTAssertNil(navigation.reviewTask)
+        XCTAssertEqual(navigation.reviewRevision, revision + 1)
+    }
+
+    @MainActor
     func testWindowRouterIgnoresUnrelatedChecksMutations() {
         let router = WindowRouter()
         var notifications = 0
