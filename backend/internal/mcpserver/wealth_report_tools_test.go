@@ -86,8 +86,10 @@ func TestWealthReportsMCPReadOnlyPreviewAndCapabilities(t *testing.T) {
 		t.Fatalf("expected unknown tool in read_only mode, got %v", err)
 	}
 
+	call(t, c, "list_wealth_reports", map[string]any{"year": "2x26"}, true)
+
 	// list_wealth_reports with kind=month and status=preview returns the in-progress August month.
-	list := call(t, c, "list_wealth_reports", map[string]any{"kind": "month", "status": "preview", "limit": 5}, false)["data"].(map[string]any)
+	list := call(t, c, "list_wealth_reports", map[string]any{"kind": "month", "year": "2026", "status": "preview", "limit": 5}, false)["data"].(map[string]any)
 	summary := list["summary"].(map[string]any)
 	if summary["baseCurrency"] != "CNY" || int(summary["matchedCount"].(float64)) != 1 {
 		t.Fatalf("unexpected list summary: %+v", summary)
@@ -129,7 +131,7 @@ func TestWealthReportsMCPGenerateReadCompareAndBatch(t *testing.T) {
 	gen1 := call(t, c, "generate_wealth_report", map[string]any{
 		"operationId": op1, "input": map[string]any{"id": week1},
 	}, false)["data"].(map[string]any)["result"].(map[string]any)
-	if int(gen1["createdCount"].(float64)) != 1 || changes.Load() == 0 {
+	if int(gen1["createdCount"].(float64)) != 1 || changes.Load() != 1 {
 		t.Fatalf("unexpected first generate receipt: %+v changes=%d", gen1, changes.Load())
 	}
 
@@ -137,7 +139,7 @@ func TestWealthReportsMCPGenerateReadCompareAndBatch(t *testing.T) {
 	replay := call(t, c, "generate_wealth_report", map[string]any{
 		"operationId": op1, "input": map[string]any{"id": week1},
 	}, false)["data"].(map[string]any)["result"].(map[string]any)
-	if int(replay["createdCount"].(float64)) != 1 {
+	if int(replay["createdCount"].(float64)) != 1 || changes.Load() != 1 {
 		t.Fatalf("idempotent replay changed receipt: %+v", replay)
 	}
 
@@ -172,9 +174,13 @@ func TestWealthReportsMCPGenerateReadCompareAndBatch(t *testing.T) {
 	}
 
 	// Batch generation refreshes week1 (V1 -> V2) and creates week2 and july (V1).
+	beforeBatch := changes.Load()
 	batch := call(t, c, "generate_wealth_report", map[string]any{
 		"operationId": uuid.NewString(), "input": map[string]any{"ids": []string{week1, week2, july}},
 	}, false)["data"].(map[string]any)["result"].(map[string]any)
+	if changes.Load() != beforeBatch+1 {
+		t.Fatalf("batch sent %d notifications, want one", changes.Load()-beforeBatch)
+	}
 	if int(batch["updatedCount"].(float64)) != 1 || int(batch["createdCount"].(float64)) != 2 {
 		t.Fatalf("unexpected batch receipt: %+v", batch)
 	}

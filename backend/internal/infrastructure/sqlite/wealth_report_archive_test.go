@@ -549,10 +549,10 @@ func TestPruneMCPStateFoldsReportAnchorAndPreservesActiveRows(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 25 completed operations + 2 pending/unknown operations.
+	// Even when all receipts are older than seven days, keep the newest 20.
 	for i := 0; i < 25; i++ {
 		key := fmt.Sprintf("mcp.operation.done-%02d", i)
-		ts := now.Add(time.Duration(i) * time.Minute).Format(time.RFC3339Nano)
+		ts := now.Add(-8*24*time.Hour + time.Duration(i)*time.Minute).Format(time.RFC3339Nano)
 		val := fmt.Sprintf(`{"id":"done-%02d","tool":"t","status":"succeeded","createdAt":%q}`, i, ts)
 		if err := cfg.SaveConfiguration(key, []byte(val)); err != nil {
 			t.Fatal(err)
@@ -588,7 +588,7 @@ func TestPruneMCPStateFoldsReportAnchorAndPreservesActiveRows(t *testing.T) {
 	if err != nil || !gotOld.Stale || gotOld.Impact != (domain.WealthReportImpact{FX: "2026-11-09"}) {
 		t.Fatalf("PruneMCPState damaged impact chain: stale=%t impact=%+v err=%v", gotOld.Stale, gotOld.Impact, err)
 	}
-	for _, kept := range []string{"mcp.plan.grace", "mcp.plan.active", "mcp.operation.pending", "mcp.operation.unknown", "mcp.operation.done-24"} {
+	for _, kept := range []string{"mcp.plan.grace", "mcp.plan.active", "mcp.operation.pending", "mcp.operation.unknown", "mcp.operation.done-05", "mcp.operation.done-24"} {
 		if _, ok, err := cfg.LoadConfiguration(kept); err != nil || !ok {
 			t.Fatalf("expected %s to remain after prune (ok=%t err=%v)", kept, ok, err)
 		}

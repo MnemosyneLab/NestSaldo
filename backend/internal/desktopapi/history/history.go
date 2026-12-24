@@ -297,15 +297,15 @@ func (s *Service) ListActivityPage(ctx context.Context, request ActivityQueryReq
 	}
 	dto := wire.FromActivityPage(page)
 	var scopedAccount *domain.Account
-	if query.AccountID != nil {
-		if accounts, listErr := s.app.ListAccounts(ctx, domain.AccountFilter{IncludeArchived: true}); listErr == nil {
-			for i := range accounts {
-				if accounts[i].Account.ID == *query.AccountID {
-					acc := accounts[i].Account
-					scopedAccount = &acc
-					break
-				}
-			}
+	if query.AccountID != nil && len(page.Activities) > 0 {
+		accounts, err := s.app.ListAccounts(ctx, domain.AccountFilter{
+			AccountIDs: []domain.AccountID{*query.AccountID}, IncludeArchived: true,
+		})
+		if err != nil {
+			return wire.ActivityPageDTO{}, apierror.Wrap(err)
+		}
+		if len(accounts) > 0 {
+			scopedAccount = &accounts[0].Account
 		}
 	}
 	for i := range dto.Activities {

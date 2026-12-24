@@ -56,6 +56,10 @@ effective dates. Non-valuation configuration writes—including report automatio
 toggles, MCP connections/plans/receipts, and periodic pruning of expired
 `mcp.plan.*` previews and excess completed `mcp.operation.*` receipts—fold
 their physical revisions into the report anchor so saved reports stay fresh.
+Pruning keeps the newest 200 succeeded or failed operation receipts and
+all receipts created within the last seven days. Pending and unknown
+outcomes stay available. After pruning, an old operation ID alone cannot
+prevent duplicate execution. See [retry guidance](../skills/nestsaldo/references/recovery.md).
 Backup creation and restore verify retained report archive
 integrity before installing. On restore, the native host preserves the verified
 archive and safety copy.

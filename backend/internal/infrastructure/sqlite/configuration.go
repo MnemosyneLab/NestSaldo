@@ -98,17 +98,18 @@ func (r *ConfigurationRepository) DeleteConfiguration(key string) error {
 }
 
 // PruneMCPState removes expired MCP preview plans (past a 1-hour grace window)
-// and excess completed MCP operation receipts while preserving pending/unknown
-// receipts and folding the report anchor so saved wealth reports stay fresh.
-func (r *ConfigurationRepository) PruneMCPState(now time.Time, maxCompletedOperations int) (int64, error) {
+// and completed receipts older than seven days outside the newest set.
+// It preserves pending/unknown receipts and folds the report anchor.
+func (r *ConfigurationRepository) PruneMCPState(now time.Time, keepNewest int) (int64, error) {
 	if r.database == nil || r.database.SQL == nil {
 		return 0, sql.ErrConnDone
 	}
-	if maxCompletedOperations < 20 {
-		maxCompletedOperations = 20
+	if keepNewest < 20 {
+		keepNewest = 20
 	}
 	ctx := context.Background()
 	planCutoff := now.UTC().Add(-time.Hour)
+	receiptCutoff := now.Add(-7 * 24 * time.Hour)
 	var totalDeleted int64
 	err := r.database.withFoldedReportAnchorCount(ctx, nil, func(tx *sql.Tx) (int64, error) {
 		var keysToDelete []string
@@ -142,22 +143,25 @@ func (r *ConfigurationRepository) PruneMCPState(now time.Time, maxCompletedOpera
 		}
 
 		opRows, err := tx.QueryContext(ctx, `
-			SELECT key
+			SELECT key, coalesce(value->>'$.createdAt', '') AS created_at
 			FROM app_configuration
 			WHERE key GLOB 'mcp.operation.*'
 			  AND coalesce(value->>'$.status', '') IN ('succeeded', 'failed')
-			ORDER BY rtrim(coalesce(value->>'$.createdAt', ''), 'Z') DESC, key DESC
-			LIMIT -1 OFFSET ?`, maxCompletedOperations)
+			ORDER BY rtrim(created_at, 'Z') DESC, key DESC
+			LIMIT -1 OFFSET ?`, keepNewest)
 		if err != nil {
 			return 0, err
 		}
 		for opRows.Next() {
-			var key string
-			if err := opRows.Scan(&key); err != nil {
+			var key, createdRaw string
+			if err := opRows.Scan(&key, &createdRaw); err != nil {
 				_ = opRows.Close()
 				return 0, err
 			}
-			keysToDelete = append(keysToDelete, key)
+			created, err := time.Parse(time.RFC3339Nano, createdRaw)
+			if err == nil && created.Before(receiptCutoff) {
+				keysToDelete = append(keysToDelete, key)
+			}
 		}
 		if err := opRows.Err(); err != nil {
 			_ = opRows.Close()

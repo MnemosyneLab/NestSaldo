@@ -657,4 +657,27 @@ func TestListActivityPageComputesExactAccountChange(t *testing.T) {
 	if got.Amount != "-52.75" || got.Currency != "USD" {
 		t.Fatalf("AccountChange = %+v, want -52.75 USD", got)
 	}
+
+	if err := account.NewService(fx.app).ArchiveAccount(ctx, fx.savingsID, true); err != nil {
+		t.Fatal(err)
+	}
+	archived, err := fx.service.ListActivityPage(ctx, history.ActivityQueryRequest{AccountID: &fx.savingsID, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(archived.Activities) == 0 || archived.Activities[0].ID != page.Activities[0].ID {
+		t.Fatalf("expected the same transfer in archived savings: %+v", archived.Activities)
+	}
+	if change := archived.Activities[0].AccountChange; change == nil || change.Amount != "50.25" || change.Currency != "USD" {
+		t.Fatalf("archived savings change = %+v, want +50.25 USD", change)
+	}
+	all, err := fx.service.ListActivityPage(ctx, history.ActivityQueryRequest{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, activity := range all.Activities {
+		if activity.AccountChange != nil {
+			t.Fatalf("unscoped activity has account change: %+v", activity)
+		}
+	}
 }

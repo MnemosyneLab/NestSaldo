@@ -11,12 +11,12 @@ import (
 )
 
 const (
-	mcpStatePruneInterval      = 5 * time.Minute
-	mcpMaxCompletedOperations  = 200
+	mcpStatePruneInterval   = 5 * time.Minute
+	mcpKeepNewestOperations = 200
 )
 
 type mcpStatePruner interface {
-	PruneMCPState(now time.Time, maxCompletedOperations int) (int64, error)
+	PruneMCPState(now time.Time, keepNewest int) (int64, error)
 }
 
 func configurationKey(path string) string {
@@ -73,5 +73,5 @@ func (s *Service) maybePruneMCPState() {
 	if !s.lastPrunedUnix.CompareAndSwap(prev, nowSec) {
 		return
 	}
-	_, _ = pruner.PruneMCPState(now, mcpMaxCompletedOperations)
+	_, _ = pruner.PruneMCPState(now, mcpKeepNewestOperations)
 }

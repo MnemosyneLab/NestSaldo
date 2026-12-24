@@ -210,7 +210,7 @@ func (s *Service) pagedWealthReportList(ctx context.Context, g uint64, in Wealth
 		return ReadEnvelope{}, fail("validation", "kind must be week, month, quarter or year")
 	}
 	year := strings.TrimSpace(in.Year)
-	if year != "" && (len(year) != 4 || year[0] < '0' || year[0] > '9') {
+	if year != "" && (len(year) != 4 || strings.Trim(year, "0123456789") != "") {
 		return ReadEnvelope{}, fail("validation", "year must be YYYY")
 	}
 	status := strings.TrimSpace(in.Status)
@@ -612,7 +612,6 @@ func (s *Service) generateWealthReportsMCP(ctx context.Context, in GenerateWealt
 		}
 	}
 	receipt := generateWealthReportReceipt{Reports: make([]generatedWealthReportSummary, 0, len(ids))}
-	anyArchived := false
 	for _, id := range ids {
 		detail, err := s.app.GenerateWealthReport(ctx, id, false)
 		if err != nil {
@@ -636,10 +635,8 @@ func (s *Service) generateWealthReportsMCP(ctx context.Context, in GenerateWealt
 		switch {
 		case created:
 			receipt.CreatedCount++
-			anyArchived = true
 		case detail.Changed:
 			receipt.UpdatedCount++
-			anyArchived = true
 		default:
 			receipt.UnchangedCount++
 		}
@@ -650,9 +647,6 @@ func (s *Service) generateWealthReportsMCP(ctx context.Context, in GenerateWealt
 			Closing: detail.Balances.Household.Closing.NetWorth,
 			Change:  detail.Balances.Household.Change.NetWorth,
 		})
-	}
-	if anyArchived {
-		s.notifyChanged("generate_wealth_report")
 	}
 	return receipt, nil
 }
