@@ -50,7 +50,7 @@ day of the week. Previously saved weeks keep their original boundaries when you
 view or regenerate them. Version numbers increase monotonically and are never
 reused when the three-version retention limit trims older versions.
 
-With External MCP enabled, authorized clients can list periods
+**Unreleased MCP support.** With External MCP enabled, authorized clients can list periods
 (`list_wealth_reports`), read saved versions or in-progress previews
 (`get_wealth_report`), compare retained versions
 (`compare_wealth_report_versions`), and—in `read_write` mode—generate or
