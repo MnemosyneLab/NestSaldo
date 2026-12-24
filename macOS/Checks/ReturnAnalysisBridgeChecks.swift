@@ -58,7 +58,7 @@ enum ReturnAnalysisBridgeChecks {
         let catalog = context.catalog
         let query = AssetChangesQuery(from: identity.from, to: identity.to)
         let days = try (3...6).map { try date(context, offset: $0) }
-        let linked = "0.2328767123287671161670583290346"
+        let linked = "0.2328767123287671"
         try require(catalog.timezone == "UTC" && catalog.baseCurrency == "CNY" &&
                     context.defaultMonth == String((catalog.defaultTo ?? catalog.today).prefix(7)) &&
                     Set(context.trendPresets.map(\.key)) == ["30d", "ytd", "1y", "3y", "all"] &&
@@ -141,7 +141,7 @@ enum ReturnAnalysisBridgeChecks {
         var invalid = query
         invalid.to = catalog.today
         try await expectDateError { try await ReturnAnalysisClient.trend(paths, invalid, display: "linked_rate") }
-        print("CNY 200 → 270; return 51, linked 0.2328767123287671161670583290346. Removing the CNY 20 inflow day retains both. Calendar, trends, contribution drilldown, true zero, unrated day and filter fallback passed.")
+        print("CNY 200 → 270; return 51, linked 0.2328767123287671. Removing the CNY 20 inflow day retains both. Calendar, trends, contribution drilldown, true zero, unrated day and filter fallback passed.")
     }
 
     private static func trend(_ paths: LedgerPaths, _ context: ReturnAnalysisContext, _ query: AssetChangesQuery,

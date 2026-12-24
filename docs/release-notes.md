@@ -1,28 +1,31 @@
-# NestSaldo 2.0.1 preview
+# NestSaldo 2.1.0 preview
 
-[Download the GitHub pre-release](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1), published on December 11, 2026.
+[Download the GitHub pre-release](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) once published.
 
-The preview contains NestSaldo 2.0.1 (build 2) and the standalone Skill 3.0.28.
-It targets Apple silicon and macOS 27.0 or later; the packaged app was tested
-locally on macOS 27.2.1. The DMG is ad hoc signed and unnotarized, so Gatekeeper
-may block the downloaded app.
+The preview contains NestSaldo 2.1.0 (build 3) and the standalone Skill 3.0.28.
+It targets Apple silicon and macOS 27.0 or later. The DMG is ad hoc signed and
+unnotarized, so Gatekeeper may block the downloaded app.
 
 ## Highlights
 
-- View net worth, account balances, assets and liabilities by household,
-  currency and date. Inspect valuation coverage, including missing prices
-  and exchange rates.
-- Record cash movements, transfers, debt payments, trades and dividends.
-  Review account reconciliations, investment alerts and upcoming actions.
-- Compare dated valuations and view asset concentration in Wealth History.
-  Browse the full returns calendar while keeping the analysis date range.
-  Open Asset Changes to see how the asset mix evolved over time.
-- Reconcile accounts one at a time or use batch confirmations through MCP.
-  Record credit card overpayments and refunds of excess balances.
-- Review price, FX and history repair plans in Data Maintenance.
-- Keep a local backup, restore it through a verified preview, and connect a
-  local MCP client if needed. The app supports English, Simplified Chinese,
-  Traditional Chinese and Japanese.
+- **Wealth reports with optional automation.** Generate and read weekly,
+  monthly, quarterly and annual household wealth reports with original-currency
+  views, waterfall attribution, allocation changes, debt repayments, major
+  events, annual milestones and retained version comparisons. Enable per-ledger
+  background generation or refresh in Settings → General → Wealth reports.
+- **Simplified household workflows.** Open the first account from Overview,
+  create members, institutions or groups inline while adding or editing an
+  account, record income and expenses directly with report-impact previews, and
+  view per-member shares alongside full balances on shared accounts.
+- **Unified In-depth analysis and aligned wide workspaces.** Switch between
+  Asset Changes and Return analysis in single-scroll layouts with preserved
+  ranges and filters, and aligned toolbars and split panes up to wide desktop
+  displays.
+- **Core balance sheet, ledger, maintenance and backups.** Inspect dated
+  valuations in Wealth History, reconcile accounts, review investment alerts
+  and quote repairs in Data Maintenance, keep verified local backups (including
+  retained wealth reports), and optionally connect a local MCP client. Supports
+  English, Simplified Chinese, Traditional Chinese and Japanese.
 
 ## Installation and existing ledgers
 

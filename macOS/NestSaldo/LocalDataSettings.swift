@@ -59,6 +59,14 @@ struct SettingsLocalDataView: View {
             }
         }
         .task { await loadStatus() }
+        .onDisappear {
+            if replacement != nil {
+                replacement = nil
+                if !busy { finish() }
+            } else if !busy && preview == nil {
+                parentBusy.wrappedValue = false
+            }
+        }
         .sheet(item: Binding(get: { preview }, set: { _ in })) { candidate in
             RestoreReview(preview: candidate, strings: strings, busy: busy,
                           cancel: { discard(candidate) },

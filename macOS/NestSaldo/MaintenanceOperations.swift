@@ -17,9 +17,11 @@ final class MaintenanceOperations: ObservableObject {
 
     func enter(_ paths: LedgerPaths) {
         if let previous = self.paths, previous != paths {
+            health.stop()
             health = DataHealthFeature()
             market.stopWatching()
             market = MarketJobMonitor()
+            snapshots.stop()
             snapshots = SnapshotRunController()
             showSnapshotProgress = false
             observeChildren()
@@ -93,36 +95,44 @@ final class DataHealthFeature: ObservableObject {
 
     func markStale() { stale = true }
 
+    func stop() {
+        scanRequested = false
+        refreshTask?.cancel()
+        refreshTask = nil
+        checking = false
+        readingCatalog = false
+    }
+
     func refresh(_ paths: LedgerPaths) {
         scanRequested = true
         markStale()
         guard refreshTask == nil else { return }
-        refreshTask = Task {
-            defer { refreshTask = nil }
-            while scanRequested {
-                scanRequested = false
-                checking = true
-                readingCatalog = true
-                scanFailed = false
-                catalogFailed = false
+        refreshTask = Task { [weak self] in
+            defer { self?.refreshTask = nil }
+            while let self, self.scanRequested, !Task.isCancelled {
+                self.scanRequested = false
+                self.checking = true
+                self.readingCatalog = true
+                self.scanFailed = false
+                self.catalogFailed = false
                 do {
-                    let result = try await readHealth(paths)
-                    if !scanRequested {
-                        report = result
-                        checkedAt = Date()
-                        stale = false
+                    let result = try await self.readHealth(paths)
+                    if !self.scanRequested && !Task.isCancelled {
+                        self.report = result
+                        self.checkedAt = Date()
+                        self.stale = false
                     }
                 } catch {
-                    if !scanRequested { scanFailed = true }
+                    if !self.scanRequested && !Task.isCancelled { self.scanFailed = true }
                 }
-                checking = false
+                self.checking = false
                 do {
-                    let result = try await readCatalog(paths)
-                    if !scanRequested { catalog = result }
+                    let result = try await self.readCatalog(paths)
+                    if !self.scanRequested && !Task.isCancelled { self.catalog = result }
                 } catch {
-                    if !scanRequested { catalogFailed = true }
+                    if !self.scanRequested && !Task.isCancelled { self.catalogFailed = true }
                 }
-                readingCatalog = false
+                self.readingCatalog = false
             }
         }
     }
@@ -275,38 +285,48 @@ final class SnapshotRunController: ObservableObject {
         run?.stopRequested = true
     }
 
+    func stop() {
+        run?.stopRequested = true
+        task?.cancel()
+        task = nil
+    }
+
     func retry(_ paths: LedgerPaths, didFinish: @escaping () -> Void) {
         guard canRetry else { return }
         run?.outcome = "running"
         run?.stopRequested = false
         run?.error = nil
-        task = Task {
+        task = Task { [weak self] in
             defer {
-                task = nil
-                didFinish()
+                if let self {
+                    self.task = nil
+                    if !Task.isCancelled { didFinish() }
+                }
             }
-            while let current = run, current.nextChunk < current.plan.chunks.count {
-                if current.stopRequested {
-                    run?.outcome = "cancelled"
+            while let self, let current = self.run, current.nextChunk < current.plan.chunks.count {
+                if current.stopRequested || Task.isCancelled {
+                    self.run?.outcome = "cancelled"
                     return
                 }
                 do {
-                    let receipt = try await confirm(paths, current.plan.planId, current.nextChunk)
-                    run?.nextChunk += 1
-                    run?.checkedDays = receipt.completedDays
-                    run?.rebuilt += receipt.rebuiltCount
+                    let receipt = try await self.confirm(paths, current.plan.planId, current.nextChunk)
+                    guard !Task.isCancelled else { return }
+                    self.run?.nextChunk += 1
+                    self.run?.checkedDays = receipt.completedDays
+                    self.run?.rebuilt += receipt.rebuiltCount
                     if receipt.done {
-                        run?.outcome = "succeeded"
+                        self.run?.outcome = "succeeded"
                         return
                     }
-                    if run?.nextChunk == current.plan.chunks.count {
-                        run?.outcome = "partial"
-                        run?.error = "unknown"
+                    if self.run?.nextChunk == current.plan.chunks.count {
+                        self.run?.outcome = "partial"
+                        self.run?.error = "unknown"
                         return
                     }
                 } catch {
-                    run?.outcome = current.checkedDays == 0 ? "failed" : "partial"
-                    run?.error = maintenanceErrorCode(error)
+                    guard !Task.isCancelled else { return }
+                    self.run?.outcome = current.checkedDays == 0 ? "failed" : "partial"
+                    self.run?.error = maintenanceErrorCode(error)
                     return
                 }
             }

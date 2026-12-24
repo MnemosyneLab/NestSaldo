@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1">Download 2.0.1 preview</a> ·
+  <a href="https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0">Download 2.1.0 preview</a> ·
   <a href="#install">Install</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="#move-from-nestworthgo">Move from NestworthGo</a> ·
@@ -34,9 +34,13 @@
   debt payments, trades and dividends. Filter activity by account, investment,
   date or several activity types. Reconcile accounts and review investment
   alerts and upcoming actions.
+- **Read household wealth reports.** Generate weekly, monthly, quarterly and
+  annual reports with household and original-currency views, waterfall
+  attribution, allocation changes, debt repayments, major events and retained
+  version comparisons—or opt in to automatic background generation and updates.
 - **Understand what changed.** Compare dates in Wealth History and explore
-  Asset Changes and Return Analysis. Data Maintenance helps you find missing
-  prices and FX rates and review repairs.
+  Asset Changes and Return analysis together under In-depth analysis. Data
+  Maintenance helps you find missing prices and FX rates and review repairs.
 - **Organize your directory.** Manage household members, institutions and
   account groups. Search institution icons by name or alias.
 - **Keep control of your data.** Core ledger work uses local SQLite and runs
@@ -49,8 +53,8 @@
 
 ## Install
 
-Download the [NestSaldo 2.0.1 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1) for **Apple silicon (arm64)**.
-It targets macOS 27.0 or later and was tested locally on macOS 27.2.1.
+Download the [NestSaldo 2.1.0 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) for **Apple silicon (arm64)**.
+It targets macOS 27.0 or later.
 The DMG is unnotarized; Gatekeeper may block the downloaded app.
 
 The release also includes the standalone NestSaldo Skill 3.0.28. See the

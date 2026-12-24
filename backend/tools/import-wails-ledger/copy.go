@@ -62,11 +62,12 @@ func transformLedger(ctx context.Context, tx *sql.Tx, columns map[string][]colum
 	// Build the native durable subset from vetted fields. Never persist the
 	// original settings blob, even temporarily in the target.
 	durable, err := jsoncodec.Marshal(struct {
-		Currency      string `json:"currency"`
-		Timezone      string `json:"timezone"`
-		FXProvider    string `json:"fx_provider"`
-		QuoteCacheTTL string `json:"quote_cache_ttl"`
-	}{prefs.Currency, prefs.Timezone, prefs.FXProvider, prefs.QuoteCacheTTL})
+		Currency        string `json:"currency"`
+		Timezone        string `json:"timezone"`
+		FXProvider      string `json:"fx_provider"`
+		QuoteCacheTTL   string `json:"quote_cache_ttl"`
+		CoinGeckoAPIKey string `json:"coingecko_api_key"`
+	}{prefs.Currency, prefs.Timezone, prefs.FXProvider, prefs.QuoteCacheTTL, ""})
 	if err != nil {
 		return err
 	}

@@ -214,7 +214,7 @@
 "catalog.ledger.sourceAmount" = "原幣金額";
 "catalog.ledger.exactAmount" = "精確本位幣金額";
 "catalog.ledger.institution" = "機構";
-"catalog.ledger.empty" = "沒有帳務記錄";
+"catalog.ledger.emptySampleTitle" = "沒有帳務記錄";
 "catalog.ledger.emptyDetail" = "選擇含資料的範例即可瀏覽帳務。";
 "catalog.ledger.noMatches" = "沒有符合的帳務";
 "catalog.ledger.noMatchesDetail" = "變更搜尋內容或幣別篩選。";
@@ -1739,9 +1739,7 @@
 "catalog.returnAnalysis.cashExcluded" = "不含投資現金";
 "catalog.returnAnalysis.closedRange" = "選擇已結束的日期範圍";
 "catalog.returnAnalysis.closedRangeHint" = "可在日期控制項中選擇已結束的日期，也可瀏覽收益日曆。";
-"catalog.returnAnalysis.mode.trend" = "趨勢";
 "catalog.returnAnalysis.mode.calendar" = "收益日曆";
-"catalog.returnAnalysis.mode.contribution" = "收益貢獻";
 "catalog.returnAnalysis.periodResult" = "期間投資表現";
 "catalog.returnAnalysis.returnRate" = "連乘報酬率";
 "catalog.returnAnalysis.returnAmount" = "收益金額";
@@ -2366,7 +2364,6 @@
 "catalog.history.concentration.empty" = "沒有可繪製的正資產估值。";
 "catalog.history.concentration.back" = "返回所有群組";
 "catalog.history.concentration.drill" = "查看分帳戶明細";
-"catalog.assetChanges.mode.structure" = "資產結構";
 "catalog.assetChanges.structure.title" = "資產結構變化";
 "catalog.assetChanges.structure.purpose" = "查看正資產的配置如何變化。堆疊圖範圍為正資產，負債和負值餘額另列。";
 "catalog.assetChanges.structure.display" = "顯示方式";
@@ -2418,7 +2415,6 @@
 "catalog.assetChanges.structure.cashToggle" = "含現金";
 "catalog.calendar.futureDay" = "未來日期";
 
-"catalog.wealthReports.lastMonth" = "檢視上月報告";
 "catalog.wealthReports.type" = "報告類型";
 "catalog.wealthReports.week" = "週報";
 "catalog.wealthReports.weekStarting" = "週報 · %1$@起算";
@@ -2475,7 +2471,6 @@
 "catalog.wealthReports.chooseStartDate" = "請選擇起始日期";
 "catalog.wealthReports.selectAll" = "全選";
 "catalog.wealthReports.deselectAll" = "取消全選";
-"catalog.wealthReports.batchHint" = "日期用於選取相交的完整期間，範圍留空時包含所有歷史。僅處理已結束的期間，每份報告分別儲存。";
 "catalog.wealthReports.batchWeekStart" = "補齊週報時使用目前設定，每週從%1$@開始。";
 "catalog.wealthReports.run" = "產生 %1$@ 份";
 "catalog.wealthReports.progress" = "正在產生報告 · 已處理 %1$@ / %2$@";
@@ -2490,7 +2485,6 @@
 "catalog.wealthReports.boundaries" = "期初 %1$@ · 期末 %2$@";
 "catalog.wealthReports.comparable" = "僅可比較項目";
 "catalog.wealthReports.currencies" = "各幣別淨資產";
-"catalog.wealthReports.nativeHint" = "按實際計價幣別跨帳戶彙總。選擇幣別，檢視原幣資產、負債、趨勢和變動原因。";
 "catalog.wealthReports.currencyAbsent" = "此版本沒有所選幣別的資料。";
 "catalog.wealthReports.trend" = "餘額趨勢";
 "catalog.wealthReports.cashFlow" = "收支概況";
@@ -2500,7 +2494,6 @@
 "catalog.wealthReports.bought" = "換匯轉入";
 "catalog.wealthReports.activity" = "檢視記錄 · %1$@";
 "catalog.wealthReports.live" = "核對目前帳本";
-"catalog.wealthReports.liveHint" = "以下連結開啟最新帳本。每日資產負債表和資料檢查涵蓋整個家庭。";
 "catalog.wealthReports.currentDay" = "家庭資產負債表 · %1$@";
 "catalog.wealthReports.viewChanges" = "資產變動";
 "catalog.wealthReports.viewReturns" = "收益分析";
@@ -2517,10 +2510,8 @@
 "catalog.wealthReports.holdingAmount" = "持倉金額待核實";
 "catalog.wealthReports.verify" = "估值依據待核實";
 "catalog.wealthReports.growth" = "淨資產成長率 %1$@ · 含資金進出";
-"catalog.wealthReports.compareHint" = "先列出有變化的收支、歸因和收益，再比較淨資產。差額為新版減舊版。";
 "catalog.wealthReports.compareWith" = "比較對象";
 "catalog.wealthReports.delta" = "版本差額";
-"catalog.wealthReports.currencyCompareHint" = "各列顯示該幣別期末淨資產的版本差額。選擇幣別檢視明細。";
 "catalog.wealthReports.absent" = "此版本未涵蓋";
 "catalog.wealthReports.difference.added" = "新增幣別";
 "catalog.wealthReports.difference.removed" = "移除幣別";

@@ -394,9 +394,11 @@ struct LedgerActivityPresentation {
         }
         if isCardPayment {
             let payment = copy("paidCard", money(principal), account(cash), account(debt))
+            let posix = Locale(identifier: "en_US_POSIX")
             if let endpoint = activity.resulting?.first(where: { $0.accountId == debt?.accountId }),
                let after = resultingBalance(endpoint), MoneyText.direction(of: after.amount) >= 0,
-               let balance = Decimal(string: after.amount), let paid = Decimal(string: principal.amount), paid > balance {
+               let balance = Decimal(string: after.amount, locale: posix),
+               let paid = Decimal(string: principal.amount, locale: posix), paid > balance {
                 return payment + " · " + strings.ledger("card.paidOff")
             }
             return payment

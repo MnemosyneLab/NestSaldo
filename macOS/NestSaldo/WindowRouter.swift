@@ -35,11 +35,19 @@ final class WindowRouter: ObservableObject {
     private var checksChanges: AnyCancellable?
 
     init() {
-        // The sidebar renders the checks badge. The page views observe their
-        // own feature state directly.
-        checksChanges = checksNavigation.objectWillChange.sink { [weak self] in
-            self?.objectWillChange.send()
-        }
+        // The sidebar only reads the aggregate checks badge. Avoid broadcasting
+        // unrelated scroll, filter or selection mutations across AppSidebar.
+        checksChanges = Publishers.CombineLatest(checksNavigation.$reviews, checksNavigation.$upcoming)
+            .map { reviews, upcoming -> Int? in
+                guard let review = reviews.value?.summary.actionableRules,
+                      let attention = upcoming.value?.counts.attention else { return nil }
+                return review + attention
+            }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
     }
 
     func navigate(_ page: SidebarPage, configure: () -> Void) {

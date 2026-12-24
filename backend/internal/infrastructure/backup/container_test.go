@@ -297,3 +297,79 @@ func TestMoveFileGroupReportsRollbackFailure(t *testing.T) {
 		t.Fatalf("error = %v, want rollback failure", err)
 	}
 }
+
+func TestReadPackageRejectsDuplicateMembersAndOversizedManifest(t *testing.T) {
+	t.Run("duplicate member", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "duplicate.nestsaldo-backup")
+		file, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		zw := zip.NewWriter(file)
+		for _, entry := range []struct{ name, body string }{
+			{MemberManifest, `{}`},
+			{MemberManifest, `{}`},
+			{MemberDatabase, `db`},
+			{MemberSettings, `{}`},
+		} {
+			w, err := zw.Create(entry.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.Write([]byte(entry.body)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
+		_, err = ReadPackage(path)
+		var domainErr *domain.Error
+		if !errors.As(err, &domainErr) || domainErr.Code != domain.ErrBackupInvalidFormat {
+			t.Fatalf("duplicate member error = %v, want invalid format", err)
+		}
+	})
+
+	t.Run("oversized manifest", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "big-manifest.nestsaldo-backup")
+		file, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		zw := zip.NewWriter(file)
+		oversized := make([]byte, MaxManifestSize+128)
+		for i := range oversized {
+			oversized[i] = ' '
+		}
+		for _, entry := range []struct {
+			name string
+			body []byte
+		}{
+			{MemberManifest, oversized},
+			{MemberDatabase, []byte("db")},
+			{MemberSettings, []byte("{}")},
+		} {
+			w, err := zw.Create(entry.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.Write(entry.body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
+		_, err = ReadPackage(path)
+		var domainErr *domain.Error
+		if !errors.As(err, &domainErr) || domainErr.Code != domain.ErrBackupInvalidFormat {
+			t.Fatalf("oversized manifest error = %v, want invalid format", err)
+		}
+	})
+}

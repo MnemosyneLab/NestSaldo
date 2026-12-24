@@ -140,7 +140,8 @@ struct LedgerScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .mainPage(strings: strings, back: detailBack, filters: appliedFilters, clearFilters: clearFilters) {
+        .mainPage(strings: strings, back: detailBack, filters: appliedFilters, clearFilters: clearFilters,
+                  hasActions: paths != nil) {
             if paths != nil {
                 filters
                 addButton
@@ -562,7 +563,7 @@ struct LedgerScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) { activityDetail(selection) }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(compact ? MainPageLayout.inset : 16)
+                        .padding(MainPageLayout.inset)
                 }
                 .scrollEdgeEffectStyle(.hard, for: .top)
                 .accessibilityIdentifier("ledger-detail")

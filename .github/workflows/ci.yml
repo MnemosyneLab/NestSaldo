@@ -64,8 +64,16 @@ jobs:
           cache-dependency-path: backend/go.sum
       - name: Run quick Go tests
         run: time go test -mod=readonly -short -count=1 -timeout=5m ./...
+      - name: Run JSON compatibility and Wails importer checks
+        run: |
+          time go test -mod=readonly -tags=jsoncompat -count=1 ./internal/jsoncodec ./internal/domain
+          time go vet -mod=readonly -tags=wailsledgerimport ./tools/import-wails-ledger
+          time go test -mod=readonly -tags=wailsledgerimport -count=1 ./tools/import-wails-ledger
       - name: Vet Go packages
         run: time go vet -mod=readonly ./...
+      - name: Check Skill packaging script
+        working-directory: .
+        run: time python3 scripts/tests/test-macos-build-skill.py
 
   native:
     name: macOS native
@@ -94,13 +102,14 @@ jobs:
         run: |
           if git grep -nE '(^|[^[:alnum:]_])(DatePicker|MultiDatePicker|NSDatePicker)([^[:alnum:]_]|$)|TextField\(.*[Hh][Hh]:mm' \
             -- 'macOS/NestSaldo/*.swift' \
-            ':!macOS/NestSaldo/Components/Inputs/LedgerDateTimeFields.swift' \
-            ':!macOS/NestSaldo/Components/Inputs/LedgerRangePicker.swift'; then
+            ':!macOS/NestSaldo/Components/Inputs/LedgerDateTimeFields.swift'; then
             echo 'Use the shared date and time fields described in docs/native/native-date-time-pickers.md.'
             exit 1
           else
             test "$?" -eq 1
           fi
+      - name: Check native artwork, catalog and chart geometry
+        run: time scripts/tests/test-native-catalog
       - name: Check deterministic allocation chart geometry
         run: |
           swiftc macOS/NestSaldo/AssetTreemapLayout.swift macOS/Checks/AssetTreemapChecks.swift \
@@ -141,6 +150,7 @@ jobs:
           export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
           qa_run="$(mktemp -d "$RUNNER_TEMP/nestsaldo-bridge.XXXXXX")"
           (cd backend && go build -mod=readonly -o "$RUNNER_TEMP/nestsaldo-seed" ./cmd/native-overview-qa-seed)
+          echo "NESTSALDO_BRIDGE_SEED=$RUNNER_TEMP/nestsaldo-seed" >> "$GITHUB_ENV"
           for scenario in complete partial empty; do
             ("$RUNNER_TEMP/nestsaldo-seed" \
               -dir "$qa_run/$scenario" -scenario "$scenario") > "$qa_run/$scenario.json"
@@ -151,6 +161,13 @@ jobs:
           export GO_EXECUTABLE="$(command -v go)"
           export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)"
           time scripts/tests/test-native-overview-parity
+      - name: Check Swift management clients with synthetic ledgers
+        run: |
+          export GO_EXECUTABLE="$(command -v go)"
+          export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)"
+          for suite in wealth-reports accounts activity investments maintenance wealth-history asset-changes return-analysis directory local-data preferences themes external-mcp; do
+            time scripts/tests/test-native-management-client "$suite"
+          done
       - name: Check public headers invalidate the Go archive
         run: |
           export GO_EXECUTABLE="$(command -v go)"

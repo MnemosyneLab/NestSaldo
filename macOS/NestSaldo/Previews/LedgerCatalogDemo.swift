@@ -124,7 +124,7 @@ struct LedgerCatalogDemo: View {
     private var emptyState: some View {
         let empty = filters.sample == .empty
         return ProductStateView(
-            title: text(empty ? "empty" : "noMatches"),
+            title: text(empty ? "emptySampleTitle" : "noMatches"),
             symbol: empty ? "tray" : "magnifyingglass",
             detail: text(empty ? "emptyDetail" : "noMatchesDetail"),
             titleID: empty ? "catalog-ledger-empty" : "catalog-ledger-no-matches"

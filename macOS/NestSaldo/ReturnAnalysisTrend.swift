@@ -28,7 +28,7 @@ struct ReturnAnalysisTrend: View {
         SectionPanel {
             VStack(alignment: .leading, spacing: 11) {
                 ChartHeader(title: strings.performance("trendTitle")) {
-                    modePicker.fixedSize()
+                    modePicker
                 }
                 if let result { content(result) }
                 if read.failed(for: request, revision: revision) {

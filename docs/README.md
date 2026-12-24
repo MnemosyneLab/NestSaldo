@@ -27,7 +27,7 @@
 
 ## Releases
 
-- [Download the NestSaldo 2.0.1 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1)
-- [NestSaldo 2.0.1 preview notes](release-notes.md)
+- [Download the NestSaldo 2.1.0 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0)
+- [NestSaldo 2.1.0 preview notes](release-notes.md)
 - [NestSaldo brand and repository cutover](brand-cutover.md)
 - [macOS release runbook](release.md)

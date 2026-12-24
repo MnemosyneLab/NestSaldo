@@ -187,6 +187,11 @@ final class OverviewNavigation: ObservableObject {
         }
     }
 
+    func invalidateCache() {
+        invalidateTrend()
+        cachedTrends.removeAll(keepingCapacity: true)
+    }
+
     func cancel() {
         read?.cancel()
         overviewRequest = nil

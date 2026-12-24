@@ -542,7 +542,7 @@ struct AssetChangesScreen: View {
                     Divider().opacity(0.6)
                     driverTotal(strings.asset("attributedTotal"), amount: attributed, id: "asset-changes-attributed-total")
                 }
-                if let gap = report.attributionGap, shouldShowAttributionGap(gap) {
+                if let gap = report.attributionGap, Self.shouldShowAttributionGap(gap) {
                     driverTotal(strings.asset("attributionGap"), amount: gap, id: "asset-changes-unexplained-gap")
                         .help(strings.asset("attributionGapHint"))
                 }
@@ -568,12 +568,13 @@ struct AssetChangesScreen: View {
         .id("asset-changes-drivers")
     }
 
-    private func shouldShowAttributionGap(_ gap: Money) -> Bool {
-        guard let value = Decimal(string: gap.amount) else {
+    static func shouldShowAttributionGap(_ gap: Money) -> Bool {
+        let posix = Locale(identifier: "en_US_POSIX")
+        guard let value = Decimal(string: gap.amount, locale: posix) else {
             return MoneyText.direction(of: gap.amount) != 0
         }
         let magnitude = value < 0 ? -value : value
-        return magnitude >= Decimal(string: "0.01")!
+        return magnitude >= Decimal(sign: .plus, exponent: -2, significand: 1)
     }
 
     private func waterfallSteps(_ report: AssetChangesSummary, groups: [AssetChangeGroup]) -> [AssetWaterfallStep]? {

@@ -601,3 +601,81 @@ func TestRecoveryInspectBackupVerifiesOnce(t *testing.T) {
 		t.Fatalf("expected single verified InspectDatabase call and 0 redundant VerifyExtracted calls, got verify=%d inspect=%d", rt.verifyCalls, rt.inspectCalls)
 	}
 }
+
+type tornReadReportRepo struct {
+	*sqlite.Repository
+	mutateOnce func() error
+	injected   bool
+}
+
+func (r *tornReadReportRepo) ListDailyValuationSnapshots(ctx context.Context, household domain.HouseholdID, from, to time.Time) ([]domain.DailyValuationSnapshot, error) {
+	if !r.injected && r.mutateOnce != nil {
+		r.injected = true
+		if err := r.mutateOnce(); err != nil {
+			return nil, err
+		}
+		return nil, &domain.Error{Code: domain.ErrIntegrity, Field: "snapshot", Message: "missing report snapshot account"}
+	}
+	return r.Repository.ListDailyValuationSnapshots(ctx, household, from, to)
+}
+
+func TestWealthReportAutomationRetriesTornReadOnConcurrentWrite(t *testing.T) {
+	ctx := t.Context()
+	s, db, owner, now := overviewFixture(t)
+	overviewAccount(t, s, owner, "Bank", "bank_account", "asset", "balance", "CNY", "100")
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = time.Date(2026, 8, 3, 1, 0, 0, 0, time.UTC)
+	repo := &tornReadReportRepo{
+		Repository: sqlite.NewRepository(db),
+		mutateOnce: func() error {
+			_, err := db.SQL.ExecContext(ctx, "UPDATE households SET name = 'Concurrent Update'")
+			return err
+		},
+	}
+	s = NewService(repo)
+	s.setClock(func() time.Time { return *now })
+	prefs := settings.Default()
+	prefs.AutoGenerateReports = true
+	sweep := s.NewWealthReportSweep(prefs)
+	published, _, err := sweep.Step(ctx)
+	if err != nil || !published {
+		t.Fatalf("torn read during concurrent write should retry and publish, got published=%t err=%v", published, err)
+	}
+	got, err := s.ReadWealthReport(ctx, "week/2026-07-27/2026-08-02/monday", 0)
+	if err != nil || got.Version != 1 || got.HouseholdName != "Concurrent Update" {
+		t.Fatalf("unexpected report after retry: %+v, %v", got, err)
+	}
+}
+
+func TestWealthReportAutomationRescansWhenOriginDateMovesEarlier(t *testing.T) {
+	ctx := t.Context()
+	s, db, owner, now := overviewFixture(t)
+	overviewAccount(t, s, owner, "Bank", "bank_account", "asset", "balance", "CNY", "100")
+	if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	*now = time.Date(2026, 8, 10, 1, 0, 0, 0, time.UTC)
+	prefs := settings.Default()
+	prefs.AutoGenerateReports = true
+	prefs.AutoUpdateReports = false
+	sweep := s.NewWealthReportSweep(prefs)
+	if n := drainReports(t, sweep); n != 2 {
+		t.Fatalf("initial drain published %d, want 2", n)
+	}
+	// Move history origin earlier by one week on the same civil day, exposing
+	// both the earlier July week and the July monthly report.
+	if _, err := db.SQL.ExecContext(ctx, "UPDATE history_origins SET started_at = '2026-07-24T00:00:00Z'"); err != nil {
+		t.Fatal(err)
+	}
+	if n := drainReports(t, sweep); n != 2 {
+		t.Fatalf("same-day earlier origin rescan published %d, want 2", n)
+	}
+	for _, id := range []string{"week/2026-07-20/2026-07-26/monday", "month/2026-07-01/2026-07-31/"} {
+		got, err := s.ReadWealthReport(ctx, id, 0)
+		if err != nil || got.Version != 1 {
+			t.Fatalf("newly exposed earlier period %s not generated: %+v, %v", id, got, err)
+		}
+	}
+}

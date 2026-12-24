@@ -238,7 +238,7 @@ struct InvestmentsScreen: View {
         }
         .mainPage(strings: strings, back: detailBack,
                   filters: navigation.selectedID != nil || navigation.viewTab != .holdings ? [] : appliedFilters,
-                  clearFilters: clearFilters, hasActions: paths != nil && navigation.viewTab != .portfolio) {
+                  clearFilters: clearFilters, hasActions: hasPageActions) {
             if paths != nil {
                 if navigation.selectedID != nil {
                     if let selection, selection.instrument.archivedAt == nil, selection.instrument.managedProductId == nil {
@@ -263,6 +263,14 @@ struct InvestmentsScreen: View {
                 }
             }
         }
+    }
+
+    private var hasPageActions: Bool {
+        guard paths != nil else { return false }
+        if navigation.selectedID != nil {
+            return selection != nil && selection?.instrument.managedProductId == nil
+        }
+        return navigation.viewTab == .holdings || navigation.viewTab == .instruments
     }
 
     private var viewTab: Binding<InvestmentNavigation.ViewTab> {

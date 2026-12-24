@@ -116,7 +116,7 @@ struct TasksChecksScreen: View {
     }
 
     private var detailBack: PageBackAction? {
-        let width = ListDetailLayout.workspace.splitWidth + 2 * MainPageLayout.inset
+        let width = ListDetailLayout.workspace.splitWidth
         let title = strings.catalog("catalog.closeDetail")
         switch navigation.route.section {
         case .reconciliation where navigation.route.sessionID != nil:

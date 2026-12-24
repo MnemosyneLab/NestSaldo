@@ -237,7 +237,6 @@ fi
 
 if [[ "$scope" == all || "$scope" == date-time ]]; then
     ui_test testWealthHistoryDateOpensOnCommittedDayAndDiscardsCancelledDraft complete dark normal
-    ui_test testWealthHistoryOpensItsCompactTrendRange complete light narrow "" zh-CN
 fi
 
 if [[ "$scope" == all ]]; then

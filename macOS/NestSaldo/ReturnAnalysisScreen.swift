@@ -382,23 +382,25 @@ struct ReturnAnalysisScreen: View {
     @ViewBuilder
     private func periodContent(_ paths: LedgerPaths, context: ReturnAnalysisContext) -> some View {
         if let query = navigation.readyQuery {
-            if let loadedSummary = navigation.summaryRead.retainedValue(for: query) {
-                let sources = navigation.periodSources?.items(for: query, summaryRevision: loadedSummary.revision)
-                overview(loadedSummary.result, sources: sources)
-            } else if !navigation.summaryRead.failed(for: query, revision: summaryRevision) {
-                ProgressView(strings.performance("loading")).frame(maxWidth: .infinity, minHeight: 115)
+            VStack(alignment: .leading, spacing: 14) {
+                if let loadedSummary = navigation.summaryRead.retainedValue(for: query) {
+                    let sources = navigation.periodSources?.items(for: query, summaryRevision: loadedSummary.revision)
+                    overview(loadedSummary.result, sources: sources)
+                } else if !navigation.summaryRead.failed(for: query, revision: summaryRevision) {
+                    ProgressView(strings.performance("loading")).frame(maxWidth: .infinity, minHeight: 115)
+                }
+                if navigation.summaryRead.failed(for: query, revision: summaryRevision) {
+                    ReturnAnalysisRetry(title: strings.performance("summaryError"), strings: strings) { navigation.summaryRevision += 1 }
+                }
+                ReturnAnalysisTrend(paths: paths, query: query, strings: strings, revision: summaryRevision,
+                                    display: $navigation.trendDisplay, selectedDay: $navigation.trendDay,
+                                    read: $navigation.trendRead,
+                                    openDay: { openDay($0, query) },
+                                    onSources: { loadedQuery, loadedRevision, items in
+                                        navigation.periodSources = ReturnAnalysisPeriodSources(query: loadedQuery, revision: loadedRevision, items: items)
+                                    })
+                    .id("return-trend")
             }
-            if navigation.summaryRead.failed(for: query, revision: summaryRevision) {
-                ReturnAnalysisRetry(title: strings.performance("summaryError"), strings: strings) { navigation.summaryRevision += 1 }
-            }
-            ReturnAnalysisTrend(paths: paths, query: query, strings: strings, revision: summaryRevision,
-                                display: $navigation.trendDisplay, selectedDay: $navigation.trendDay,
-                                read: $navigation.trendRead,
-                                openDay: { openDay($0, query) },
-                                onSources: { loadedQuery, loadedRevision, items in
-                                    navigation.periodSources = ReturnAnalysisPeriodSources(query: loadedQuery, revision: loadedRevision, items: items)
-                                })
-                .id("return-trend")
             ReturnAnalysisContribution(paths: paths, query: query, strings: strings, catalog: context.catalog,
                                        revision: summaryRevision, selection: $navigation.contribution,
                                        read: $navigation.contributionRead,
@@ -489,7 +491,12 @@ struct ReturnAnalysisScreen: View {
                     Text(winLoss).foregroundStyle(.secondary).accessibilityIdentifier("return-calendar-win-loss")
                 }
             }.fixedSize()
-            calendarAmounts(result)
+            VStack(alignment: .leading, spacing: 4) {
+                calendarAmounts(result)
+                if let winLoss = calendarWinLoss(result) {
+                    Text(winLoss).foregroundStyle(.secondary).accessibilityIdentifier("return-calendar-win-loss")
+                }
+            }
         }
         .font(.callout)
         .monospacedDigit()
@@ -738,7 +745,7 @@ struct ReturnAnalysisScreen: View {
                         sourceChip(source)
                     }
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 6) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), alignment: .leading)], alignment: .leading, spacing: 6) {
                     ForEach(sources) { source in
                         sourceChip(source)
                     }
@@ -753,9 +760,10 @@ struct ReturnAnalysisScreen: View {
             Text(strings.performanceLabel("component", source.key, fallback: source.label))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             strings.signedChangeAmount(source.amount, font: .financialAmount(.caption))
+                .fixedSize()
         }
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     @ViewBuilder

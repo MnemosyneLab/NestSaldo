@@ -159,6 +159,38 @@ func TestImportWailsFixtureAndRestoreNativeBackup(t *testing.T) {
 	if _, err := app.ReconcileInvestmentReviewsV2(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	// Verify durable settings emitted by the importer are canonical so toggling
+	// non-financial preferences folds cleanly without marking reports stale.
+	rawSettings, found, err := sqlite.NewConfigurationRepository(db).LoadConfiguration(settings.DurableSettingsKey)
+	if err != nil || !found {
+		t.Fatalf("durable settings missing: found=%t err=%v", found, err)
+	}
+	var updated map[string]any
+	if err := jsoncodec.Unmarshal(rawSettings, &updated); err != nil {
+		t.Fatal(err)
+	}
+	updated["auto_generate_reports"] = true
+	nextSettings, err := jsoncodec.Marshal(struct {
+		Currency            string `json:"currency"`
+		Timezone            string `json:"timezone"`
+		FXProvider          string `json:"fx_provider"`
+		QuoteCacheTTL       string `json:"quote_cache_ttl"`
+		CoinGeckoAPIKey     string `json:"coingecko_api_key"`
+		AutoGenerateReports bool   `json:"auto_generate_reports,omitempty"`
+	}{
+		Currency:            updated["currency"].(string),
+		Timezone:            updated["timezone"].(string),
+		FXProvider:          updated["fx_provider"].(string),
+		QuoteCacheTTL:       updated["quote_cache_ttl"].(string),
+		CoinGeckoAPIKey:     updated["coingecko_api_key"].(string),
+		AutoGenerateReports: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !settings.OnlyNonFinancialSettingsChanged(rawSettings, nextSettings) {
+		t.Fatalf("imported durable settings %s failed non-financial fold check", string(rawSettings))
+	}
 	rules, err := app.ListReviewRulesV2(t.Context(), "", 10)
 	byName := make(map[string]domain.ReviewRule)
 	for _, rule := range rules {

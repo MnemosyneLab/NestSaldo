@@ -52,6 +52,11 @@ class Paths(unittest.TestCase):
         self.assertEqual(self.select(), {'go':'false', 'macos':'true', 'header_cache':'false'})
         self.assertEqual(self.select('push', self.base)['header_cache'], 'true')
 
+    def test_skill_only(self):
+        self.write('skills/nestsaldo/SKILL.md')
+        self.commit(); self.merge()
+        self.assertEqual(self.select(), {'go':'true', 'macos':'false', 'header_cache':'false'})
+
     def test_first_commit_and_rename_delete(self):
         self.git('mv', 'backend/old.go', 'backend/new.go')
         self.commit()

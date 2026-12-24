@@ -686,7 +686,7 @@ struct WealthReportsScreen: View {
                 }
             }
             .mainPageColumn()
-            .padding(.bottom, 8)
+            .padding(.vertical, 8)
             .accessibilityIdentifier("wealth-reports-progress")
         }
     }

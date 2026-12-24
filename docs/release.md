@@ -8,6 +8,13 @@ The repository builds a local app and runs quick CI. Packaging and acceptance
 of a distributable image are manual. This runbook's signing, notarization and
 full smoke checks apply to a normal public release.
 
+## Next preview candidate: 2.1.0
+
+Build 3 (`v2.1.0`) is prepared for packaging on Apple silicon alongside
+standalone Skill 3.0.28. Before tagging and uploading the GitHub pre-release,
+complete local DMG packaging, checksum generation and the required smoke checks
+below (including Wealth Reports and opt-in background automation).
+
 ## Published preview: 2.0.1
 
 The owner approved a [GitHub pre-release](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1) on December 11, 2026.
@@ -26,8 +33,8 @@ See the [preview notes](release-notes.md) and [changelog](../CHANGELOG.md).
 
 | Item | Repository state | Before publication |
 | --- | --- | --- |
-| App marketing version and build | Xcode sets `MARKETING_VERSION = 2.0.1` and `CURRENT_PROJECT_VERSION = 2` in Debug and Release. Settings → About reads the built bundle. | Owner confirms the version, build and tag for each release. Verify the final `CFBundleShortVersionString` and `CFBundleVersion`. |
-| Go version stamp | [Go version defaults](../backend/internal/version/version.go) are `v2.0.1` and build `2`. The native backup manifest records `2.0.1` and `2`. | Keep Go's release stamp and its test aligned with the approved version and build. Verify both values in a fresh backup. Keep schema and archive versioning independent. |
+| App marketing version and build | Xcode sets `MARKETING_VERSION = 2.1.0` and `CURRENT_PROJECT_VERSION = 3` in Debug and Release. Settings → About reads the built bundle. | Owner confirms the version, build and tag for each release. Verify the final `CFBundleShortVersionString` and `CFBundleVersion`. |
+| Go version stamp | [Go version defaults](../backend/internal/version/version.go) are `v2.1.0` and build `3`. The native backup manifest records `2.1.0` and `3`. | Keep Go's release stamp and its test aligned with the approved version and build. Verify both values in a fresh backup. Keep schema and archive versioning independent. |
 | Ledger and archive | Native SQLite application ID `0x4e575549` (`NWUI`), current schema 2, backup format 2. Native schema 1 upgrades on open or in private restore staging. | Record the supported source formats and results from the upgrade and recovery smoke. |
 | App identity and platform | Release ID `com.mnemosynelab.nestsaldo`, QA ID `com.mnemosynelab.nestsaldo.qa`. Xcode and Go target arm64 with a macOS 27.0 deployment target. CI uses Xcode 27.2. Historical QA includes macOS 27.2.1. | Verify the installed candidate on Apple silicon. Test the advertised minimum macOS version or narrow the published support to the verified versions. |
 | CI | [Hosted CI](../.github/CI.md) runs quick backend tests and vets Go, builds a Debug QA app and checks the C bridge on relevant changes. | Obtain green coverage for the candidate commit. Documentation-only PRs may skip build jobs. Quick CI provides no packaged-app or Gatekeeper evidence. |
@@ -165,10 +172,14 @@ supporting bridge and GUI checks.
   currency, ledger time zone and start date. Create accounts and record a
   cash entry and transfer. Check Overview, Ledger Activity and reopened
   balances against the recorded amounts and ledger-local dates.
-- [ ] **Exercise valuation and reviewed actions.** Inspect one holding and
-  a dated Wealth History valuation. Verify missing price or FX remains
-  visible in a partial fixture. Preview and cancel a repair or reconciliation,
-  then confirm a fresh preview and verify its effects.
+- [ ] **Exercise valuation, Wealth Reports and reviewed actions.** Inspect one
+  holding and a dated Wealth History valuation. Verify missing price or FX
+  remains visible in a partial fixture. Generate a closed-period Wealth Report,
+  switch between Household total and an original currency, verify opt-in
+  background report generation/refresh under Settings → General → Wealth
+  reports, and confirm retained reports survive backup and restore. Preview and
+  cancel a repair or reconciliation, then confirm a fresh preview and verify its
+  effects.
 - [ ] **Back up and recover.** Make a local verified backup, cancel a restore
   preview, then restore in an isolated profile. Confirm the expected quit,
   reopened values and disabled external MCP. Exercise both first-launch
