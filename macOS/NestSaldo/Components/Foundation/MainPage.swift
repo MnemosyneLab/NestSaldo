@@ -30,6 +30,19 @@ extension View {
     }
 }
 
+struct InlineMainPageColumn: ViewModifier {
+    let active: Bool
+    var inset: CGFloat = MainPageLayout.inset
+
+    func body(content: Content) -> some View {
+        if active {
+            content.mainPageColumn(inset: inset)
+        } else {
+            content
+        }
+    }
+}
+
 struct MainPageHeader {
     let title: String
     let contentLeading: CGFloat

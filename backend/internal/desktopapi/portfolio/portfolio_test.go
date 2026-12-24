@@ -346,4 +346,15 @@ func TestOverviewDTORoundTripsAsJSON(t *testing.T) {
 	if decoded.NetWorth != "800" {
 		t.Fatalf("round-tripped NetWorth = %q, want 800", decoded.NetWorth)
 	}
+	if len(decoded.AssetComposition.Nodes) < 2 {
+		t.Fatalf("expected AssetComposition nodes, got %+v", decoded.AssetComposition)
+	}
+	if decoded.AssetComposition.Nodes[0].ShareRatio != "" {
+		t.Fatalf("root node ShareRatio = %q, want empty", decoded.AssetComposition.Nodes[0].ShareRatio)
+	}
+	for _, node := range decoded.AssetComposition.Nodes[1:] {
+		if node.ShareRatio != "1" {
+			t.Fatalf("single-branch node %s ShareRatio = %q, want 1", node.ID, node.ShareRatio)
+		}
+	}
 }

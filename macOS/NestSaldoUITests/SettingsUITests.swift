@@ -259,4 +259,40 @@ final class SettingsUITests: XCTestCase {
         try expect(app.descendants(matching: .any)["settings-key-status"], label: "catalog.preferences.keyMissing")
         try capture(app, "settings-reopened-market")
     }
+
+    @MainActor func testWealthReportDetailCurrencySwitchAndBatchDialog() throws {
+        let app = try start()
+        defer { app.terminate() }
+        app.buttons["sidebar-wealthReports"].click()
+        XCTAssertTrue(app.descendants(matching: .any)["wealth-reports-index"].waitForExistence(timeout: 10))
+        let batchButton = app.buttons["wealth-reports-batch"]
+        if batchButton.waitForExistence(timeout: 5), batchButton.isEnabled {
+            batchButton.click()
+            XCTAssertTrue(app.buttons["wealth-batch-run"].waitForExistence(timeout: 5))
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(app.buttons["wealth-batch-run"].waitForNonExistence(timeout: 5))
+        }
+        let reportRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'wealth-report-'")).firstMatch
+        XCTAssertTrue(reportRow.waitForExistence(timeout: 10))
+        reportRow.click()
+        XCTAssertTrue(app.descendants(matching: .any)["wealth-report-detail"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any)["wealth-report-summary"].waitForExistence(timeout: 10))
+        let nativeCurrency = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'wealth-report-native-'")).firstMatch
+        if nativeCurrency.waitForExistence(timeout: 5) {
+            nativeCurrency.click()
+            XCTAssertTrue(app.descendants(matching: .any)["wealth-report-summary"].waitForExistence(timeout: 10))
+        }
+        app.buttons["wealth-reports-back"].click()
+        XCTAssertTrue(app.descendants(matching: .any)["wealth-reports-index"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testSettingsLocalDataAndExternalMCPControls() throws {
+        let app = try start()
+        defer { app.terminate() }
+        try section("data", app)
+        XCTAssertTrue(app.buttons["settings-data-backup"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["settings-data-restore"].waitForExistence(timeout: 5))
+        try section("mcp", app)
+        XCTAssertTrue(app.descendants(matching: .any)["mcp-status"].waitForExistence(timeout: 5))
+    }
 }

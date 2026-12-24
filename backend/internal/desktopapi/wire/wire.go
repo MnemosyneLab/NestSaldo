@@ -955,6 +955,7 @@ type ActivityDTO struct {
 	TradeDetail            *TradeDetailDTO            `json:"tradeDetail,omitempty"`
 	DividendDetail         *DividendDetailDTO         `json:"dividendDetail,omitempty"`
 	ProductContext         *ProductActivityContextDTO `json:"productContext,omitempty"`
+	AccountChange          *MoneyView                 `json:"accountChange,omitempty"`
 	Resulting              []EndpointViewDTO          `json:"resulting,omitempty"`
 	Effects                []ActivityEffectDTO        `json:"effects"`
 }

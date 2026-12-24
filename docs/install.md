@@ -1,10 +1,10 @@
 # Install and maintain NestSaldo on macOS
 
-Get the DMG and `SHA256SUMS.txt` from the [NestSaldo 2.1.0 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0).
+Get the DMG and `SHA256SUMS.txt` from [NestSaldo 2.1.0](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0).
 This build targets Apple silicon (arm64) and macOS 27.0 or later. The release
 also includes `nestsaldo-skill-3.0.28.zip` for MCP clients.
 
-## Install the preview
+## Install the app
 
 1. Keep the published filenames and save the DMG and checksum manifest in the
    same folder.
@@ -19,12 +19,15 @@ also includes `nestsaldo-skill-3.0.28.zip` for MCP clients.
 3. Open the DMG in Finder, drag **NestSaldo.app** to Applications, eject the
    image, and open the installed app.
 
-The preview is ad hoc signed and unnotarized. Gatekeeper may block the
+The DMG is ad hoc signed and unnotarized. Gatekeeper may block the
 downloaded app even when its checksum matches. If it does, stop and report the
 message via the [issue form](https://github.com/MnemosyneLab/NestSaldo/issues/new/choose),
 or try a [local build](development.md#package-a-local-release-app).
 
 ## Install the Skill
+
+Use the ZIP from the same release as the app. The [unreleased changes](../CHANGELOG.md#unreleased)
+for Skill 3.0.29 require a newer app for Wealth Reports over MCP.
 
 Import the ZIP through your client's skill installer, or unpack it into the
 client's skill directory. In NestSaldo, open **Settings → External MCP** to

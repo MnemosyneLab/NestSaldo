@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0">Download 2.1.0 preview</a> ·
+  <a href="https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0">Download 2.1.0</a> ·
   <a href="#install">Install</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="#move-from-nestworthgo">Move from NestworthGo</a> ·
@@ -53,13 +53,15 @@
 
 ## Install
 
-Download the [NestSaldo 2.1.0 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) for **Apple silicon (arm64)**.
+Download [NestSaldo 2.1.0](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) for **Apple silicon (arm64)**.
 It targets macOS 27.0 or later.
-The DMG is unnotarized; Gatekeeper may block the downloaded app.
+The DMG is ad hoc signed and unnotarized. Gatekeeper may block the downloaded app.
 
 The release also includes the standalone NestSaldo Skill 3.0.28. See the
 [installation guide](docs/install.md) for checksum verification, first launch,
 and moving an existing ledger. You can also build from source below.
+
+Skill 3.0.29 and its Wealth Reports MCP tools are [unreleased](CHANGELOG.md#unreleased).
 
 ## Build from source
 

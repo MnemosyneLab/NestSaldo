@@ -8,7 +8,14 @@ prove the outcome; retain the original operation/plan and inspect saved facts.
 Keep the operation UUID, exact arguments, plan type/ID and returned receipt.
 Use `get_operation` with `{"id":"<operation UUID>"}` to inspect execution.
 Receipts can survive restarts, but describe past execution rather than current
-balances; after restore they may refer to changes no longer present.
+balances. After restore they may refer to changes no longer present.
+
+The app keeps the newest 200 completed MCP receipts (successes and failures
+combined) plus all receipts created in the last seven days. Pruning leaves
+pending and unknown outcomes intact. An older `operationId` can execute again
+after its receipt expires. If `get_operation` returns `not_found`, inspect the
+actual state and any business receipt before retrying, especially for directory
+writes such as `create_member`.
 
 | Situation | Action |
 | --- | --- |
@@ -21,7 +28,7 @@ balances; after restore they may refer to changes no longer present.
 | Daily v2 rule/alert/suppression/refresh outcome is unknown | Inspect `get_operation` plus the matching v2 list/detail tool; reuse the exact outer operationId and inner mutationId only for the same intended input |
 | Directory create/update/archive outcome is unknown | Inspect operation receipt and actual definitions before a new operation; directory writes are not automatically replayed |
 | Repair submission outcome is unknown or job disappeared after restart | Rescan health and inspect the App before a new intentional submission; do not replay blindly |
-| Same operation UUID with changed input | Conflict; do not modify the old request to repurpose its UUID |
+| Same operation UUID with changed input while its receipt is retained | Conflict; do not modify the old request to repurpose its UUID |
 | Known terminal validation failure | Correct the input/intent and preview again where applicable; never retry unchanged failure in a loop |
 
 Plans expire after ten minutes; some App reads materialize snapshots and stale

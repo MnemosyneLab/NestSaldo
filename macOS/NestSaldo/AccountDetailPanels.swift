@@ -37,32 +37,10 @@ struct AccountHistoryRow: Identifiable, Equatable {
         self.effectiveAt = activity.effectiveAt
         self.createdAt = activity.createdAt
         self.activityId = activity.id
-        self.change = Self.accountChange(for: activity, account: account)
+        self.change = activity.accountChange
         self.balance = (activity.resulting ?? []).first {
             $0.accountId == account.id && ($0.target == "account_value" || $0.target == "account_cash")
         }.flatMap { presentation.resultingBalance($0) }
-    }
-
-    private static func accountChange(for activity: LedgerActivity, account: LedgerAccount) -> Money? {
-        let matching = activity.effects.filter { $0.accountId == account.id && $0.money != nil }
-        guard !matching.isEmpty else { return nil }
-        let signedValues = matching.compactMap { effect -> Money? in
-            guard let money = effect.money else { return nil }
-            let isPositive = account.liability ? effect.direction == "removed" : effect.direction == "added"
-            let raw = money.amount.hasPrefix("-") || money.amount.hasPrefix("+") ? String(money.amount.dropFirst()) : money.amount
-            return Money(amount: isPositive ? raw : "-" + raw, currency: money.currency)
-        }
-        if signedValues.count == 1 { return signedValues.first }
-        let currency = account.defaultCurrency
-        let sameCurrency = signedValues.filter { $0.currency == currency }
-        if !sameCurrency.isEmpty {
-            let locale = Locale(identifier: "en_US_POSIX")
-            let total = sameCurrency.reduce(Decimal.zero) { sum, item in
-                sum + (Decimal(string: item.amount, locale: locale) ?? .zero)
-            }
-            return Money(amount: NSDecimalNumber(decimal: total).stringValue, currency: currency)
-        }
-        return signedValues.first
     }
 }
 

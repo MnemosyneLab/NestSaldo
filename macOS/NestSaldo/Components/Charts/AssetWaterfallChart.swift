@@ -128,12 +128,7 @@ struct AssetWaterfallChart: View {
         let tone = bar.step.showsChange ? MoneyText.changeTone(row.amount) : nil
         let primary = bar.step.showsChange
             ? strings.assetAmount(row.amount, signed: true, style: changeAmountStyle) : row.hoverValue(strings)
-        var rows: [ChartHoverDetail.Row] = []
-        if bar.step.showsChange, let end = bar.end {
-            let canonical = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), end)
-            rows.append(.init(strings.asset("ending"), MoneyText.format(canonical, currency: plot.currency, strings: strings)))
-        }
-        return .init(id: bar.id, title: row.label, primary: .init(primary, tone: tone), rows: rows,
+        return .init(id: bar.id, title: row.label, primary: .init(primary, tone: tone), rows: [],
                      status: row.state == .verified ? nil : .init(strings.text(row.state.label)))
     }
 

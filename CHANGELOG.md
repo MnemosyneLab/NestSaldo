@@ -1,10 +1,24 @@
 # Changelog
 
-## [2.1.0 Preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) · 2026-12-24
+## Unreleased
+
+- Add Wealth Reports to External MCP and NestSaldo Skill 3.0.29. Clients can
+  list periods, read reports, compare versions and, with write access, generate
+  or refresh closed periods.
+- Prune expired MCP previews and older operation receipts without changing
+  saved report freshness. Keep the newest 200 completed receipts and all
+  receipts created in the last seven days for retries.
+- Compute account history net changes and asset flow shares in Go. Remove
+  floating-point estimates of waterfall closing balances in Swift.
+- Align the Reconciliation and Data Maintenance scrollbars on wide windows.
+- Apply the same path and symlink checks to read-only bridge opens and
+  centralize Go JSON compaction in `internal/jsoncodec`.
+
+## [2.1.0](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) · 2026-12-24
 
 Build 3 for Apple silicon, with the standalone NestSaldo Skill 3.0.28.
-Prepared as an unnotarized GitHub pre-release candidate. See the
-[preview notes](docs/release-notes.md) for downloads and migration guidance.
+The DMG is ad hoc signed and unnotarized. See the
+[release notes](docs/release-notes.md) for downloads and migration guidance.
 
 ### Added
 

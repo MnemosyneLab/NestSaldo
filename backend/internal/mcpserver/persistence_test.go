@@ -260,3 +260,40 @@ func TestSQLiteUsesDatabaseConfigurationAndReceipts(t *testing.T) {
 		t.Fatal("stale legacy token resurrected")
 	}
 }
+
+func TestRecentMemberCreationReplaysAfterReceiptPruning(t *testing.T) {
+	s, app, _, _ := wealthReportMCPFixture(t)
+	if _, err := s.Enable(ReadWrite); err != nil {
+		t.Fatal(err)
+	}
+	c := connect(t, s)
+	args := map[string]any{"operationId": uuid.NewString(), "input": map[string]string{"name": "Bob"}}
+	create := func() string {
+		data := call(t, c, "create_member", args, false)["data"].(map[string]any)
+		return data["result"].(map[string]any)["id"].(string)
+	}
+	first := create()
+	later := time.Now().UTC().Add(time.Hour)
+	for i := range 200 {
+		op := Operation{ID: uuid.NewString(), Tool: "create_member", Status: "succeeded",
+			CreatedAt: later.Add(time.Duration(i) * time.Second).Format(time.RFC3339Nano)}
+		raw, err := jsoncodec.Marshal(op)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.repository.SaveConfiguration(settings.MCPOperationKeyPrefix+op.ID, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.repository.(mcpStatePruner).PruneMCPState(later.Add(6*24*time.Hour), mcpKeepNewestOperations); err != nil {
+		t.Fatal(err)
+	}
+	replay := create()
+	members, err := app.ListMembers(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != replay || len(members) != 2 {
+		t.Fatalf("first member %s, replay %s, got %d members, want Alice and Bob", first, replay, len(members))
+	}
+}

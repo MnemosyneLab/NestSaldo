@@ -81,6 +81,13 @@ func (c *overviewAssetComposition) finish() domain.OverviewAssetComposition {
 		addNode(institutionID, classID, "institution", path.InstitutionID, path.InstitutionName, path)
 		addNode(accountID, institutionID, "account", path.AccountID, path.AccountName, path)
 	}
+	if out.Positive.IsPositive() {
+		for i := 1; i < len(out.Nodes); i++ {
+			if out.Nodes[i].Amount.IsPositive() {
+				out.Nodes[i].ShareRatio = out.Nodes[i].Amount.DivRound(out.Positive, 48).String()
+			}
+		}
+	}
 	slices.SortFunc(out.Paths, func(a, b domain.OverviewAssetPath) int {
 		return cmp.Or(b.Amount.Cmp(a.Amount), cmp.Compare(a.AssetClass, b.AssetClass), cmp.Compare(a.AccountID, b.AccountID))
 	})

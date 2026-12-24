@@ -8,12 +8,19 @@ The repository builds a local app and runs quick CI. Packaging and acceptance
 of a distributable image are manual. This runbook's signing, notarization and
 full smoke checks apply to a normal public release.
 
-## Next preview candidate: 2.1.0
+## Published release 2.1.0
 
-Build 3 (`v2.1.0`) is prepared for packaging on Apple silicon alongside
-standalone Skill 3.0.28. Before tagging and uploading the GitHub pre-release,
-complete local DMG packaging, checksum generation and the required smoke checks
-below (including Wealth Reports and opt-in background automation).
+[GitHub release v2.1.0](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0)
+was published on December 24, 2026 at `ea8c02e` as the latest release.
+Build 3 ships as an ad hoc signed, unnotarized Apple silicon DMG alongside
+`nestsaldo-skill-3.0.28.zip` and `SHA256SUMS.txt`. Gatekeeper may block it.
+See the [release notes](release-notes.md).
+
+## Next release
+
+Skill 3.0.29 and the Wealth Reports MCP tools are [unreleased](../CHANGELOG.md#unreleased).
+Package the Skill from the intended release commit and verify its version
+against the ZIP filename and release notes before uploading.
 
 ## Published preview: 2.0.1
 
@@ -27,7 +34,7 @@ GUI acceptance was still pending at publication. Backup and restore, old-brand
 archive rejection and Wails migration passed their automated checks. The
 release assets' SHA-256 digests match the local files.
 
-See the [preview notes](release-notes.md) and [changelog](../CHANGELOG.md).
+See the [changelog](../CHANGELOG.md) for earlier releases.
 
 ## Version and platform audit
 

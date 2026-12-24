@@ -28,7 +28,7 @@ type ProductTermsMutation struct {
 // malicious rewrite of every fact and checksum in an unauthenticated database.
 func NewProductTermsMutation(id ProductOperationID, household HouseholdID, command json.RawMessage, receipt ProductTermsReceipt, createdAt time.Time) (ProductTermsMutation, error) {
 	var compact bytes.Buffer
-	if err := json.Compact(&compact, command); err != nil {
+	if err := jsoncodec.Compact(&compact, command); err != nil {
 		return ProductTermsMutation{}, err
 	}
 	m := ProductTermsMutation{ID: id, HouseholdID: household, ProductID: receipt.Contract.ID, CommandJSON: append(json.RawMessage(nil), compact.Bytes()...), Receipt: receipt, CreatedAt: createdAt}
@@ -88,7 +88,7 @@ func (m ProductTermsMutation) Validate() error {
 		ExpectedRevision int    `json:"expectedRevision"`
 	}
 	var compact bytes.Buffer
-	if json.Compact(&compact, m.CommandJSON) != nil || jsoncodec.Unmarshal(compact.Bytes(), &command) != nil || command.ProductID != m.ProductID.String() || command.ExpectedRevision != r.Contract.Revision-1 || productTermsHash(compact.Bytes()) != m.PayloadSHA256 || r.Replayed {
+	if jsoncodec.Compact(&compact, m.CommandJSON) != nil || jsoncodec.Unmarshal(compact.Bytes(), &command) != nil || command.ProductID != m.ProductID.String() || command.ExpectedRevision != r.Contract.Revision-1 || productTermsHash(compact.Bytes()) != m.PayloadSHA256 || r.Replayed {
 		return &Error{Code: ErrValidation, Message: "product terms command evidence is inconsistent"}
 	}
 	bound, err := m.evidenceHash()

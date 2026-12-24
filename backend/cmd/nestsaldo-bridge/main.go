@@ -126,7 +126,10 @@ func nestsaldo_open(version C.uint32_t, databasePath, settingsPath C.nestsaldo_t
 		if err != nil {
 			return nil, err
 		}
-		info, err := os.Stat(preferences)
+		if !separateLedgerPaths(database, preferences) {
+			return nil, failure("preferences_unavailable", "settingsPath", "database and preferences paths must be separate")
+		}
+		info, err := os.Lstat(preferences)
 		if err != nil || !info.Mode().IsRegular() {
 			return nil, failure("preferences_unavailable", "settingsPath", "preferences file is unavailable")
 		}
@@ -134,7 +137,7 @@ func nestsaldo_open(version C.uint32_t, databasePath, settingsPath C.nestsaldo_t
 		if err != nil || state != settings.LoadStatusClean {
 			return nil, failure("preferences_unavailable", "settingsPath", "preferences file is invalid")
 		}
-		info, err = os.Stat(database)
+		info, err = os.Lstat(database)
 		if err != nil || !info.Mode().IsRegular() {
 			return nil, failure("ledger_unavailable", "databasePath", "ledger file is unavailable")
 		}

@@ -250,3 +250,19 @@ func TestDifferentialStrictFields(t *testing.T) {
 		}
 	}
 }
+
+func TestDifferentialCompact(t *testing.T) {
+	inputs := []string{
+		`{ "a" : 1, "b" : [ true, false, null, "text \"quoted\" \u2028\u2029" ] }`,
+		"{\n\t\"productId\": \"p1\",\n\t\"expectedRevision\": 2\n}",
+		`{"bad": ]`,
+	}
+	for _, raw := range inputs {
+		var stdBuf, codecBuf bytes.Buffer
+		se := stdjson.Compact(&stdBuf, []byte(raw))
+		ce := jsoncodec.Compact(&codecBuf, []byte(raw))
+		if (se == nil) != (ce == nil) || (se == nil && stdBuf.String() != codecBuf.String()) {
+			t.Fatalf("Compact differs for %q: std=%q/%v codec=%q/%v", raw, stdBuf.String(), se, codecBuf.String(), ce)
+		}
+	}
+}

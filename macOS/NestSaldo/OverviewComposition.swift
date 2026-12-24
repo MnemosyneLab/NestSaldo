@@ -397,7 +397,7 @@ struct OverviewAllocation: View {
             }
             let state = level == .total ? overall : flowState(provisional: item.provisional)
             return AssetFlowNode(id: item.id, parentID: item.parentId, level: level, entityID: item.key,
-                                 label: label, amount: item.amount, state: state)
+                                 label: label, amount: item.amount, shareRatio: item.shareRatio, state: state)
         }
     }
 

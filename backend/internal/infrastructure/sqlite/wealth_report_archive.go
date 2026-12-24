@@ -385,11 +385,11 @@ func saveReportMetadata(ctx context.Context, tx *sql.Tx, key string, value any) 
 	return err
 }
 
-// Account for exactly one metadata write (the report index or a durable
-// preview) and this checkpoint. Unexpected writes or a broken trigger
-// contract must roll back both rows rather than mask a financial change.
-func advanceReportAnchor(ctx context.Context, tx *sql.Tx, state reportAnchor) error {
-	state.Physical += 2
+// Account for mutatedRows metadata writes plus this checkpoint row.
+// Unexpected writes or a broken trigger contract must roll back all rows
+// rather than mask a financial change.
+func advanceReportAnchorBy(ctx context.Context, tx *sql.Tx, state reportAnchor, mutatedRows int64) error {
+	state.Physical += mutatedRows + 1
 	if err := saveReportMetadata(ctx, tx, reportAnchorKey, state); err != nil {
 		return err
 	}
@@ -405,11 +405,28 @@ func advanceReportAnchor(ctx context.Context, tx *sql.Tx, state reportAnchor) er
 	return nil
 }
 
+func advanceReportAnchor(ctx context.Context, tx *sql.Tx, state reportAnchor) error {
+	return advanceReportAnchorBy(ctx, tx, state, 1)
+}
+
 // withFoldedReportAnchor executes a single non-financial app_configuration
 // mutation inside a transaction and, when a report anchor already exists and
 // the mutation actually modified a row, captures any preceding journal impact
 // and folds the single metadata write out of the report input revision.
 func (db *DB) withFoldedReportAnchor(ctx context.Context, shouldFold func(tx *sql.Tx) (bool, error), mutate func(tx *sql.Tx) (bool, error)) error {
+	return db.withFoldedReportAnchorCount(ctx, shouldFold, func(tx *sql.Tx) (int64, error) {
+		mutated, err := mutate(tx)
+		if err != nil || !mutated {
+			return 0, err
+		}
+		return 1, nil
+	})
+}
+
+// withFoldedReportAnchorCount executes a non-financial app_configuration
+// mutation returning the exact count of inserted/updated/deleted rows and
+// folds all of those writes out of the report input revision.
+func (db *DB) withFoldedReportAnchorCount(ctx context.Context, shouldFold func(tx *sql.Tx) (bool, error), mutate func(tx *sql.Tx) (int64, error)) error {
 	return db.WithTx(ctx, func(tx *sql.Tx) error {
 		var hasAnchor bool
 		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM app_configuration WHERE key=?)", reportAnchorKey).Scan(&hasAnchor); err != nil {
@@ -435,12 +452,12 @@ func (db *DB) withFoldedReportAnchor(ctx context.Context, shouldFold func(tx *sq
 				return err
 			}
 		}
-		mutated, err := mutate(tx)
+		mutatedRows, err := mutate(tx)
 		if err != nil {
 			return err
 		}
-		if fold && mutated && saved.Physical != 0 {
-			return advanceReportAnchor(ctx, tx, state)
+		if fold && mutatedRows > 0 && saved.Physical != 0 {
+			return advanceReportAnchorBy(ctx, tx, state, mutatedRows)
 		}
 		return nil
 	})

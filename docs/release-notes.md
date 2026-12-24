@@ -1,8 +1,9 @@
-# NestSaldo 2.1.0 preview
+# NestSaldo 2.1.0
 
-[Download the GitHub pre-release](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) once published.
+[Download NestSaldo 2.1.0](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) on GitHub.
 
-The preview contains NestSaldo 2.1.0 (build 3) and the standalone Skill 3.0.28.
+Published on December 24, 2026, this release includes NestSaldo 2.1.0 (build 3)
+and the standalone Skill 3.0.28.
 It targets Apple silicon and macOS 27.0 or later. The DMG is ad hoc signed and
 unnotarized, so Gatekeeper may block the downloaded app.
 
@@ -45,4 +46,5 @@ Reservations, the built-in assistant, the mobile interface, continuous cloud
 backup, provider instrument discovery and whole-ledger JSON export are
 outside this release's scope.
 
-See the [changelog](../CHANGELOG.md) for development history.
+Wealth Reports are available in the native app. External MCP access to these
+reports and Skill 3.0.29 are [unreleased](../CHANGELOG.md#unreleased).

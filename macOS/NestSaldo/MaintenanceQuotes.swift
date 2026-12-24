@@ -411,6 +411,7 @@ struct MarketQuoteInspector: View {
     }
 
     var body: some View {
+        let inlinePage = onCloseHistory != nil
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 if let instrument {
@@ -422,16 +423,24 @@ struct MarketQuoteInspector: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("maintenance-market-title")
             }
+            .modifier(InlineMainPageColumn(active: inlinePage))
             Divider()
-            VerticalScrollView(trailingPadding: 8) { inspectorContent }
-                .scrollEdgeEffectStyle(.hard, for: .top)
-                .frame(minHeight: 180, maxHeight: onCloseHistory == nil ? 480 : CGFloat.infinity)
+                .modifier(InlineMainPageColumn(active: inlinePage))
+            VerticalScrollView(trailingPadding: inlinePage ? 0 : 8) {
+                inspectorContent
+                    .modifier(InlineMainPageColumn(active: inlinePage))
+            }
+            .scrollEdgeEffectStyle(.hard, for: .top)
+            .frame(minHeight: 180, maxHeight: inlinePage ? CGFloat.infinity : 480)
             Divider()
+                .modifier(InlineMainPageColumn(active: inlinePage))
             footer
+                .padding(.bottom, inlinePage ? MainPageLayout.inset : 0)
+                .modifier(InlineMainPageColumn(active: inlinePage))
         }
-        .padding(onCloseHistory == nil ? 20 : 0)
-        .frame(minWidth: onCloseHistory == nil ? 390 : nil, idealWidth: 560,
-               maxWidth: onCloseHistory == nil ? 660 : .infinity, alignment: .leading)
+        .padding(inlinePage ? 0 : 20)
+        .frame(minWidth: inlinePage ? nil : 390, idealWidth: 560,
+               maxWidth: inlinePage ? .infinity : 660, alignment: .leading)
         .interactiveDismissDisabled(working)
         .onExitCommand(perform: fxDoneIsPrimary ? { closeInspector() } : nil)
         .onChange(of: historyDestination) { _, next in onHistoryChange?(next) }

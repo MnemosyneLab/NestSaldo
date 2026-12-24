@@ -34,6 +34,8 @@ func Features(definitions []Definition) []string {
 		{"investment_review_v2_read", []string{"list_investment_review_rules", "list_investment_review_alerts", "get_investment_review_coverage"}},
 		{"upcoming_action_read", []string{"get_upcoming_actions"}},
 		{"historical_overview_read", []string{"get_historical_overview"}},
+		{"wealth_reports_read", []string{"list_wealth_reports", "get_wealth_report", "compare_wealth_report_versions"}},
+		{"wealth_reports_write", []string{"generate_wealth_report"}},
 		{"reconciliation_session_read", []string{"list_reconciliation_sessions", "get_reconciliation_session", "get_reconciliation_session_page", "get_reconciliation_item"}},
 		{"instrument_metadata_batch", []string{"update_instruments_batch"}},
 		{"reconciliation_session_write", []string{"preview_reconciliation_session", "commit_plan"}},

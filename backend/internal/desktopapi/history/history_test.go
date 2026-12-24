@@ -628,3 +628,56 @@ func TestValueCorrectionDTOIntegration(t *testing.T) {
 		t.Fatalf("DTO: %+v", dto)
 	}
 }
+
+func TestListActivityPageComputesExactAccountChange(t *testing.T) {
+	fx := newFixture(t)
+	ctx := context.Background()
+	if _, err := fx.service.RecordChange(ctx, history.ChangeCommandRequest{
+		Kind: history.ChangeMoneyAdded, AccountID: fx.checkingID, Amount: "1000", Currency: "USD", Reason: "income",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := fx.service.RecordChange(ctx, history.ChangeCommandRequest{
+		Kind: history.ChangeCashTransfer, FromAccountID: fx.checkingID, ToAccountID: fx.savingsID,
+		Sent: "50.25", SentCurrency: "USD", Received: "50.25", ReceivedCurrency: "USD",
+		Fee: "2.50", FeeCurrency: "USD",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountID := fx.checkingID
+	page, err := fx.service.ListActivityPage(ctx, history.ActivityQueryRequest{AccountID: &accountID, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Activities) == 0 || page.Activities[0].AccountChange == nil {
+		t.Fatalf("expected Go-computed AccountChange, got %+v", page.Activities)
+	}
+	got := page.Activities[0].AccountChange
+	if got.Amount != "-52.75" || got.Currency != "USD" {
+		t.Fatalf("AccountChange = %+v, want -52.75 USD", got)
+	}
+
+	if err := account.NewService(fx.app).ArchiveAccount(ctx, fx.savingsID, true); err != nil {
+		t.Fatal(err)
+	}
+	archived, err := fx.service.ListActivityPage(ctx, history.ActivityQueryRequest{AccountID: &fx.savingsID, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(archived.Activities) == 0 || archived.Activities[0].ID != page.Activities[0].ID {
+		t.Fatalf("expected the same transfer in archived savings: %+v", archived.Activities)
+	}
+	if change := archived.Activities[0].AccountChange; change == nil || change.Amount != "50.25" || change.Currency != "USD" {
+		t.Fatalf("archived savings change = %+v, want +50.25 USD", change)
+	}
+	all, err := fx.service.ListActivityPage(ctx, history.ActivityQueryRequest{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, activity := range all.Activities {
+		if activity.AccountChange != nil {
+			t.Fatalf("unscoped activity has account change: %+v", activity)
+		}
+	}
+}
