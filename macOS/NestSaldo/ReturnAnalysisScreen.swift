@@ -745,7 +745,7 @@ struct ReturnAnalysisScreen: View {
                         sourceChip(source)
                     }
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 6) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), alignment: .leading)], alignment: .leading, spacing: 6) {
                     ForEach(sources) { source in
                         sourceChip(source)
                     }
@@ -760,9 +760,10 @@ struct ReturnAnalysisScreen: View {
             Text(strings.performanceLabel("component", source.key, fallback: source.label))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             strings.signedChangeAmount(source.amount, font: .financialAmount(.caption))
+                .fixedSize()
         }
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     @ViewBuilder

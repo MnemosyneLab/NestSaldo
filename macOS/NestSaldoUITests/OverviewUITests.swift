@@ -122,6 +122,20 @@ final class OverviewUITests: XCTestCase {
         label(app, "return-analysis-invested-beginning", contains: zero)
         label(app, "return-analysis-invested-ending", contains: closing)
 
+        let page = app.scrollViews["return-analysis-page"]
+        let trend = page.descendants(matching: .any)["return-trend-view"].firstMatch
+        XCTAssertTrue(trend.waitForExistence(timeout: 10))
+        XCTAssertLessThanOrEqual(trend.frame.maxX, page.frame.maxX + 1)
+        func sourceText(_ text: String) -> XCUIElement {
+            page.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", text, text)).firstMatch
+        }
+        let spread = sourceText("−CN¥\u{00A0}3.00")
+        let impact = sourceText("Exchange rate impact")
+        XCTAssertTrue(spread.waitForExistence(timeout: 10))
+        XCTAssertTrue(impact.waitForExistence(timeout: 10))
+        XCTAssertFalse(spread.frame.intersects(impact.frame))
+        try capture(app, "return-sources-\(Int(app.windows.firstMatch.frame.width))", "en")
+
         app.buttons["sidebar-overview"].click()
         label(app, "net-worth", contains: closing)
     }
