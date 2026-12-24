@@ -1,14 +1,22 @@
 # Changelog
 
-## Unreleased
+## [2.1.0 Preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) · 2026-12-24
+
+Build 3 for Apple silicon, with the standalone NestSaldo Skill 3.0.28.
+Prepared as an unnotarized GitHub pre-release candidate. See the
+[preview notes](docs/release-notes.md) for downloads and migration guidance.
 
 ### Added
 
 - [Wealth reports](docs/native/workflows.md#wealth-reports) for weeks, months,
   quarters and years. Review household and original-currency balances, cash
-  flows, investment returns, allocation changes, repayments and major events.
+  flows, investment returns, allocation changes, repayments, major events and
+  annual milestones, with waterfall and bar charts.
 - Generate or refresh reports individually or in batches after backdating an
   entry. Compare retained versions and include them in local ledger backups.
+- Opt-in per-ledger background automation under **Settings → General → Wealth
+  reports** to automatically generate newly closed periods and refresh reports
+  after ledger changes.
 
 ### Changed
 
@@ -17,9 +25,13 @@
   account balance.
 - Open the first account from Overview and add members, institutions or
   groups while filling in the account form.
-- Switch between asset changes and investment returns under In-depth analysis.
-  Report navigation keeps the selected currency and chart metric. Version
-  comparisons highlight changes to cash flows, attribution and returns.
+- Unify **Asset Changes** and **Return analysis** under **Insights → In-depth
+  analysis** with single-scroll layouts, carrying over the date range and
+  filters across tabs. Report navigation keeps the selected currency and chart
+  metric, and version comparisons highlight changes to cash flows, attribution
+  and returns.
+- Align wide workspaces, toolbars, filter rows and split panes across native
+  screens from narrow to 1920 pt widths.
 - Reconciliation history defaults to completed sessions. Data Maintenance
   now offers manual entry from blocked repair plans and a separate review
   before rebuilding all historical snapshots.
@@ -28,9 +40,18 @@
 
 - Opening Asset Changes from Wealth History uses the dates between the
   selected closing balances, even when the dates are reversed.
-- Previewing, pausing or resuming reconciliation no longer flags saved
-  reports for verification on its own. A report affected by a ledger change
-  keeps its verification prompt visible as you scroll.
+- Previewing, pausing or resuming reconciliation, writing MCP previews or
+  receipts, or toggling non-valuation preferences no longer flags saved
+  reports for verification. A report affected by a ledger change keeps its
+  verification prompt visible as you scroll.
+- Bound geometric return-rate precision across multi-year periods, retry
+  background report sweeps after concurrent writes, verify WAL checkpoint
+  completion, harden backup ZIP member limits, and roll back SQLite
+  transactions on panic.
+- Fix comma-decimal locale parsing in macOS attribution and credit-card
+  summaries, narrow-width Return analysis calendar metrics, split collapse
+  thresholds, empty toolbar action capsules, duplicate localization keys and
+  background task cancellation on ledger switch.
 
 ## [2.0.1 Preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1) · 2026-12-11
 

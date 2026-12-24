@@ -1,9 +1,8 @@
 # Install and maintain NestSaldo on macOS
 
-Get the DMG and `SHA256SUMS.txt` from the [NestSaldo 2.0.1 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1).
-This build targets Apple silicon (arm64) and macOS 27.0 or later; it was
-tested locally on macOS 27.2.1. The release also includes
-`nestsaldo-skill-3.0.28.zip` for MCP clients.
+Get the DMG and `SHA256SUMS.txt` from the [NestSaldo 2.1.0 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0).
+This build targets Apple silicon (arm64) and macOS 27.0 or later. The release
+also includes `nestsaldo-skill-3.0.28.zip` for MCP clients.
 
 ## Install the preview
 
@@ -12,7 +11,7 @@ tested locally on macOS 27.2.1. The release also includes
 2. From that folder, verify the DMG. The command should print `OK`:
 
    ```sh
-   grep '  NestSaldo-2.0.1-macOS-arm64[.]dmg$' SHA256SUMS.txt | shasum -a 256 -c -
+   grep '  NestSaldo-2.1.0-macOS-arm64[.]dmg$' SHA256SUMS.txt | shasum -a 256 -c -
    ```
 
    If you also downloaded the Skill ZIP, run `shasum -a 256 -c SHA256SUMS.txt`
