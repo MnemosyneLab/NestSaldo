@@ -5,6 +5,7 @@ CI runs on ready-for-review pull requests targeting `main` and pushes to `main`.
 | Changed paths | Linux Go | macOS native |
 | --- | --- | --- |
 | `backend/`, shared bridge headers/config, workflows, or other unclassified files | Run | Run |
+| `skills/nestsaldo/` only | Run | Skip |
 | `macOS/`, `bridge/tests/`, `scripts/build/`, `scripts/qa/`, or `scripts/tests/` only | Skip | Run |
 | `docs/`, listed top-level docs, or repository templates/metadata only | Skip | Skip |
 
@@ -19,16 +20,26 @@ From `backend/`, using the Go version in `go.mod` and a C compiler:
 
 ```sh
 CGO_ENABLED=1 GOWORK=off go test -mod=readonly -short -count=1 -timeout=5m ./...
+CGO_ENABLED=1 GOWORK=off go test -mod=readonly -tags=jsoncompat -count=1 ./internal/jsoncodec ./internal/domain
 CGO_ENABLED=1 GOWORK=off go vet -mod=readonly ./...
+CGO_ENABLED=1 GOWORK=off go vet -mod=readonly -tags=wailsledgerimport ./tools/import-wails-ledger
+CGO_ENABLED=1 GOWORK=off go test -mod=readonly -tags=wailsledgerimport -count=1 ./tools/import-wails-ledger
 ```
 
-On arm64 with Xcode 27.2, the native job runs the **NestSaldo QA** Debug build
-from [the development guide](../docs/development.md), then uses the documented
-synthetic seed and `scripts/tests/test-native-bridge` to check the C ABI against the
-Go Overview and trend DTOs. This also checks buffer ownership, invalid input,
-concurrent close and that the ledgers remain unchanged. The job also runs
-`scripts/tests/test-native-overview-parity` against isolated ledgers to verify
-the Swift client's daily points, coverage, empty state and repair readback.
+The Linux Go job also runs `python3 scripts/tests/test-macos-build-skill.py` to
+verify standalone Skill packaging.
+
+On arm64 with Xcode 27.2, the native job checks shared date/time picker use,
+runs `scripts/tests/test-native-catalog` and the standalone chart/input checks,
+builds the **NestSaldo QA** Debug app from [the development guide](../docs/development.md),
+then uses the documented synthetic seed and `scripts/tests/test-native-bridge` to
+check the C ABI against the Go Overview and trend DTOs. This also checks buffer
+ownership, invalid input, concurrent close and that the ledgers remain unchanged.
+The job also runs `scripts/tests/test-native-overview-parity` and the headless
+`scripts/tests/test-native-management-client` suites (`wealth-reports`,
+`accounts`, `activity`, `investments`, `maintenance`, `wealth-history`,
+`asset-changes`, `return-analysis`, `directory`, `local-data`, `preferences`,
+`themes`, and `external-mcp`) against isolated ledgers.
 The smoke tests explicitly reuse the arm64 Go archive from the same fresh QA
 Xcode build; standalone scripts build their own unless an absolute
 `NESTSALDO_BRIDGE_ARCHIVE` is supplied. Fixtures remain isolated.

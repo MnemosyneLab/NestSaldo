@@ -19,10 +19,11 @@ if [[ -n "$base" ]] && git diff --name-only --no-renames -z "$base" HEAD -- > "$
     while IFS= read -r -d '' path; do
         # Only clearly unrelated paths bypass the expensive header regression.
         case "$path" in
-            macOS/NestSaldo/*.swift|docs/*|README.md|AGENTS.md|CHANGELOG.md|CONTRIBUTING.md|SECURITY.md|.github/CI.md|.github/PULL_REQUEST_TEMPLATE.md|.github/ISSUE_TEMPLATE/*|LICENSE|.editorconfig|.gitignore) ;;
+            macOS/NestSaldo/*.swift|skills/nestsaldo/*|docs/*|README.md|AGENTS.md|CHANGELOG.md|CONTRIBUTING.md|SECURITY.md|.github/CI.md|.github/PULL_REQUEST_TEMPLATE.md|.github/ISSUE_TEMPLATE/*|LICENSE|.editorconfig|.gitignore) ;;
             *) header_cache=true ;;
         esac
         case "$path" in
+            skills/nestsaldo/*) go=true ;;
             macOS/*|bridge/tests/*|scripts/build/*|scripts/qa/*|scripts/tests/*) macos=true ;;
             docs/*|README.md|AGENTS.md|CHANGELOG.md|CONTRIBUTING.md|SECURITY.md|.github/CI.md|.github/PULL_REQUEST_TEMPLATE.md) ;;
             .github/ISSUE_TEMPLATE/*|LICENSE|.editorconfig|.gitignore) ;;
