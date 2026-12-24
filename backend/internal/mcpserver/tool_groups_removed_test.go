@@ -14,7 +14,7 @@ func TestToolGroupMetadataDoesNotFilterDiscovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plain.Tools) != 16 || plain.NextCursor == "" {
+	if len(plain.Tools) != discoveryPageSize || plain.NextCursor == "" {
 		t.Fatalf("full first page: tools=%d cursor=%q", len(plain.Tools), plain.NextCursor)
 	}
 	for _, metadata := range [][]string{{"summary"}, {"private-unrecognized"}} {

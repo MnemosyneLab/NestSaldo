@@ -18,7 +18,7 @@ func TestStructuredRecoveryPreservesUnknownAndSuccessReceipt(t *testing.T) {
 		if in.ID == "unknown" {
 			return Response{}, fail("operation_outcome_unknown", "retain original plan and operation")
 		}
-		return Response{Data: receipt}, nil
+		return Response{Data: map[string]any{"receipt": receipt}}, nil
 	})
 	set.server.AddReceivingMiddleware(structuredRecovery())
 	client := inMemoryClient(t, set.server)

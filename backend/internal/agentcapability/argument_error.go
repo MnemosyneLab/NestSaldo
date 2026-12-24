@@ -31,8 +31,23 @@ func (e ArgumentError) Message() string {
 	if e.Field != "" && e.Rule == "type" && len(e.Expected) > 0 {
 		return fmt.Sprintf("Field %s must have JSON type %s.", e.Field, strings.Join(e.Expected, " or "))
 	}
+	if e.Rule == "unexpected_field" && len(e.Expected) > 0 {
+		if e.Field != "" {
+			return fmt.Sprintf("Field %s contains an unexpected property. Allowed fields: %s.", e.Field, strings.Join(e.Expected, ", "))
+		}
+		return fmt.Sprintf("Arguments contain an unexpected property. Allowed fields: %s.", strings.Join(e.Expected, ", "))
+	}
+	if e.Rule == "minProperties" && len(e.Expected) > 0 {
+		if e.Field != "" {
+			return fmt.Sprintf("Field %s must specify at least %s property.", e.Field, e.Expected[0])
+		}
+		return fmt.Sprintf("Arguments must specify at least %s property.", e.Expected[0])
+	}
 	if e.Field != "" {
 		return fmt.Sprintf("Field %s violates the tool schema (%s).", e.Field, e.Rule)
+	}
+	if e.Rule != "" {
+		return fmt.Sprintf("Arguments violate the declared tool contract (%s); correct the indicated field or combination.", e.Rule)
 	}
 	return "Arguments violate the declared tool contract; correct the indicated field or combination."
 }
@@ -96,6 +111,8 @@ func explainArgument(root, s *jsonschema.Schema, value any, path string, depth i
 		{"maxLength", &jsonschema.Schema{MaxLength: s.MaxLength}, s.MaxLength},
 		{"minItems", &jsonschema.Schema{MinItems: s.MinItems}, s.MinItems},
 		{"maxItems", &jsonschema.Schema{MaxItems: s.MaxItems}, s.MaxItems},
+		{"minProperties", &jsonschema.Schema{MinProperties: s.MinProperties}, s.MinProperties},
+		{"maxProperties", &jsonschema.Schema{MaxProperties: s.MaxProperties}, s.MaxProperties},
 		{"pattern", &jsonschema.Schema{Pattern: s.Pattern}, s.Pattern},
 		{"multipleOf", &jsonschema.Schema{MultipleOf: s.MultipleOf}, s.MultipleOf},
 		{"uniqueItems", &jsonschema.Schema{UniqueItems: s.UniqueItems}, s.UniqueItems},
@@ -226,7 +243,7 @@ func explainArgument(root, s *jsonschema.Schema, value any, path string, depth i
 		if s.PropertyNames != nil {
 			for name := range object {
 				if !schemaAcceptsRoot(root, s.PropertyNames, name) {
-					return issue("unexpected_field")
+					return issue("unexpected_field", allowedSchemaFields(s)...)
 				}
 			}
 		}
@@ -244,7 +261,7 @@ func explainArgument(root, s *jsonschema.Schema, value any, path string, depth i
 		if s.AdditionalProperties != nil && s.AdditionalProperties.Not != nil {
 			for name := range object {
 				if s.Properties[name] == nil {
-					return issue("unexpected_field")
+					return issue("unexpected_field", allowedSchemaFields(s)...)
 				}
 			}
 		}
@@ -272,6 +289,118 @@ func explainArgument(root, s *jsonschema.Schema, value any, path string, depth i
 	}
 	return nil
 }
+
+// allowedSchemaFields extracts only schema-owned property names so an agent can
+// self-correct unexpected_field failures without ever echoing submitted input.
+func allowedSchemaFields(s *jsonschema.Schema) []string {
+	if s == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	add := func(name string) {
+		if name != "" && !seen[name] {
+			seen[name] = true
+		}
+	}
+	if s.PropertyNames != nil {
+		for _, v := range s.PropertyNames.Enum {
+			if name, ok := v.(string); ok {
+				add(name)
+			}
+		}
+		if len(seen) == 0 && s.PropertyNames.Pattern != "" {
+			for _, name := range expandPropertyNamePattern(s.PropertyNames.Pattern) {
+				add(name)
+			}
+		}
+	}
+	if len(seen) == 0 {
+		for name := range s.Properties {
+			add(name)
+		}
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(seen))
+	for name := range seen {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// expandPropertyNamePattern expands simple anchored non-capturing alternations
+// such as ^(?:a|b|effective(?:At|Local(?:Date|Time)))$ into literal field names.
+func expandPropertyNamePattern(pattern string) []string {
+	if !strings.HasPrefix(pattern, "^") || !strings.HasSuffix(pattern, "$") {
+		return nil
+	}
+	body := pattern[1 : len(pattern)-1]
+	values, pos, ok := parsePatternExpr(body, 0)
+	if !ok || pos != len(body) {
+		return nil
+	}
+	return values
+}
+
+func parsePatternExpr(s string, pos int) ([]string, int, bool) {
+	var all []string
+	for {
+		branch, next, ok := parsePatternSeq(s, pos)
+		if !ok {
+			return nil, pos, false
+		}
+		all = append(all, branch...)
+		pos = next
+		if pos < len(s) && s[pos] == '|' {
+			pos++
+			continue
+		}
+		return all, pos, true
+	}
+}
+
+func parsePatternSeq(s string, pos int) ([]string, int, bool) {
+	results := []string{""}
+	for pos < len(s) && s[pos] != '|' && s[pos] != ')' {
+		if strings.HasPrefix(s[pos:], "(?:") {
+			sub, next, ok := parsePatternExpr(s, pos+3)
+			if !ok || next >= len(s) || s[next] != ')' {
+				return nil, pos, false
+			}
+			combined := make([]string, 0, len(results)*len(sub))
+			for _, prefix := range results {
+				for _, suffix := range sub {
+					combined = append(combined, prefix+suffix)
+				}
+			}
+			results = combined
+			pos = next + 1
+			continue
+		}
+		ch := s[pos]
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' {
+			start := pos
+			for pos < len(s) {
+				c := s[pos]
+				if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' {
+					pos++
+				} else {
+					break
+				}
+			}
+			lit := s[start:pos]
+			for i := range results {
+				results[i] += lit
+			}
+			continue
+		}
+		return nil, pos, false
+	}
+	return results, pos, true
+}
+
 func joinArgumentPath(parent, name string) string {
 	if parent == "" {
 		return name

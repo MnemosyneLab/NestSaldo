@@ -11,6 +11,8 @@ func scaleReadSchema[I any](name string) *jsonschema.Schema {
 		"scan_data_health": {}, "preview_data_repair": {}, "get_data_repair_job": {},
 		"list_icon_choices": {}, "list_members": {}, "list_institutions": {}, "list_groups": {}, "list_accounts": {}, "list_holdings": {},
 		"get_historical_overview": {}, "get_account_valuations": {},
+		"list_wealth_reports": {}, "get_wealth_report": {}, "compare_wealth_report_versions": {},
+		"get_financial_context": {}, "compare_financial_context": {}, "compare_financial_attribution": {}, "get_financial_context_item": {},
 		"get_products": {"startOn", "maturityOn", "displayName", "state"}, "list_instruments": {"displayName", "name", "type", "updatedAt", "id"}, "get_upcoming_actions": {"priority", "sortOn", "displayName"}, "list_agent_market_data": {"createdAt", "observationDate", "operation"}, "get_market_data": {"targetKey", "displayName"}, "compare_market_data_import": {}, "get_read_page": {}, "get_read_item": {}}
 	sortFields, ok := fields[name]
 	if !ok {
@@ -26,6 +28,70 @@ func scaleReadSchema[I any](name string) *jsonschema.Schema {
 	if name == "get_read_page" {
 		delete(schema.Properties, "captureId")
 		delete(schema.Properties, "section")
+	}
+	if name == "get_financial_context_item" {
+		delete(schema.Properties, "cursor")
+		setSchemaEnum(schema.Properties["section"], financialSections)
+		setSchemaEnum(schema.Properties["sections"].Items, financialSections)
+	}
+	if name == "get_financial_context" || name == "compare_financial_context" || name == "compare_financial_attribution" {
+		setSchemaEnum(schema.Properties["disclosure"], []string{"minimal", "named"})
+		if scope := schema.Properties["scope"]; scope != nil {
+			setSchemaEnum(scope.Properties["kind"], []string{"household", "accounts"})
+		}
+		if sections := schema.Properties["sections"]; sections != nil {
+			setSchemaEnum(sections.Items, financialSections)
+		}
+	}
+	if name == "analyze_period" {
+		if query := schema.Properties["query"]; query != nil {
+			setSchemaEnum(query.Properties["scopeKind"], []string{"household", "account", "currency", "instrument", "asset_class"})
+			setSchemaEnum(query.Properties["valuation"], []string{"base", "native"})
+			setSchemaEnum(query.Properties["basis"], []string{"investment"})
+		}
+	}
+	if name == "list_wealth_reports" {
+		setSchemaEnum(schema.Properties["weekStart"], []string{"monday", "sunday"})
+		setSchemaEnum(schema.Properties["kind"], []string{"week", "month", "quarter", "year"})
+		setSchemaEnum(schema.Properties["status"], []string{"all", "generated", "missing", "stale", "preview"})
+		if year := schema.Properties["year"]; year != nil {
+			year.Pattern = "^(?:|[0-9]{4})$"
+		}
+	}
+	if name == "get_wealth_report" {
+		minimum := 1
+		if id := schema.Properties["id"]; id != nil {
+			id.MinLength = &minimum
+		}
+		if version := schema.Properties["version"]; version != nil {
+			zero := float64(0)
+			version.Minimum = &zero
+		}
+		if sections := schema.Properties["sections"]; sections != nil {
+			setSchemaEnum(sections.Items, wealthReportSections)
+		}
+		zero := float64(0)
+		schema.If = &jsonschema.Schema{
+			Properties: map[string]*jsonschema.Schema{"preview": {Const: anyPointer(true)}},
+			Required:   []string{"preview"},
+		}
+		schema.Then = &jsonschema.Schema{
+			Properties: map[string]*jsonschema.Schema{"version": {Maximum: &zero}},
+		}
+	}
+	if name == "compare_wealth_report_versions" {
+		minimum := 1
+		if id := schema.Properties["id"]; id != nil {
+			id.MinLength = &minimum
+		}
+		if from := schema.Properties["fromVersion"]; from != nil {
+			one := float64(1)
+			from.Minimum = &one
+		}
+		if to := schema.Properties["toVersion"]; to != nil {
+			zero := float64(0)
+			to.Minimum = &zero
+		}
 	}
 	if name == "get_data_repair_job" {
 		schema.Properties["limit"].Description = "Initial rows per child for view=evidence only; unused for progress. Default 25, max 100."
@@ -127,6 +193,7 @@ func scaleReadSchema[I any](name string) *jsonschema.Schema {
 	}
 	return schema
 }
+func anyPointer(v any) *any { return &v }
 func schemaAnyRequired(fields ...string) *jsonschema.Schema {
 	anyOf := make([]*jsonschema.Schema, 0, len(fields))
 	for _, field := range fields {

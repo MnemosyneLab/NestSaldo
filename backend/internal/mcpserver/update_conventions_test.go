@@ -133,7 +133,7 @@ func storedLedgerAccountRecord(t *testing.T, fx ledgerFixture, id string) domain
 }
 
 // Write tools follow one of a few named update conventions. The table below is
-// the audited inventory (see docs/development/mcp-update-conventions.md); a new
+// the audited inventory (matching skills/nestsaldo/references/accounts-and-instruments.md); a new
 // update_*/set_* tool or versioned replacement preview must be classified here
 // and match its convention's schema shape, so an omitted field cannot silently
 // mean "keep" in one tool and "clear" in another unnoticed.

@@ -382,20 +382,28 @@ func isReconciliationReadTool(name string) bool {
 	return false
 }
 
+func isWealthReportReadTool(name string) bool {
+	switch name {
+	case "list_wealth_reports", "get_wealth_report", "compare_wealth_report_versions":
+		return true
+	}
+	return false
+}
+
 func isBoundedHTTPCall(request financialContextHTTPCall) bool {
 	if request.Method == "tools/list" {
 		return true
 	}
 	// Execution and recovery receipts must survive any response size after a
 	// business write. These names previously overlapped product/read helpers.
-	if strings.HasPrefix(request.Params.Name, "commit_") || request.Params.Name == "update_instruments_batch" {
+	if strings.HasPrefix(request.Params.Name, "commit_") || request.Params.Name == "update_instruments_batch" || request.Params.Name == "generate_wealth_report" {
 		return false
 	}
-	if isBoundedTool(request.Params.Name) || isReconciliationReadTool(request.Params.Name) || isReviewReadTool(request.Params.Name) {
+	if isBoundedTool(request.Params.Name) || isReconciliationReadTool(request.Params.Name) || isReviewReadTool(request.Params.Name) || isWealthReportReadTool(request.Params.Name) {
 		return true
 	}
 	switch request.Params.Name {
-	case "list_activities", "get_activity", "analyze_period", "list_contributions", "get_context", "get_catalog", "get_market_data", "list_instruments", "list_agent_market_data", "get_account_valuations", "get_overview", "list_members", "list_institutions", "list_groups", "list_accounts", "list_holdings", "scan_data_health", "preview_data_repair", "get_data_repair_job":
+	case "list_activities", "get_activity", "analyze_period", "list_contributions", "get_context", "get_catalog", "get_market_data", "list_instruments", "list_agent_market_data", "get_account_valuations", "get_overview", "list_icon_choices", "list_members", "list_institutions", "list_groups", "list_accounts", "list_holdings", "scan_data_health", "preview_data_repair", "get_data_repair_job":
 		return true
 	}
 	return false
@@ -452,10 +460,10 @@ func financialContextEnvelope(next http.Handler, registered ...map[string]bool) 
 				if !buffer.oversized && request.Params.Name == "compare_financial_attribution" {
 					scrubAttributionSchemaError(buffer, request.ID)
 				}
-				if !buffer.oversized && (isReadScaleTool(request.Params.Name) || request.Params.Name == "list_instruments" || request.Params.Name == "list_agent_market_data") {
+				if !buffer.oversized && (isReadScaleTool(request.Params.Name) || request.Params.Name == "list_instruments" || request.Params.Name == "list_agent_market_data" || request.Params.Name == "list_icon_choices") {
 					scrubSchemaError(buffer, request.ID, "invalid bounded read or batch request; inspect tool schema")
 				}
-				if !buffer.oversized && (isReviewReadTool(request.Params.Name) || request.Params.Name == "list_activities" || request.Params.Name == "get_activity") {
+				if !buffer.oversized && (isReviewReadTool(request.Params.Name) || isReconciliationReadTool(request.Params.Name) || isWealthReportReadTool(request.Params.Name) || request.Params.Name == "list_activities" || request.Params.Name == "get_activity" || request.Params.Name == "analyze_period" || request.Params.Name == "list_contributions") {
 					scrubSchemaError(buffer, request.ID, "invalid read request; inspect tool schema")
 				}
 				if !buffer.oversized && isProductTool(request.Params.Name) {

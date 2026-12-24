@@ -280,9 +280,15 @@ func (s *Service) installHandlerLocked() {
 		generation := s.contextGeneration
 		tools := s.buildToolSet(s.config.Mode, true)
 		server := tools.server
-		server.AddReceivingMiddleware(s.trackRequests(generation))
-		server.AddReceivingMiddleware(writeSchemaErrors(tools))
-		server.AddReceivingMiddleware(structuredRecovery())
+		// AddReceivingMiddleware wraps left-to-right as outer-to-inner, so
+		// trackRequests fences generation/close first, structuredRecovery
+		// attaches _meta recovery hints to all tool errors (including schema
+		// validation failures), and writeSchemaErrors validates before dispatch.
+		server.AddReceivingMiddleware(
+			s.trackRequests(generation),
+			structuredRecovery(),
+			writeSchemaErrors(tools),
+		)
 		stream := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 		bounded := financialContextEnvelope(stream, tools.readResponseTools())
 		handler = protect(s.endpoint, s.config.Token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

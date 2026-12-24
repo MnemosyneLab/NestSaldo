@@ -17,17 +17,24 @@ type toolSet struct {
 	paging *pageCodec
 }
 
+const discoveryPageSize = 22
+
 func newToolSet(instructions string, external bool) *toolSet {
 	set := &toolSet{paging: &pageCodec{key: newBoundedReadCache().key}, Registry: agentcapability.New(instructions), pages: map[string]func(context.Context, []byte, int) (any, error){}}
 	if external {
-		set.server = mcp.NewServer(&mcp.Implementation{Name: serverName, Version: version.Version}, &mcp.ServerOptions{Instructions: instructions, PageSize: 16})
+		set.server = mcp.NewServer(&mcp.Implementation{Name: serverName, Version: version.Version}, &mcp.ServerOptions{Instructions: instructions, PageSize: discoveryPageSize})
 	}
 	return set
 }
 
 func registerTool[I any](set *toolSet, definition *agentcapability.Definition, handler func(context.Context, I) (Response, error)) {
-	if definition.OutputSchema == nil && definition.Effect != agentcapability.Write {
-		definition.OutputSchema = readOutputSchema(definition.Name)
+	if definition.OutputSchema == nil {
+		if definition.Effect != agentcapability.Write {
+			definition.OutputSchema = readOutputSchema(definition.Name)
+		}
+		if definition.OutputSchema == nil {
+			definition.OutputSchema = compactObjectOutputSchema()
+		}
 	}
 	agentcapability.Add(set.Registry, definition, handler)
 	if set.server == nil {
@@ -49,14 +56,7 @@ func registerTool[I any](set *toolSet, definition *agentcapability.Definition, h
 	}
 	// Keep the SDK's original typed validation, defaults, decoding, structured
 	// errors and structured envelope. External tools acquire no App approval gate.
-	if tool.OutputSchema != nil {
-		mcp.AddTool(set.server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, input I) (*mcp.CallToolResult, Response, error) {
-			return call(ctx, input)
-		})
-		return
-	}
-	// An untyped result keeps the SDK from inferring the Response schema again.
-	mcp.AddTool(set.server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, input I) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(set.server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, input I) (*mcp.CallToolResult, Response, error) {
 		return call(ctx, input)
 	})
 }
@@ -77,14 +77,11 @@ func (set *toolSet) readResponseTools() map[string]bool {
 	return names
 }
 
-// Only explicit read schemas reach the wire. The registry's schema inferred
-// from Response encodes Data as the boolean schema `true`, which strict
-// clients (Cursor) reject for the whole tools/list page.
+// All tools publish an explicit object-only outputSchema so strict clients
+// (Cursor) accept every tools/list page and every MCP client reliably reads
+// structuredContent without expecting duplicate text content.
 func sdkTool(d agentcapability.Definition) *mcp.Tool {
-	tool := &mcp.Tool{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema}
-	if readOutputSchema(d.Name) != nil {
-		tool.OutputSchema = d.OutputSchema
-	}
+	tool := &mcp.Tool{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema, OutputSchema: d.OutputSchema}
 	if a := d.Annotations; a != nil {
 		tool.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: a.ReadOnlyHint, DestructiveHint: a.DestructiveHint, IdempotentHint: a.IdempotentHint, OpenWorldHint: a.OpenWorldHint}
 	}

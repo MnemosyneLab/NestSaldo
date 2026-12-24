@@ -1,24 +1,30 @@
 package mcpserver
 
 import (
+	"strings"
+
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/agentcapability"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/history"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/google/jsonschema-go/jsonschema"
-	"strings"
 )
 
 // Publish common structural dependencies before business validation. Decimal,
 // date, identity, permission, source, and CAS validation remain authoritative.
 func workflowSchema[I any](name string) *jsonschema.Schema {
 	switch name {
-	case "create_investment_review_rule", "update_investment_review_rule", "preview_investment_review_rule", "list_activities", "preview_batch", "preview_correction", "preview_product_terms", "get_data_repair_job", "get_market_data":
+	case "create_investment_review_rule", "update_investment_review_rule", "preview_investment_review_rule",
+		"list_activities", "preview_batch", "preview_correction", "preview_reconciliation", "preview_product_terms",
+		"get_data_repair_job", "get_market_data", "generate_wealth_report",
+		"create_institution", "update_member", "update_institution", "update_group", "update_account", "update_instrument",
+		"set_fx_source", "import_market_data":
 	default:
 		return nil
 	}
 	s := scaleReadSchema[I](name)
 	if s == nil {
 		var err error
-		s, err = jsonschema.For[I](nil)
+		s, err = jsonschema.For[I](&jsonschema.ForOptions{TypeSchemas: agentcapability.PatchTypeSchemas()})
 		if err != nil {
 			panic(err)
 		}
@@ -73,6 +79,52 @@ func workflowSchema[I any](name string) *jsonschema.Schema {
 		item := commands.Items
 		addLedgerSchema(item, false)
 		slimLedgerCommandSchema(item)
+	case "preview_reconciliation":
+		targets := s.Properties["targets"]
+		targets.Type, targets.Types = "array", nil
+		min, max := 1, 100
+		targets.MinItems, targets.MaxItems = &min, &max
+	case "generate_wealth_report":
+		input := s.Properties["input"]
+		minLen := 1
+		if id := input.Properties["id"]; id != nil {
+			id.MinLength = &minLen
+		}
+		if ids := input.Properties["ids"]; ids != nil {
+			ids.Type, ids.Types = "array", nil
+			min, max := 1, maxWealthReportBatchSize
+			ids.MinItems, ids.MaxItems = &min, &max
+			if ids.Items != nil {
+				ids.Items.MinLength = &minLen
+			}
+		}
+		input.OneOf = []*jsonschema.Schema{
+			{Required: []string{"id"}, Not: &jsonschema.Schema{Required: []string{"ids"}}},
+			{Required: []string{"ids"}, Not: &jsonschema.Schema{Required: []string{"id"}}},
+		}
+	case "create_institution":
+		types := make([]string, 0, len(domain.AllInstitutionTypes()))
+		for _, t := range domain.AllInstitutionTypes() {
+			types = append(types, string(t))
+		}
+		setSchemaEnum(s.Properties["input"].Properties["institutionType"], types)
+	case "update_member", "update_institution", "update_group":
+		minProps := 2
+		s.Properties["input"].MinProperties = &minProps
+	case "update_account", "update_instrument":
+		minProps := 1
+		s.Properties["input"].Properties["changes"].MinProperties = &minProps
+	case "set_fx_source":
+		setSchemaEnum(s.Properties["input"].Properties["source"], []string{"agent", "manual", "provider"})
+	case "import_market_data":
+		items := s.Properties["input"].Properties["items"]
+		items.Type, items.Types = "array", nil
+		min, max := 1, 100
+		items.MinItems, items.MaxItems = &min, &max
+		if items.Items != nil {
+			setSchemaEnum(items.Items.Properties["operation"], []string{string(domain.AgentQuoteAppend), string(domain.AgentQuoteCorrect), string(domain.AgentQuoteRetract)})
+			setSchemaEnum(items.Items.Properties["kind"], []string{"latest", "close", "nav", "closed", "daily_reference"})
+		}
 	}
 	return s
 }

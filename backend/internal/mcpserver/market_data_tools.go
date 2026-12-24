@@ -120,7 +120,12 @@ func (s *Service) marketDataTools(server *toolSet, mode string) {
 		return
 	}
 	closed := false
-	registerTool(server, &agentcapability.Definition{Name: "import_market_data", Description: "Atomically append, correct or retract 1-100 Agent-supplied quotes (instrument latest, raw close or unit NAV; per-instrument closed-day facts with kind closed, date, optional timezone and provenance and no value or currency; FX latest or daily_reference) with source evidence. Identify the exact instrument first. Unit NAV is not cumulative NAV or annualized yield; a daily date is the source market/NAV/reference date, not the lookup date; latest needs the actual quotedAt. Corrections and withdrawals need an existing Agent quoteId. Providers are never contacted. Quotes commit before the snapshot rebuild, so check snapshotStatus and scan_data_health: a successful import does not mean complete data.", Effect: agentcapability.Write, Annotations: &agentcapability.Annotations{IdempotentHint: true, OpenWorldHint: &closed}}, func(ctx context.Context, in Mutation[application.AgentMarketDataInput]) (Response, error) {
+	registerTool(server, &agentcapability.Definition{
+		Name:        "import_market_data",
+		Description: "Atomically append, correct or retract 1-100 Agent-supplied quotes (instrument latest, raw close or unit NAV; per-instrument closed-day facts with kind closed, date, optional timezone and provenance and no value or currency; FX latest or daily_reference) with source evidence. Identify the exact instrument first. Unit NAV is not cumulative NAV or annualized yield; a daily date is the source market/NAV/reference date, not the lookup date; latest needs the actual quotedAt. Corrections and withdrawals need an existing Agent quoteId. Providers are never contacted. Quotes commit before the snapshot rebuild, so check snapshotStatus and scan_data_health: a successful import does not mean complete data.",
+		InputSchema: workflowSchema[Mutation[application.AgentMarketDataInput]]("import_market_data"),
+		Effect:      agentcapability.Write, Annotations: &agentcapability.Annotations{IdempotentHint: true, OpenWorldHint: &closed},
+	}, func(ctx context.Context, in Mutation[application.AgentMarketDataInput]) (Response, error) {
 		value, err := s.executeWithRecovery(ctx, in.OperationID, "import_market_data", in.Input, true, func(ctx context.Context) (any, error) {
 			return s.app.ImportAgentMarketData(ctx, in.OperationID, in.Input)
 		})
@@ -134,7 +139,12 @@ func (s *Service) marketDataTools(server *toolSet, mode string) {
 		CurrencyB string `json:"currencyB"`
 		Source    string `json:"source" jsonschema:"agent, manual or provider"`
 	}
-	registerTool(server, &agentcapability.Definition{Name: "set_fx_source", Description: "Set an FX pair's preferred source: agent disables provider pulling for this pair; manual/provider retain their usual behavior with supplied Agent observations eligible. Changes source selection without changing the rate itself.", Effect: agentcapability.Write, Annotations: &agentcapability.Annotations{IdempotentHint: true, OpenWorldHint: &closed}}, func(ctx context.Context, in Mutation[fxSourceInput]) (Response, error) {
+	registerTool(server, &agentcapability.Definition{
+		Name:        "set_fx_source",
+		Description: "Set an FX pair's preferred source: agent disables provider pulling for this pair; manual/provider retain their usual behavior with supplied Agent observations eligible. Changes source selection without changing the rate itself.",
+		InputSchema: workflowSchema[Mutation[fxSourceInput]]("set_fx_source"),
+		Effect:      agentcapability.Write, Annotations: &agentcapability.Annotations{IdempotentHint: true, OpenWorldHint: &closed},
+	}, func(ctx context.Context, in Mutation[fxSourceInput]) (Response, error) {
 		result, err := s.execute(ctx, in.OperationID, "set_fx_source", in.Input, func(ctx context.Context) (any, error) {
 			return adapter.SetFXPreference(ctx, in.Input.CurrencyA, in.Input.CurrencyB, in.Input.Source)
 		})

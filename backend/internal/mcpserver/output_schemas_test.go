@@ -298,11 +298,19 @@ func (s outputSchemas) rejects(t *testing.T, tool string, data map[string]any, k
 	}
 }
 
-func (s outputSchemas) unpublished(t *testing.T, tool string) {
+func (s outputSchemas) compactObject(t *testing.T, tool string) {
 	t.Helper()
 	entry, listed := s[tool]
-	if !listed || entry.published != nil || entry.strict != nil {
-		t.Fatalf("%s should advertise no outputSchema", tool)
+	if !listed || entry.published == nil || entry.strict != nil {
+		t.Fatalf("%s should advertise compact object outputSchema without a strict field oracle", tool)
+	}
+	good := map[string]any{"data": map[string]any{}}
+	if err := entry.published.Validate(&good); err != nil {
+		t.Fatalf("%s compact outputSchema rejected object data: %v", tool, err)
+	}
+	bad := map[string]any{"data": "not-an-object"}
+	if entry.published.Validate(&bad) == nil {
+		t.Fatalf("%s compact outputSchema accepted non-object data", tool)
 	}
 }
 
@@ -364,9 +372,10 @@ func TestFinancialOutputSchemasMatchInitialAndContinuation(t *testing.T) {
 		})
 	}
 
-	// Focused financial items advertise no output schema. Their
-	// continuations use get_read_page's read contract.
-	schemas.unpublished(t, "get_financial_context_item")
+	// Focused financial items advertise the compact object output schema so
+	// clients reliably read structuredContent without a strict field oracle.
+	// Their continuations use get_read_page's read contract.
+	schemas.compactObject(t, "get_financial_context_item")
 	capture := decodeContext(t, call(t, client, "get_financial_context", Empty{}, false))
 	item := call(t, client, "get_financial_context_item", FinancialContextItemInput{
 		ContextID: capture.ContextID, Ref: capture.Content.Scope.AccountRefs[0],
@@ -417,9 +426,9 @@ func TestRepairOutputSchemasMatchStartAndProgress(t *testing.T) {
 	client := connect(t, s)
 	schemas := discoverOutputSchemas(t, client)
 	const startTool = "start_data_repair"
-	// This write advertises no output schema; check receipt fields
-	// explicitly, without pretending it has a strict oracle.
-	schemas.unpublished(t, startTool)
+	// This write advertises only the compact object output schema; check
+	// receipt fields explicitly without adding a post-execution field oracle.
+	schemas.compactObject(t, startTool)
 
 	// Hold the real job at its started event so polling does not race completion.
 	started, release := make(chan string, 1), make(chan struct{})

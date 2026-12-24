@@ -7,7 +7,9 @@ package mcpserver
 // the paging fields. The strict contract (field types, the summary/page
 // exclusion, delivery, frozen-page counters) is kept as a test oracle in
 // output_schemas_full_test.go, and real responses are validated against it.
-// Write and recovery receipts deliberately acquire no output schema at all.
+// Remaining tools (single-entity reads, previews, writes and receipts) publish
+// compactObjectOutputSchema so every tool declares a valid object outputSchema
+// without boolean properties or brittle post-execution receipt field gates.
 //
 // Consequence: a client that validates structuredContent against the discovered
 // schema no longer rejects, for example, a non-boolean hasMore. The server's own
@@ -72,6 +74,17 @@ func readOutputSchema(name string) any {
 		return nil
 	}
 	return map[string]any{"type": "object", "properties": map[string]any{"data": data}, "required": []string{"data"}}
+}
+
+// compactObjectOutputSchema advertises the Response{Data} object envelope for
+// single-object reads, previews, writes and receipts without imposing field-level
+// post-execution validation gates or boolean schemas.
+func compactObjectOutputSchema() any {
+	return map[string]any{
+		"type":       "object",
+		"required":   []string{"data"},
+		"properties": map[string]any{"data": map[string]any{"type": "object"}},
+	}
 }
 
 func compactEnvelopeSchema() any {

@@ -18,14 +18,20 @@ func TestSlimSchemasKeepKindRequirementsAndShrink(t *testing.T) {
 		t.Fatal(err)
 	}
 	addLedgerSchema(expanded.Properties["commands"].Items, false)
-	if len(mustSchemaJSON(t, change.Properties["commands"].Items)) >= len(mustSchemaJSON(t, expanded.Properties["commands"].Items)) {
+	itemSchema := change.Properties["commands"].Items
+	itemRaw := mustSchemaJSON(t, itemSchema)
+	if len(itemRaw) >= len(mustSchemaJSON(t, expanded.Properties["commands"].Items)) {
 		t.Fatal("ledger schema compression regressed")
 	}
-
-	if itemBytes := len(mustSchemaJSON(t, change.Properties["commands"].Items)); itemBytes >= 5000 {
-		t.Fatalf("preview_batch command schema is %d bytes; bounded enum/variant contract budget is 5000", itemBytes)
+	for _, prop := range []string{"accountId", "amount", "currency", "reason", "note", "settlementAccountId", "instrumentId", "quantity", "gross"} {
+		if itemSchema.Properties[prop] == nil {
+			t.Fatalf("preview_batch command schema omitted explicit property %q", prop)
+		}
 	}
-	if strings.Contains(mustSchemaJSON(t, change.Properties["commands"].Items), `"description"`) || strings.Contains(changeRaw, "newValue") || strings.Contains(changeRaw, "mutationId") {
+	if itemBytes := len(itemRaw); itemBytes >= 5600 {
+		t.Fatalf("preview_batch command schema is %d bytes; bounded enum/variant contract budget is 5600", itemBytes)
+	}
+	if strings.Contains(itemRaw, `"description"`) || strings.Contains(changeRaw, "newValue") || strings.Contains(changeRaw, "mutationId") {
 		t.Fatalf("preview_batch schema still publishes removed prose or handler-rejected fields: %s", changeRaw)
 	}
 	resolved, err := change.Resolve(nil)

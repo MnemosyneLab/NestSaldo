@@ -60,7 +60,7 @@ type ReviewV2PreviewInput struct {
 // and normalization before evaluation or persistence.
 type ReviewV2RuleInput struct {
 	RuleID           string         `json:"ruleId"`
-	MutationID       string         `json:"mutationId"`
+	MutationID       string         `json:"mutationId,omitempty" jsonschema:"Optional UUID; omit to reuse the outer operationId."`
 	ExpectedRevision int            `json:"expectedRevision"`
 	Name             string         `json:"name"`
 	Enabled          bool           `json:"enabled"`
@@ -76,29 +76,47 @@ func reviewV2Spec(value map[string]any) (domain.ReviewRuleSpec, error) {
 	return domain.DecodeReviewRuleSpec(raw)
 }
 
-func reviewV2RuleInput(in ReviewV2RuleInput) (application.SaveReviewRuleV2Input, error) {
+func resolveReviewMutationID(ctx context.Context, explicit string) string {
+	if explicit != "" {
+		return explicit
+	}
+	return operationIDFromContext(ctx)
+}
+
+func reviewV2RuleInput(ctx context.Context, in ReviewV2RuleInput) (application.SaveReviewRuleV2Input, error) {
 	spec, err := reviewV2Spec(in.Spec)
 	if err != nil {
 		return application.SaveReviewRuleV2Input{}, err
 	}
-	return application.SaveReviewRuleV2Input{RuleID: in.RuleID, MutationID: in.MutationID, ExpectedRevision: in.ExpectedRevision, Name: in.Name, Enabled: in.Enabled, Severity: in.Severity, Spec: spec}, nil
+	return application.SaveReviewRuleV2Input{RuleID: in.RuleID, MutationID: resolveReviewMutationID(ctx, in.MutationID), ExpectedRevision: in.ExpectedRevision, Name: in.Name, Enabled: in.Enabled, Severity: in.Severity, Spec: spec}, nil
 }
 
 type ReviewV2ArchiveInput struct {
 	RuleID           string `json:"ruleId"`
-	MutationID       string `json:"mutationId"`
+	MutationID       string `json:"mutationId,omitempty" jsonschema:"Optional UUID; omit to reuse the outer operationId."`
 	ExpectedRevision int    `json:"expectedRevision"`
 }
 
 type ReviewV2AcknowledgeInput struct {
 	EpisodeID        string `json:"episodeId"`
-	MutationID       string `json:"mutationId"`
+	MutationID       string `json:"mutationId,omitempty" jsonschema:"Optional UUID; omit to reuse the outer operationId."`
+	ExpectedRevision int    `json:"expectedRevision"`
+}
+
+type ReviewV2SetSuppressionInput struct {
+	SuppressionID    string `json:"suppressionId"`
+	MutationID       string `json:"mutationId,omitempty" jsonschema:"Optional UUID; omit to reuse the outer operationId."`
+	InstrumentID     string `json:"instrumentId"`
+	RuleID           string `json:"ruleId,omitempty"`
+	Mode             string `json:"mode"`
+	Days             int    `json:"days,omitempty"`
+	UntilOn          string `json:"untilOn,omitempty"`
 	ExpectedRevision int    `json:"expectedRevision"`
 }
 
 type ReviewV2ClearSuppressionInput struct {
 	SuppressionID    string `json:"suppressionId"`
-	MutationID       string `json:"mutationId"`
+	MutationID       string `json:"mutationId,omitempty" jsonschema:"Optional UUID; omit to reuse the outer operationId."`
 	ExpectedRevision int    `json:"expectedRevision"`
 }
 
@@ -160,31 +178,40 @@ func (s *Service) reviewV2Tools(server *toolSet, mode string) {
 	if mode != ReadWrite {
 		return
 	}
-	ledgerWriteTool(s, server, "create_investment_review_rule", "Create one named v2 daily rule. Its condition checks each closed day; choose single, consecutive, or rolling triggerPolicy. Supply a stable mutationId inside input as well as the outer operationId.", func(ctx context.Context, in ReviewV2RuleInput) (any, error) {
-		input, err := reviewV2RuleInput(in)
+	ledgerWriteTool(s, server, "create_investment_review_rule", "Create one named v2 daily rule. Its condition checks each closed day; choose single, consecutive, or rolling triggerPolicy. mutationId may be omitted to reuse the outer operationId.", func(ctx context.Context, in ReviewV2RuleInput) (any, error) {
+		input, err := reviewV2RuleInput(ctx, in)
 		if err != nil {
 			return nil, err
 		}
 		return s.app.CreateReviewRuleV2(ctx, input)
 	})
-	ledgerWriteTool(s, server, "update_investment_review_rule", "Update a v2 rule with expected row revision; a semantic change starts a new condition version. Supply a stable inner mutationId on retries.", func(ctx context.Context, in ReviewV2RuleInput) (any, error) {
-		input, err := reviewV2RuleInput(in)
+	ledgerWriteTool(s, server, "update_investment_review_rule", "Update a v2 rule with expected row revision; a semantic change starts a new condition version. mutationId may be omitted to reuse the outer operationId.", func(ctx context.Context, in ReviewV2RuleInput) (any, error) {
+		input, err := reviewV2RuleInput(ctx, in)
 		if err != nil {
 			return nil, err
 		}
 		return s.app.UpdateReviewRuleV2(ctx, input)
 	})
-	ledgerWriteTool(s, server, "archive_investment_review_rule", "Archive a v2 rule without deleting evidence or other rules.", func(ctx context.Context, in ReviewV2ArchiveInput) (any, error) {
-		return s.app.ArchiveReviewRuleV2(ctx, in.RuleID, in.MutationID, in.ExpectedRevision)
+	ledgerWriteTool(s, server, "archive_investment_review_rule", "Archive a v2 rule without deleting evidence or other rules. mutationId may be omitted to reuse the outer operationId.", func(ctx context.Context, in ReviewV2ArchiveInput) (any, error) {
+		return s.app.ArchiveReviewRuleV2(ctx, in.RuleID, resolveReviewMutationID(ctx, in.MutationID), in.ExpectedRevision)
 	})
-	ledgerWriteTool(s, server, "acknowledge_investment_review_alert", "Acknowledge exactly one v2 episode at its expected revision. A new episode can still alert after the condition clears and returns.", func(ctx context.Context, in ReviewV2AcknowledgeInput) (any, error) {
-		return s.app.AcknowledgeReviewEpisodeV2(ctx, in.EpisodeID, in.MutationID, in.ExpectedRevision)
+	ledgerWriteTool(s, server, "acknowledge_investment_review_alert", "Acknowledge exactly one v2 episode at its expected revision. A new episode can still alert after the condition clears and returns. mutationId may be omitted to reuse the outer operationId.", func(ctx context.Context, in ReviewV2AcknowledgeInput) (any, error) {
+		return s.app.AcknowledgeReviewEpisodeV2(ctx, in.EpisodeID, resolveReviewMutationID(ctx, in.MutationID), in.ExpectedRevision)
 	})
-	ledgerWriteTool(s, server, "set_investment_review_suppression", "Ignore one investment for all current and future rules or one specified rule. Choose permanent, 7/30 days, or an absolute resume date. This does not acknowledge an episode.", func(ctx context.Context, in application.SetReviewSuppressionV2Input) (any, error) {
-		return s.app.SetReviewSuppressionV2(ctx, in)
+	ledgerWriteTool(s, server, "set_investment_review_suppression", "Ignore one investment for all current and future rules or one specified rule. Choose permanent, 7/30 days, or an absolute resume date. This does not acknowledge an episode. mutationId may be omitted to reuse the outer operationId.", func(ctx context.Context, in ReviewV2SetSuppressionInput) (any, error) {
+		return s.app.SetReviewSuppressionV2(ctx, application.SetReviewSuppressionV2Input{
+			SuppressionID:    in.SuppressionID,
+			MutationID:       resolveReviewMutationID(ctx, in.MutationID),
+			InstrumentID:     in.InstrumentID,
+			RuleID:           in.RuleID,
+			Mode:             in.Mode,
+			Days:             in.Days,
+			UntilOn:          in.UntilOn,
+			ExpectedRevision: in.ExpectedRevision,
+		})
 	})
-	ledgerWriteTool(s, server, "clear_investment_review_suppression", "Resume alerts for the exact suppression record at its current revision.", func(ctx context.Context, in ReviewV2ClearSuppressionInput) (any, error) {
-		return map[string]bool{"cleared": true}, s.app.ClearReviewSuppressionV2(ctx, in.SuppressionID, in.MutationID, in.ExpectedRevision)
+	ledgerWriteTool(s, server, "clear_investment_review_suppression", "Resume alerts for the exact suppression record at its current revision. mutationId may be omitted to reuse the outer operationId.", func(ctx context.Context, in ReviewV2ClearSuppressionInput) (any, error) {
+		return map[string]bool{"cleared": true}, s.app.ClearReviewSuppressionV2(ctx, in.SuppressionID, resolveReviewMutationID(ctx, in.MutationID), in.ExpectedRevision)
 	})
 	ledgerWriteTool(s, server, "refresh_investment_reviews", "Explicitly reconcile daily investment review rules against the current local financial input. It publishes a complete revision or returns an error; it never fetches market data.", func(ctx context.Context, _ Empty) (any, error) {
 		return s.app.ReconcileInvestmentReviewsV2(ctx)
