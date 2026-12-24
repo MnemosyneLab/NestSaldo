@@ -127,9 +127,14 @@ run_checks() {
     export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
     export GOCACHE="${GOCACHE:-$root/.build/go-cache}" GOMODCACHE="${GOMODCACHE:-$root/.build/go-mod}"
     export GOWORK=off
-    (cd "$root/backend" && "${GO_EXECUTABLE:-go}" build -mod=readonly -o "$build/seed" ./cmd/native-overview-qa-seed)
+    local seed="${NESTSALDO_BRIDGE_SEED:-$build/seed}"
+    if [[ -n "${NESTSALDO_BRIDGE_SEED:-}" ]]; then
+        [[ "$seed" = /* && -f "$seed" && -x "$seed" ]] || { echo "Missing explicit seed executable: $seed" >&2; exit 1; }
+    else
+        (cd "$root/backend" && "${GO_EXECUTABLE:-go}" build -mod=readonly -o "$seed" ./cmd/native-overview-qa-seed)
+    fi
     for scenario in "${scenarios[@]}"; do
-        ("$build/seed" \
+        ("$seed" \
             -dir "$run/$scenario" -scenario "$scenario") > "$run/$scenario.json"
     done
     if [[ "$kind" == themes ]]; then
@@ -144,7 +149,9 @@ run_checks() {
     else
         "$root/scripts/build/build-native-bridge" "$build"
     fi
-    xcrun swiftc -swift-version 6 -parse-as-library -sdk "$SDKROOT" -module-cache-path "$build/modules" \
+    # Each suite is a one-shot build. Parse its sources once and reuse SDK modules across suites.
+    xcrun swiftc -swift-version 6 -parse-as-library -whole-module-optimization -Onone \
+        -sdk "$SDKROOT" -module-cache-path "$root/.build/native-bridge-modules" \
         -import-objc-header "$root/bridge/include/NestSaldoBridge.h" \
         "$app/Localization.swift" "$app/OverviewModels.swift" "$app/LedgerActivity.swift" "$app/Components/Foundation/ThemePalette.swift" "$app/Components/Foundation/ProductPresentation.swift" \
         "$app/InteractionState.swift" "$app/Components/Inputs/InputModels.swift" "$app/Components/Charts/FinancialChartData.swift" "$app/Components/Charts/ChartCivilDay.swift" \

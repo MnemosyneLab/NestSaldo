@@ -42,7 +42,10 @@ The job also runs `scripts/tests/test-native-overview-parity` and the headless
 `themes`, and `external-mcp`) against isolated ledgers.
 The smoke tests explicitly reuse the arm64 Go archive from the same fresh QA
 Xcode build; standalone scripts build their own unless an absolute
-`NESTSALDO_BRIDGE_ARCHIVE` is supplied. Fixtures remain isolated.
+`NESTSALDO_BRIDGE_ARCHIVE` is supplied. CI also passes the C smoke test’s seed
+executable to the Swift suites via `NESTSALDO_BRIDGE_SEED`. Each Swift suite
+compiles its sources in one pass and shares the SDK module cache. Fixtures
+and test executables remain isolated.
 The warm-cache build check changes only the public header in a temporary source
 copy and confirms that the rebuilt Go archive reports the new ABI version. It
 runs for all main pushes and for PR changes outside Swift source and documented

@@ -150,6 +150,7 @@ jobs:
           export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
           qa_run="$(mktemp -d "$RUNNER_TEMP/nestsaldo-bridge.XXXXXX")"
           (cd backend && go build -mod=readonly -o "$RUNNER_TEMP/nestsaldo-seed" ./cmd/native-overview-qa-seed)
+          echo "NESTSALDO_BRIDGE_SEED=$RUNNER_TEMP/nestsaldo-seed" >> "$GITHUB_ENV"
           for scenario in complete partial empty; do
             ("$RUNNER_TEMP/nestsaldo-seed" \
               -dir "$qa_run/$scenario" -scenario "$scenario") > "$qa_run/$scenario.json"
