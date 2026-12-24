@@ -554,7 +554,7 @@ outcomes. Provider behavior on the network has separate acceptance.
 Run the report checks on isolated ledgers with the pinned Go toolchain.
 
 ```sh
-(cd backend && go test -mod=readonly -count=1 -run '^Test(WealthReport|AnalysisOriginAfterSkippedDate)' ./internal/application ./internal/infrastructure/sqlite)
+(cd backend && go test -mod=readonly -count=1 -run '^Test(WealthReport|AnalysisOriginAfterSkippedDate|StartReportsStopsExistingWorker|ReconciliationPreviewsPreserveWealthReportFreshness)' ./internal/application ./internal/infrastructure/sqlite ./cmd/nestsaldo-bridge ./internal/desktopapi/reconciliation)
 scripts/tests/test-native-wealth-reports
 ```
 
@@ -565,7 +565,8 @@ patch, reopen the session, post CNY 7.89 and verify V1 and V2. They also
 reject a generation request selected before reopening the same path.
 
 For the real settings and reports pages, seed a fresh `return-trend-scroll`
-fixture under `"$qa_run"` and run the following on a logged-in Mac.
+fixture under `"$qa_run"` (via `native-overview-qa-seed -dir "$qa_run/return-trend-scroll" -scenario return-trend-scroll`,
+or via `launch-native-overview-qa`) and run the following on a logged-in Mac.
 
 ```sh
 scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" wealth-reports
@@ -654,7 +655,7 @@ Use a fresh synthetic ledger for each case and close the QA process between runs
   before the previous month ends. Confirm the preview classification and the
   saved monthly income. Compare the last day with the day four days earlier
   in both orders. Asset Changes should exclude the income and show zero
-  change. Switch to Investment return and check the same range.
+  change. Switch to Return analysis and check the same range.
 - Repeat with Other selected, save the report and correct the reason to Income.
   Return to the middle of the report and update from its verification banner.
   Check CNY 8,000 more income and unchanged closing net worth. Choose USD and
@@ -755,7 +756,7 @@ scripts/qa/native-accounts-qa run \
   in the structure data table. Switch
   amount and share, check the asset currency filter and cash toggle, then
   return to Trend and check that Monthly is still selected.
-- **Investment return**. Use return-trend-scroll and apply a one-week range.
+- **Return analysis**. Use return-trend-scroll and apply a one-week range.
   Scroll past the trend and contributions. Open a closed day in the calendar
   outside that week. Dismiss the detail, browse to the previous month and
   switch to year and back. Check the toolbar range after each step. Analyze
@@ -846,7 +847,7 @@ scripts/qa/native-accounts-qa run \
   Data to read the exact fee (`-1234.56 CNY`) or flow (`1230512.02 CNY`).
   In Trend, compare Net worth with External flows. Check the selected period,
   available category totals, and a driver detail.
-- **Return Analysis**. Switch from Asset Changes to Investment return in In-depth analysis to
+- **Return Analysis**. Switch from Asset Changes to Return analysis in In-depth analysis to
   carry over the range. Expect `+CN¥ 4.40B` for the return amount and
   `CN¥ 24,401,229,284.46` under Opening and closing invested value. Hover the
   return amount for `4400000007 CNY`. Check the cumulative and daily trend

@@ -29,7 +29,7 @@ asset category or by individual assets, including cash.
 
 ## Wealth reports
 
-Open **Review → Wealth reports** for weekly, monthly, quarterly and annual
+Open **Insights → Wealth reports** for weekly, monthly, quarterly and annual
 periods. When the ledger covers last month, Overview can open its saved
 report or generate a missing one. Selecting a missing report from the list
 also creates it. Moving between periods in the reader preserves the currency
@@ -42,10 +42,10 @@ keep their original boundaries when you view or regenerate them.
 Under **Settings → General → Wealth reports**, choose either or both options
 and click **Save**. Both are off by default and saved with the ledger.
 
-- **Automatically create missing reports** fills in closed weeks, months,
+- **Generate closed-period reports automatically** fills in closed weeks, months,
   quarters and years back to the ledger start, including periods before you
   enabled it. The app catches up when you reopen the ledger.
-- **Automatically update affected reports** rechecks saved reports flagged
+- **Update reports after ledger changes** rechecks saved reports flagged
   for review. It keeps the version number when the contents are unchanged.
 
 Both options work while the app is running, even with the reports page
@@ -192,8 +192,8 @@ actual settlement amounts before confirmation.
 
 ## Asset Changes and Return Analysis
 
-Open **Review → In-depth analysis**. Switch between **Asset Changes** and
-**Investment return** to carry over the date range and applicable filters.
+Open **Insights → In-depth analysis**. Switch between **Asset Changes** and
+**Return analysis** to carry over the date range and applicable filters.
 The sidebar remembers the last tab for this window. Direct links from
 reports and individual accounts still open the relevant tab.
 
@@ -203,7 +203,7 @@ Inspect contributions, valuation gaps and
 residuals. Linked activity carries the account, instrument or date available
 from the source view.
 
-**Investment return** shows the interval summary, trend and contributions.
+**Return analysis** shows the interval summary, trend and contributions.
 Scroll down to the calendar to browse a full month or year under the same
 filters. Browsing leaves the toolbar range unchanged. Choose **Analyze this
 month** or **Analyze this year** to apply the displayed period's closed days

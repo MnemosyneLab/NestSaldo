@@ -8,10 +8,13 @@ a native backup. The window reopens the ledger session after either operation
 before showing Overview.
 
 A ready management session attaches the Go settings store to the ledger.
-Directory edits, portfolio reads, backup, recovery and the optional loopback
-MCP listener share the application service and its write coordinator. Startup
-resumes a previously enabled listener. Closing the app drains writes and closes
-the listener. The C ABI also offers a read-only handle for portfolio inspection.
+Directory edits, portfolio reads, wealth reports, backup, recovery and the
+optional loopback MCP listener share the application service and its write
+coordinator. Startup resumes a previously enabled listener and starts the
+in-process wealth report automation worker when opt-in switches are enabled
+(signaling updates via `nestsaldo_wealth_reports_revision`). Closing the app
+stops background report sweeps, drains writes and closes the listener. The C
+ABI also offers a read-only handle for portfolio inspection.
 
 ## Responsibilities
 
@@ -37,8 +40,11 @@ private staging copy before installation.
 Retain the original archive if you need its historical data. New backups use
 schema 2 and native archive format 2.
 
-A native backup includes the SQLite configuration and its provider credentials.
-On restore, the native host preserves the verified archive and safety copy.
+A native backup includes the SQLite configuration, retained wealth report
+archives (`wealth.report.v1.` keys with manifest/body checksums), and provider
+credentials. Backup creation and restore verify retained report archive
+integrity before installing. On restore, the native host preserves the verified
+archive and safety copy.
 Before it starts services against the installed ledger, it removes the archived
 MCP listener authorization from that ledger. Provider keys and operation
 receipts follow the restored data. External MCP stays disabled after restore. Settings independently manages the
