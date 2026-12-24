@@ -214,7 +214,7 @@
 "catalog.ledger.sourceAmount" = "取引通貨額";
 "catalog.ledger.exactAmount" = "基準通貨の正確な金額";
 "catalog.ledger.institution" = "金融機関";
-"catalog.ledger.empty" = "取引がありません";
+"catalog.ledger.emptySampleTitle" = "取引がありません";
 "catalog.ledger.emptyDetail" = "取引を表示するには、データのあるサンプルを選択してください。";
 "catalog.ledger.noMatches" = "一致する取引がありません";
 "catalog.ledger.noMatchesDetail" = "検索語または通貨の絞り込みを変更してください。";
@@ -1748,9 +1748,7 @@
 "catalog.returnAnalysis.includeCash" = "投資用現金を含める";
 "catalog.returnAnalysis.closedRange" = "締め済みの期間を選択";
 "catalog.returnAnalysis.closedRangeHint" = "日付の選択欄から締め済みの期間を選ぶか、カレンダーを確認してください。";
-"catalog.returnAnalysis.mode.trend" = "推移";
 "catalog.returnAnalysis.mode.calendar" = "収益カレンダー";
-"catalog.returnAnalysis.mode.contribution" = "寄与度";
 "catalog.returnAnalysis.periodResult" = "期間の投資収益";
 "catalog.returnAnalysis.returnRate" = "連結収益率";
 "catalog.returnAnalysis.returnAmount" = "収益額";
@@ -2363,7 +2361,6 @@
 "catalog.history.concentration.empty" = "表示できる正の資産評価額がありません。";
 "catalog.history.concentration.back" = "すべてのグループ";
 "catalog.history.concentration.drill" = "口座別の内訳を表示";
-"catalog.assetChanges.mode.structure" = "資産構成";
 "catalog.assetChanges.structure.title" = "資産構成の推移";
 "catalog.assetChanges.structure.purpose" = "正の資産配分の推移を表示します。負債とマイナス残高は積み上げの対象外です。";
 "catalog.assetChanges.structure.display" = "表示形式";
@@ -2415,7 +2412,6 @@
 "catalog.assetChanges.structure.cashToggle" = "現金を含む";
 "catalog.calendar.futureDay" = "未来の日付";
 
-"catalog.wealthReports.lastMonth" = "先月のレポートを表示";
 "catalog.wealthReports.type" = "レポートの種類";
 "catalog.wealthReports.week" = "週次";
 "catalog.wealthReports.weekStarting" = "週次 · %1$@始まり";
@@ -2472,7 +2468,6 @@
 "catalog.wealthReports.chooseStartDate" = "開始日を選択してください";
 "catalog.wealthReports.selectAll" = "すべて選択";
 "catalog.wealthReports.deselectAll" = "選択を解除";
-"catalog.wealthReports.batchHint" = "指定範囲と重なる終了済みの期間全体が対象です。範囲を空欄にすると全履歴が対象になります。レポートは個別に保存されます。";
 "catalog.wealthReports.batchWeekStart" = "未作成の週次レポートには現在の設定が適用されます。週の始まりは%1$@です。";
 "catalog.wealthReports.run" = "%1$@ 件を作成";
 "catalog.wealthReports.progress" = "作成中 · %2$@ 件中 %1$@ 件を処理済み";
@@ -2487,7 +2482,6 @@
 "catalog.wealthReports.boundaries" = "期首 %1$@ · 期末 %2$@";
 "catalog.wealthReports.comparable" = "比較可能な項目のみ";
 "catalog.wealthReports.currencies" = "通貨別の純資産";
-"catalog.wealthReports.nativeHint" = "口座をまたいで通貨ごとに集計します。通貨を選ぶと、原通貨での資産、負債、推移、変動要因を確認できます。";
 "catalog.wealthReports.currencyAbsent" = "このバージョンには選択した通貨のデータがありません。";
 "catalog.wealthReports.trend" = "残高の推移";
 "catalog.wealthReports.cashFlow" = "収支サマリー";
@@ -2497,7 +2491,6 @@
 "catalog.wealthReports.bought" = "両替先";
 "catalog.wealthReports.activity" = "記録を開く · %1$@";
 "catalog.wealthReports.live" = "現在の帳簿を確認";
-"catalog.wealthReports.liveHint" = "リンク先には最新の帳簿が表示されます。日ごとの貸借対照表とデータ確認は世帯全体が対象です。";
 "catalog.wealthReports.currentDay" = "世帯の貸借対照表 · %1$@";
 "catalog.wealthReports.viewChanges" = "資産変動";
 "catalog.wealthReports.viewReturns" = "リターン分析";
@@ -2514,10 +2507,8 @@
 "catalog.wealthReports.holdingAmount" = "保有額の確認が必要です";
 "catalog.wealthReports.verify" = "評価の根拠の確認が必要です";
 "catalog.wealthReports.growth" = "純資産の増減率 %1$@ · 資金の出入りを含む";
-"catalog.wealthReports.compareHint" = "収支、要因、運用成績の変更点に続いて純資産を比較します。差額は新版から旧版を引いた値です。";
 "catalog.wealthReports.compareWith" = "比較対象";
 "catalog.wealthReports.delta" = "改訂差額";
-"catalog.wealthReports.currencyCompareHint" = "各通貨の期末純資産の改訂差額です。通貨を選ぶと詳細を確認できます。";
 "catalog.wealthReports.absent" = "対象外";
 "catalog.wealthReports.difference.added" = "通貨を追加";
 "catalog.wealthReports.difference.removed" = "通貨を削除";

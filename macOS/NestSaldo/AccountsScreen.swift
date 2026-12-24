@@ -195,7 +195,8 @@ struct AccountsScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .mainPage(strings: strings, back: detailBack, filters: appliedFilters, clearFilters: clearFilters) {
+        .mainPage(strings: strings, back: detailBack, filters: appliedFilters, clearFilters: clearFilters,
+                  hasActions: paths != nil) {
             if paths != nil {
                 PageFilterButton(strings: strings, count: appliedFilters.count, id: "accounts-filters") {
                     filterDraft = navigation.filter

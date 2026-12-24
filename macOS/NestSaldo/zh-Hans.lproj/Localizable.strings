@@ -214,7 +214,7 @@
 "catalog.ledger.sourceAmount" = "原币金额";
 "catalog.ledger.exactAmount" = "精确本位币金额";
 "catalog.ledger.institution" = "机构";
-"catalog.ledger.empty" = "没有账务记录";
+"catalog.ledger.emptySampleTitle" = "没有账务记录";
 "catalog.ledger.emptyDetail" = "选择有数据的样例来浏览账务。";
 "catalog.ledger.noMatches" = "没有匹配的账务";
 "catalog.ledger.noMatchesDetail" = "更改搜索内容或币种筛选。";
@@ -1739,9 +1739,7 @@
 "catalog.returnAnalysis.cashExcluded" = "不含投资现金";
 "catalog.returnAnalysis.closedRange" = "选择已结束的日期范围";
 "catalog.returnAnalysis.closedRangeHint" = "可在日期控件中选择已结束的日期，也可浏览收益日历。";
-"catalog.returnAnalysis.mode.trend" = "趋势";
 "catalog.returnAnalysis.mode.calendar" = "收益日历";
-"catalog.returnAnalysis.mode.contribution" = "收益贡献";
 "catalog.returnAnalysis.periodResult" = "期间投资表现";
 "catalog.returnAnalysis.returnRate" = "连乘收益率";
 "catalog.returnAnalysis.returnAmount" = "收益金额";
@@ -2366,7 +2364,6 @@
 "catalog.history.concentration.empty" = "没有可绘制的正资产估值。";
 "catalog.history.concentration.back" = "返回全部分组";
 "catalog.history.concentration.drill" = "查看分账户明细";
-"catalog.assetChanges.mode.structure" = "资产结构";
 "catalog.assetChanges.structure.title" = "资产结构变化";
 "catalog.assetChanges.structure.purpose" = "查看正资产的配置如何变化。堆叠图范围为正资产，负债和负值余额单列。";
 "catalog.assetChanges.structure.display" = "显示方式";
@@ -2418,7 +2415,6 @@
 "catalog.assetChanges.structure.cashToggle" = "含现金";
 "catalog.calendar.futureDay" = "未来日期";
 
-"catalog.wealthReports.lastMonth" = "查看上月报告";
 "catalog.wealthReports.type" = "报告类型";
 "catalog.wealthReports.week" = "周报";
 "catalog.wealthReports.weekStarting" = "周报 · %1$@起算";
@@ -2475,7 +2471,6 @@
 "catalog.wealthReports.chooseStartDate" = "请选择起始日期";
 "catalog.wealthReports.selectAll" = "全选";
 "catalog.wealthReports.deselectAll" = "取消全选";
-"catalog.wealthReports.batchHint" = "日期用于选取相交的完整周期，范围留空时包含全部历史。仅处理已结束的周期，每份报告单独保存。";
 "catalog.wealthReports.batchWeekStart" = "补齐周报时使用当前设置，每周从%1$@开始。";
 "catalog.wealthReports.run" = "生成 %1$@ 份";
 "catalog.wealthReports.progress" = "正在生成报告 · 已处理 %1$@ / %2$@";
@@ -2490,7 +2485,6 @@
 "catalog.wealthReports.boundaries" = "期初 %1$@ · 期末 %2$@";
 "catalog.wealthReports.comparable" = "仅可比项目";
 "catalog.wealthReports.currencies" = "各币种净资产";
-"catalog.wealthReports.nativeHint" = "按实际计价币种跨账户汇总。选择一种货币，查看原币资产、负债、趋势和变动原因。";
 "catalog.wealthReports.currencyAbsent" = "该版本没有所选币种的数据。";
 "catalog.wealthReports.trend" = "余额趋势";
 "catalog.wealthReports.cashFlow" = "收支概况";
@@ -2500,7 +2494,6 @@
 "catalog.wealthReports.bought" = "换汇转入";
 "catalog.wealthReports.activity" = "查看记录 · %1$@";
 "catalog.wealthReports.live" = "核对当前账本";
-"catalog.wealthReports.liveHint" = "以下链接打开最新账本。每日资产负债表和数据检查覆盖整个家庭。";
 "catalog.wealthReports.currentDay" = "家庭资产负债表 · %1$@";
 "catalog.wealthReports.viewChanges" = "资产变动";
 "catalog.wealthReports.viewReturns" = "收益分析";
@@ -2517,10 +2510,8 @@
 "catalog.wealthReports.holdingAmount" = "持仓金额待核实";
 "catalog.wealthReports.verify" = "估值依据待核实";
 "catalog.wealthReports.growth" = "净资产增长率 %1$@ · 含资金进出";
-"catalog.wealthReports.compareHint" = "先列出有变化的收支、归因和收益，再对比净资产。差额为新版减旧版。";
 "catalog.wealthReports.compareWith" = "对比版本";
 "catalog.wealthReports.delta" = "版本差额";
-"catalog.wealthReports.currencyCompareHint" = "各行显示该币种期末净资产的版本差额。选择币种查看明细。";
 "catalog.wealthReports.absent" = "本版未涉及";
 "catalog.wealthReports.difference.added" = "新增币种";
 "catalog.wealthReports.difference.removed" = "移除币种";

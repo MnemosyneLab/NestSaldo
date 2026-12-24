@@ -114,7 +114,7 @@ struct ReturnAnalysisCalendar: View {
                 return !page.navigation.firstMonth.isEmpty && id >= page.navigation.firstMonth && id <= page.navigation.lastMonth
             }
             guard let query = page.gridQuery else { return false }
-            return values[id] != nil && id >= query.from && id <= query.to && id < context.catalog.today
+            return values[id] != nil && id >= query.from && id <= query.to && id <= context.catalog.lastClosedDate
         }
         let activate: (String) -> Void = { id in
             guard canOpen(id) else { return }

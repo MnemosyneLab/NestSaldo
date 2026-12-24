@@ -50,6 +50,7 @@ final class ChecksNavigation: ObservableObject {
 
     private var paths: LedgerPaths?
     private var reads: [ChecksSection: Task<Void, Never>] = [:]
+    private var reviewTask: Task<Void, Never>?
     private var upcomingReadAt: Date?
     private var hasVisited = false
 
@@ -100,6 +101,9 @@ final class ChecksNavigation: ObservableObject {
         guard self.paths != paths else { return }
         reads.values.forEach { $0.cancel() }
         reads = [:]
+        reviewTask?.cancel()
+        reviewTask = nil
+        reviewing = false
         self.paths = paths
         upcomingReadAt = nil
         route = .init()
@@ -160,13 +164,21 @@ final class ChecksNavigation: ObservableObject {
         guard let paths, !reviewing else { return }
         reviewing = true
         reviewIssue = nil
-        Task {
-            defer { reviewing = false }
+        reviewTask?.cancel()
+        reviewTask = Task { [weak self] in
+            defer {
+                if self?.paths == paths {
+                    self?.reviewing = false
+                    self?.reviewTask = nil
+                }
+            }
             do {
                 let _: ReviewClient.Result = try await ReviewClient.send(paths, "reconcile", ChecksClient.Empty())
-                refresh(.review)
+                guard let self, self.paths == paths, !Task.isCancelled else { return }
+                self.refresh(.review)
             } catch {
-                reviewIssue = AccountService.error(error, strings: strings)
+                guard let self, self.paths == paths, !Task.isCancelled else { return }
+                self.reviewIssue = AccountService.error(error, strings: strings)
             }
         }
     }

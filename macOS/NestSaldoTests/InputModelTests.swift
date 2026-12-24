@@ -802,6 +802,31 @@ extension InputModelTests {
         }
     }
 
+    @MainActor
+    func testAttributionGapThresholdUsesPOSIXDecimal() {
+        XCTAssertFalse(AssetChangesScreen.shouldShowAttributionGap(Money(amount: "0", currency: "CNY")))
+        XCTAssertFalse(AssetChangesScreen.shouldShowAttributionGap(Money(amount: "0.00", currency: "CNY")))
+        XCTAssertFalse(AssetChangesScreen.shouldShowAttributionGap(Money(amount: "0.009", currency: "CNY")))
+        XCTAssertFalse(AssetChangesScreen.shouldShowAttributionGap(Money(amount: "-0.009", currency: "CNY")))
+        XCTAssertTrue(AssetChangesScreen.shouldShowAttributionGap(Money(amount: "0.01", currency: "CNY")))
+        XCTAssertTrue(AssetChangesScreen.shouldShowAttributionGap(Money(amount: "-0.01", currency: "CNY")))
+        XCTAssertTrue(AssetChangesScreen.shouldShowAttributionGap(Money(amount: "12.34", currency: "CNY")))
+    }
+
+    @MainActor
+    func testWindowRouterIgnoresUnrelatedChecksMutations() {
+        let router = WindowRouter()
+        var notifications = 0
+        let cancellable = router.objectWillChange.sink { notifications += 1 }
+        defer { cancellable.cancel() }
+
+        router.checksNavigation.sessionScrollID = "session-1"
+        router.checksNavigation.upcomingScrollID = "upcoming-1"
+        router.checksNavigation.reviewSelection = "alert-1"
+        router.checksNavigation.sessionPage = 2
+        XCTAssertEqual(notifications, 0)
+    }
+
     private func marketJob(sequence: Int, outcome: String) throws -> MarketJob {
         try JSONDecoder().decode(MarketJob.self, from: Data("""
             {"jobId":"market","phase":"done","outcome":"\(outcome)","sequence":\(sequence),

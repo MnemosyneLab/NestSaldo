@@ -377,7 +377,7 @@ struct AppSidebar: View {
                               openMarketSettings: openMarketSettings, openAccount: openAccount,
                               openMarketHistory: openHistoryMaintenance,
                               recordAccountValue: { openLedger($0, posting: "value_update") },
-                              onMarketChanged: { overviewNavigation.load(paths) })
+                              onMarketChanged: { overviewNavigation.invalidateCache() })
         case .settings:
             NativeSettingsScreen(paths: paths, strings: strings, section: $router.settingsSection, changes: $settingsChanges)
                 .mainPage(strings: strings)

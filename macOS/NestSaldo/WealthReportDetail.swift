@@ -142,7 +142,7 @@ struct WealthReportReadingView: View {
                                action: regenerate)
                     .disabled(navigation.busy)
                     .mainPageColumn()
-                    .padding(.bottom, 8)
+                    .padding(.vertical, 8)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("wealth-report-verification")
             }

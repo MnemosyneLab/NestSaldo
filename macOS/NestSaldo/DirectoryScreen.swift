@@ -131,7 +131,7 @@ struct DirectoryScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail), titleID: "directory-unconfigured") {}
             }
         }
-        .mainPage(strings: strings, back: detailBack) {
+        .mainPage(strings: strings, back: detailBack, hasActions: currentData != nil) {
             if currentData != nil { addButton.disabled(mutating) }
         }
     }

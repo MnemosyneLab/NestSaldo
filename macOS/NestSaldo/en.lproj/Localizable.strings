@@ -214,7 +214,7 @@
 "catalog.ledger.sourceAmount" = "Original amount";
 "catalog.ledger.exactAmount" = "Exact CNY amount";
 "catalog.ledger.institution" = "Institution";
-"catalog.ledger.empty" = "No entries";
+"catalog.ledger.emptySampleTitle" = "No entries";
 "catalog.ledger.emptyDetail" = "Choose a populated sample to browse entries.";
 "catalog.ledger.noMatches" = "No matching entries";
 "catalog.ledger.noMatchesDetail" = "Change the search or currency filter.";
@@ -1739,9 +1739,7 @@
 "catalog.returnAnalysis.cashExcluded" = "Investment cash excluded";
 "catalog.returnAnalysis.closedRange" = "Choose a closed period";
 "catalog.returnAnalysis.closedRangeHint" = "Use the date control to choose closed days, or browse the calendar.";
-"catalog.returnAnalysis.mode.trend" = "Trend";
 "catalog.returnAnalysis.mode.calendar" = "Return Calendar";
-"catalog.returnAnalysis.mode.contribution" = "Contributions";
 "catalog.returnAnalysis.periodResult" = "Period performance";
 "catalog.returnAnalysis.returnRate" = "Linked return rate";
 "catalog.returnAnalysis.returnAmount" = "Return amount";
@@ -2366,7 +2364,6 @@
 "catalog.history.concentration.empty" = "No positive asset values to plot.";
 "catalog.history.concentration.back" = "All groups";
 "catalog.history.concentration.drill" = "Show account details";
-"catalog.assetChanges.mode.structure" = "Asset structure";
 "catalog.assetChanges.structure.title" = "Asset structure over time";
 "catalog.assetChanges.structure.purpose" = "How your positive asset allocation changes. Liabilities and negative balances are outside the stack.";
 "catalog.assetChanges.structure.display" = "Display values as";
@@ -2418,7 +2415,6 @@
 "catalog.assetChanges.structure.cashToggle" = "Include cash";
 "catalog.calendar.futureDay" = "Future date";
 
-"catalog.wealthReports.lastMonth" = "View last month’s report";
 "catalog.wealthReports.type" = "Report type";
 "catalog.wealthReports.week" = "Weekly";
 "catalog.wealthReports.weekStarting" = "Weekly · Starts %1$@";
@@ -2475,7 +2471,6 @@
 "catalog.wealthReports.chooseStartDate" = "Choose a starting date";
 "catalog.wealthReports.selectAll" = "Select all";
 "catalog.wealthReports.deselectAll" = "Deselect all";
-"catalog.wealthReports.batchHint" = "Dates select entire closed periods, including any part outside the range. Leave the range empty for all history. Each report is saved separately.";
 "catalog.wealthReports.batchWeekStart" = "New weekly reports use the current setting. Weeks start on %1$@.";
 "catalog.wealthReports.run" = "Generate (%1$@)";
 "catalog.wealthReports.progress" = "Generating reports · %1$@ of %2$@ saved or checked";
@@ -2490,7 +2485,6 @@
 "catalog.wealthReports.boundaries" = "Opening %1$@ · Closing %2$@";
 "catalog.wealthReports.comparable" = "Comparable items only";
 "catalog.wealthReports.currencies" = "Net worth by currency";
-"catalog.wealthReports.nativeHint" = "Select a currency to see balances, trends and the reasons for changes across accounts in that currency.";
 "catalog.wealthReports.currencyAbsent" = "This version has no data for the selected currency.";
 "catalog.wealthReports.trend" = "Balance trend";
 "catalog.wealthReports.cashFlow" = "Income & spending";
@@ -2500,7 +2494,6 @@
 "catalog.wealthReports.bought" = "Bought";
 "catalog.wealthReports.activity" = "Open entry · %1$@";
 "catalog.wealthReports.live" = "Check the current ledger";
-"catalog.wealthReports.liveHint" = "These links open the latest ledger. Daily balance sheets and data checks cover the household.";
 "catalog.wealthReports.currentDay" = "Household balance sheet · %1$@";
 "catalog.wealthReports.viewChanges" = "Asset changes";
 "catalog.wealthReports.viewReturns" = "Return analysis";
@@ -2517,10 +2510,8 @@
 "catalog.wealthReports.holdingAmount" = "Holding value needs verification";
 "catalog.wealthReports.verify" = "Valuation needs verification";
 "catalog.wealthReports.growth" = "Net worth growth %1$@ · Includes cash flows";
-"catalog.wealthReports.compareHint" = "Changes to cash flow, attribution and returns appear before net worth. Differences show the newer version minus the older one.";
 "catalog.wealthReports.compareWith" = "Compare with";
 "catalog.wealthReports.delta" = "Version difference";
-"catalog.wealthReports.currencyCompareHint" = "Each amount is the revision to closing net worth in that currency. Select a currency for details.";
 "catalog.wealthReports.absent" = "Not present";
 "catalog.wealthReports.difference.added" = "Currency added";
 "catalog.wealthReports.difference.removed" = "Currency removed";

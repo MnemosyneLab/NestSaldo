@@ -22,6 +22,23 @@ final class LocalizationTests: XCTestCase {
             let folder = resources.appendingPathComponent(language.resourceCode + ".lproj")
             let file = folder.appendingPathComponent("Localizable.strings")
             let data = try Data(contentsOf: file)
+            let sourceFile = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("NestSaldo")
+                .appendingPathComponent(language.resourceCode + ".lproj")
+                .appendingPathComponent("Localizable.strings")
+            let rawText = try String(contentsOf: sourceFile, encoding: .utf8)
+            let keyLinePattern = try NSRegularExpression(pattern: #"^\s*"((?:[^"\\]|\\.)+)"\s*="#, options: [.anchorsMatchLines])
+            var seenKeys = Set<String>()
+            var duplicateKeys: [String] = []
+            for match in keyLinePattern.matches(in: rawText, range: NSRange(rawText.startIndex..., in: rawText)) {
+                if let range = Range(match.range(at: 1), in: rawText) {
+                    let key = String(rawText[range])
+                    if !seenKeys.insert(key).inserted { duplicateKeys.append(key) }
+                }
+            }
+            XCTAssertTrue(duplicateKeys.isEmpty, "\(language.rawValue) duplicate keys: \(duplicateKeys)")
             let values = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
             let catalog = values.filter {
                 $0.key.hasPrefix("catalog.") || $0.key.hasPrefix("navigation.") || $0.key.hasPrefix("onboarding.group.")

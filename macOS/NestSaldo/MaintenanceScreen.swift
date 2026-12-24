@@ -146,7 +146,8 @@ struct MaintenanceScreen: View {
                                  detail: strings.text(.ledgerUnconfiguredDetail)) {}
             }
         }
-        .mainPage(strings: strings, filters: healthAppliedFilters, clearFilters: clearHealthFilters) {
+        .mainPage(strings: strings, filters: healthAppliedFilters, clearFilters: clearHealthFilters,
+                  hasActions: paths != nil) {
             if let paths { pageActions(paths) }
         }
     }
