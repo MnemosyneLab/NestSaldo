@@ -2,7 +2,7 @@
 
 Get the DMG and `SHA256SUMS.txt` from the [NestSaldo 2.1.0 preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0).
 This build targets Apple silicon (arm64) and macOS 27.0 or later. The release
-also includes `nestsaldo-skill-3.0.28.zip` for MCP clients.
+also includes `nestsaldo-skill-3.0.29.zip` for MCP clients.
 
 ## Install the preview
 

@@ -57,7 +57,7 @@ Download the [NestSaldo 2.1.0 preview](https://github.com/MnemosyneLab/NestSaldo
 It targets macOS 27.0 or later.
 The DMG is unnotarized; Gatekeeper may block the downloaded app.
 
-The release also includes the standalone NestSaldo Skill 3.0.28. See the
+The release also includes the standalone NestSaldo Skill 3.0.29. See the
 [installation guide](docs/install.md) for checksum verification, first launch,
 and moving an existing ledger. You can also build from source below.
 

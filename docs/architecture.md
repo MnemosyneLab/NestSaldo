@@ -12,9 +12,15 @@ Directory edits, portfolio reads, wealth reports, backup, recovery and the
 optional loopback MCP listener share the application service and its write
 coordinator. Startup resumes a previously enabled listener and starts the
 in-process wealth report automation worker when opt-in switches are enabled
-(signaling updates via `nestsaldo_wealth_reports_revision`). Closing the app
-stops background report sweeps, drains writes and closes the listener. The C
-ABI also offers a read-only handle for portfolio inspection.
+(signaling updates via `nestsaldo_wealth_reports_revision`). The automation
+worker starts 1 second after opening a ledger or saving switches, polls every
+5 seconds while idle (backing off to 30 seconds after transient failures),
+scans a rolling 13-week nominal-end window, publishes at most one report per
+step with a 250 ms yield, computes outside the write lock, re-verifies the
+source revision before publishing, and retries up to 3 times on source or
+snapshot conflicts. Closing the app stops background report sweeps, drains
+writes and closes the listener. The C ABI also offers a read-only handle for
+portfolio inspection.
 
 ## Responsibilities
 
@@ -41,8 +47,16 @@ Retain the original archive if you need its historical data. New backups use
 schema 2 and native archive format 2.
 
 A native backup includes the SQLite configuration, retained wealth report
-archives (`wealth.report.v1.` keys with manifest/body checksums), and provider
-credentials. Backup creation and restore verify retained report archive
+archives (`wealth.report.v1.` keys storing report indexes, up to three version
+bodies per period, and source checkpoints within schema 2—with no persisted
+batch queue table), and provider credentials. Consecutive same-day impact
+checkpoints merge (up to 512 groups); rebuilding daily snapshots does not clear
+pending report verification, and manual price/FX edits check both old and new
+effective dates. Non-valuation configuration writes—including report automation
+toggles, MCP connections/plans/receipts, and periodic pruning of expired
+`mcp.plan.*` previews and excess completed `mcp.operation.*` receipts—fold
+their physical revisions into the report anchor so saved reports stay fresh.
+Backup creation and restore verify retained report archive
 integrity before installing. On restore, the native host preserves the verified
 archive and safety copy.
 Before it starts services against the installed ledger, it removes the archived

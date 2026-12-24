@@ -2,7 +2,7 @@
 
 ## [2.1.0 Preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) · 2026-12-24
 
-Build 3 for Apple silicon, with the standalone NestSaldo Skill 3.0.28.
+Build 3 for Apple silicon, with the standalone NestSaldo Skill 3.0.29.
 Prepared as an unnotarized GitHub pre-release candidate. See the
 [preview notes](docs/release-notes.md) for downloads and migration guidance.
 
@@ -17,6 +17,9 @@ Prepared as an unnotarized GitHub pre-release candidate. See the
 - Opt-in per-ledger background automation under **Settings → General → Wealth
   reports** to automatically generate newly closed periods and refresh reports
   after ledger changes.
+- External MCP tools for Wealth Reports (`list_wealth_reports`,
+  `get_wealth_report`, `compare_wealth_report_versions`, and `read_write`
+  `generate_wealth_report`) and NestSaldo Skill 3.0.29 workflows.
 
 ### Changed
 
@@ -46,12 +49,17 @@ Prepared as an unnotarized GitHub pre-release candidate. See the
   verification prompt visible as you scroll.
 - Bound geometric return-rate precision across multi-year periods, retry
   background report sweeps after concurrent writes, verify WAL checkpoint
-  completion, harden backup ZIP member limits, and roll back SQLite
-  transactions on panic.
-- Fix comma-decimal locale parsing in macOS attribution and credit-card
-  summaries, narrow-width Return analysis calendar metrics, split collapse
-  thresholds, empty toolbar action capsules, duplicate localization keys and
-  background task cancellation on ledger switch.
+  completion, harden backup ZIP member limits, prune expired MCP previews and
+  excess completed operation receipts with folded report anchors, enforce
+  symlink/path parity on the read-only bridge handle, centralize JSON
+  compaction in `internal/jsoncodec`, and roll back SQLite transactions on
+  panic.
+- Move account history net changes and asset-flow share ratios to Go, remove
+  Swift `Double` waterfall ending estimates, align Reconciliation and
+  Maintenance wide-workspace scrollbars, and fix comma-decimal locale parsing,
+  narrow-width Return analysis calendar metrics, split collapse thresholds,
+  empty toolbar action capsules, duplicate localization keys and background
+  task cancellation on ledger switch.
 
 ## [2.0.1 Preview](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1) · 2026-12-11
 

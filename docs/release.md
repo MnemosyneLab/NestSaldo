@@ -11,7 +11,7 @@ full smoke checks apply to a normal public release.
 ## Next preview candidate: 2.1.0
 
 Build 3 (`v2.1.0`) is prepared for packaging on Apple silicon alongside
-standalone Skill 3.0.28. Before tagging and uploading the GitHub pre-release,
+standalone Skill 3.0.29. Before tagging and uploading the GitHub pre-release,
 complete local DMG packaging, checksum generation and the required smoke checks
 below (including Wealth Reports and opt-in background automation).
 

@@ -30,14 +30,31 @@ asset category or by individual assets, including cash.
 ## Wealth reports
 
 Open **Insights → Wealth reports** for weekly, monthly, quarterly and annual
-periods. When the ledger covers last month, Overview can open its saved
-report or generate a missing one. Selecting a missing report from the list
-also creates it. Moving between periods in the reader preserves the currency
-and chart metric without creating missing reports. A preview covers closed days in
-the ledger time zone and saves no version. Choose **Generate report** for a
-finished period. You can generate a year before generating any of its months.
-Missing weeks use the current first day of the week. Previously saved weeks
-keep their original boundaries when you view or regenerate them.
+periods. Periods are inclusive civil date ranges in the ledger time zone: each
+opening balance uses the previous closed ledger day's closing valuation (or the
+ledger starting point for the first period, never fabricated as zero; full
+periods before the ledger origin cannot be generated). Cross-year weeks are
+filed under the year of their ending date, and period-over-period comparisons
+stay within the same week-start rule. Closed periods with missing end
+valuations keep their nominal end date with explicit gaps rather than
+truncating to the last complete day. If the system clock rolls back into a
+published period, it appears as an in-progress preview and later archives stay
+hidden until the period closes again. When the ledger covers last month,
+Overview can open its saved report or generate a missing one. Selecting a
+missing report from the list also creates it. Moving between periods in the
+reader preserves the currency and chart metric without creating missing
+reports. A preview covers closed days in the ledger time zone and saves no
+version. Choose **Generate report** for a finished period. You can generate a
+year before generating any of its months. Missing weeks use the current first
+day of the week. Previously saved weeks keep their original boundaries when you
+view or regenerate them. Version numbers increase monotonically and are never
+reused when the three-version retention limit trims older versions.
+
+With External MCP enabled, authorized clients can list periods
+(`list_wealth_reports`), read saved versions or in-progress previews
+(`get_wealth_report`), compare retained versions
+(`compare_wealth_report_versions`), and—in `read_write` mode—generate or
+refresh closed reports (`generate_wealth_report`).
 
 Under **Settings → General → Wealth reports**, choose either or both options
 and click **Save**. Both are off by default and saved with the ledger.
@@ -51,7 +68,11 @@ and click **Save**. Both are off by default and saved with the ledger.
 Both options work while the app is running, even with the reports page
 closed. Manual generation and review remain available with either setting.
 
-**Household total** translates balances to the base currency. Choose a
+**Household total** translates balances to the base currency. Line items are
+grouped by each item's valuation currency—for example, one brokerage account's
+SGD cash and USD holdings split into separate currency series, each converted
+once for household totals. Currencies with only debt, mid-period liquidation or
+zero closing balance remain listed for the period. Choose a
 currency under **Net worth by currency** to see balances and holdings
 in that currency, including their changes, recorded cash flows
 and investment returns. Exchange records show both legs. Exchanging money
@@ -83,14 +104,20 @@ Below the chart, expand the topics available for the selected scope.
 - **Debt and repayments** lists balances owed, borrowing, principal repaid
   and interest or fees. Expand **Account totals and entries** to inspect
   the records. A card payment in excess of the amount owed can create an
-  asset. A dash indicates insufficient evidence to verify an amount.
+  asset; splitting repayment principal from overpayment inflow requires
+  reconciled opening, closing and same-day balances, otherwise the activity
+  link is kept with unknown principal. A dash indicates insufficient evidence
+  to verify an amount.
 - **Notable transactions** ranks up to three transfers, conversions, buys,
-  sells or cash dividends by size. A transfer has one entry with both legs.
+  sells or cash dividends by size. Amounts exclude fees and are not additive
+  with net worth change. A transfer has one entry with both legs.
   The household ranking uses the outgoing amount at the transaction rate.
   Up to three recent entries with missing rates appear separately.
 - **Annual milestones** in the household view links to the days around a
   verified change to positive net worth, a new threshold or zero debt.
   Thresholds start at 10,000 in the household currency and increase tenfold.
+  Zero-debt milestones verify every original currency independently so tiny
+  foreign liabilities cannot round to zero in base currency.
   The report shows the first crossing of the highest new threshold in the
   observed period. Missing daily evidence suppresses the affected milestone.
 

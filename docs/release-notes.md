@@ -2,7 +2,7 @@
 
 [Download the GitHub pre-release](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) once published.
 
-The preview contains NestSaldo 2.1.0 (build 3) and the standalone Skill 3.0.28.
+The preview contains NestSaldo 2.1.0 (build 3) and the standalone Skill 3.0.29.
 It targets Apple silicon and macOS 27.0 or later. The DMG is ad hoc signed and
 unnotarized, so Gatekeeper may block the downloaded app.
 
