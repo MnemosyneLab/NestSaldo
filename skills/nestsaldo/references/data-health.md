@@ -1,7 +1,6 @@
 # Diagnose and repair data health
 
 <!-- shared-recipes:start -->
-<!-- Generated from internal/agentguidance/recipes.json; update that source. -->
 ### Shared recipe: health
 
 A successful fact import does not prove complete derived valuation. Distinguish missing inputs, pending coverage and actionable repair. Repair previews estimate work; start replans, and its receipt acknowledges submission rather than completion. Read job status, then scan fresh health after a terminal outcome. Agent-only supply requires real NAV/FX evidence; provider repair cannot invent it.

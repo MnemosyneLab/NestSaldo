@@ -2,6 +2,8 @@ package mcpserver
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -36,12 +38,21 @@ var skillSchemaExamples = map[string]map[string][]string{
 		"get_products": {"scale-products"}, "get_read_item": {"scale-product-item"},
 	},
 	"reconciliation-and-corrections": {
-		"preview_reconciliation": {"balance-target", "card-overpayment-target", "cost-target", "session-linked-target", "two-account-correction"}, "preview_batch": {"session-linked-income"}, "preview_reconciliation_session": {"session-start", "session-explicit-check", "session-partial-finish"},
+		"list_reconciliation_sessions":        {"session-list"},
+		"get_reconciliation_item":             {"session-item"},
+		"preview_reconciliation":              {"balance-target", "card-overpayment-target", "cost-target", "session-linked-target", "two-account-correction"},
+		"preview_batch":                       {"session-linked-income"},
+		"preview_reconciliation_session":      {"session-start", "session-explicit-check", "session-partial-finish"},
 		"preview_reconciliation_attestations": {"session-batch-attestation"},
-		"commit_plan":                         {"session-commit"}, "get_reconciliation_session_page": {"session-items"},
+		"commit_plan":                         {"session-commit"},
+		"get_reconciliation_session_page":     {"session-items"},
 	},
 	"analysis": {
-		"get_historical_overview": {"historical-overview", "historical-overview-series", "historical-pending"}, "analyze_period": {"analyze-period"}, "preview_investment_review_rule": {"review-rule-preview"},
+		"get_historical_overview":               {"historical-overview", "historical-overview-series", "historical-pending"},
+		"analyze_period":                        {"analyze-period"},
+		"list_activities":                       {"list-activities"},
+		"preview_investment_review_rule":        {"review-rule-preview"},
+		"list_investment_review_daily_evidence": {"review-daily-evidence"},
 	},
 	"wealth-reports": {
 		"list_wealth_reports":            {"wealth-reports-list"},
@@ -199,7 +210,7 @@ func TestSkillSharedReadPageDefaultsAndShape(t *testing.T) {
 		}
 		pages++
 		total += len(page.Tools)
-		if len(page.Tools) > 16 || (page.NextCursor != "" && len(page.Tools) != 16) {
+		if len(page.Tools) > discoveryPageSize || (page.NextCursor != "" && len(page.Tools) != discoveryPageSize) {
 			t.Fatal("discovery differs from skill page size", len(page.Tools))
 		}
 		if page.NextCursor == "" {
@@ -247,5 +258,93 @@ func TestSkillOptionalBooleanFiltersRejectNull(t *testing.T) {
 				t.Fatalf("omitted boolean: %v", err)
 			}
 		})
+	}
+}
+
+func TestSkillCoversAllRegisteredToolsAndLinks(t *testing.T) {
+	s, _, _ := fixture(t)
+	skillDir := filepath.Join("..", "..", "..", "skills", "nestsaldo")
+	connRaw, err := os.ReadFile(filepath.Join(skillDir, "references", "connection.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	connText := string(connRaw)
+	for _, def := range s.toolRegistry(ReadWrite).Definitions() {
+		if !strings.Contains(connText, "`"+def.Name+"`") {
+			t.Errorf("registered tool %q is missing from skills/nestsaldo/references/connection.md", def.Name)
+		}
+	}
+
+	docs := []string{filepath.Join(skillDir, "SKILL.md")}
+	refs, err := filepath.Glob(filepath.Join(skillDir, "references", "*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs = append(docs, refs...)
+
+	headingSlugs := map[string]map[string]bool{}
+	headingRe := regexp.MustCompile(`(?m)^#{1,6}\s+(.+?)\s*$`)
+	slugKeep := regexp.MustCompile(`[^a-z0-9\-\s]`)
+	slugify := func(heading string) string {
+		s := strings.ToLower(strings.TrimSpace(heading))
+		s = strings.ReplaceAll(s, "`", "")
+		s = slugKeep.ReplaceAllString(s, "")
+		s = strings.ReplaceAll(s, " ", "-")
+		return s
+	}
+	for _, doc := range docs {
+		raw, err := os.ReadFile(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(raw)
+		if strings.Contains(text, "internal/agentguidance/recipes.json") {
+			t.Errorf("%s contains stale internal/agentguidance/recipes.json comment", doc)
+		}
+		abs, err := filepath.Abs(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slugs := map[string]bool{}
+		for _, m := range headingRe.FindAllStringSubmatch(text, -1) {
+			slugs[slugify(m[1])] = true
+		}
+		headingSlugs[abs] = slugs
+	}
+
+	linkRe := regexp.MustCompile(`\[[^\]]+\]\(([^)]+)\)`)
+	for _, doc := range docs {
+		raw, err := os.ReadFile(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		baseDir := filepath.Dir(doc)
+		for _, m := range linkRe.FindAllStringSubmatch(string(raw), -1) {
+			target := strings.TrimSpace(m[1])
+			if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") || strings.HasPrefix(target, "mailto:") {
+				continue
+			}
+			relPath, anchor, hasAnchor := strings.Cut(target, "#")
+			var targetPath string
+			if relPath == "" {
+				targetPath = doc
+			} else {
+				targetPath = filepath.Join(baseDir, filepath.FromSlash(relPath))
+			}
+			absTarget, err := filepath.Abs(targetPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(absTarget); err != nil {
+				t.Errorf("%s links to missing file %q (%v)", doc, target, err)
+				continue
+			}
+			if hasAnchor && anchor != "" {
+				slugs, ok := headingSlugs[absTarget]
+				if !ok || !slugs[anchor] {
+					t.Errorf("%s links to missing anchor #%s in %s", doc, anchor, relPath)
+				}
+			}
+		}
 	}
 }

@@ -1,7 +1,6 @@
 # Accounts, ownership and instrument identity
 
 <!-- shared-recipes:start -->
-<!-- Generated from internal/agentguidance/recipes.json; update that source. -->
 ### Shared recipe: identity
 
 Resolve an investment by saved ID, full name, market, quote currency and share class, not ticker or alias alone. A definition creates neither a holding nor a trade. Managed product instruments use their product workflow. For directory edits, omission keeps a field, null clears only explicitly clearable fields, and an empty string does not mean clear. Directory mutations are direct operations; they do not produce a ledger plan.
@@ -201,4 +200,4 @@ for atomic metadata updates. See [directory batches](directory-batches.md).
 
 Call `list_icon_choices` with `entityKind` (`member`, `institution`, `group`, `account` or `instrument`) and optional `query` to find keys by name or alias. Follow `get_read_page` until complete. Ask the user to explicitly choose or authorize an option; do not infer a brand from an entity name. Use its `iconKey` with the existing create or update tool, then read the complete entity using `get_read_item` to verify the stored key. Compact lists omit icons. Omitting `iconKey` on an update preserves the existing icon.
 
-Member choices include 24 numbered avatars; [view the avatar sheet](member-avatars.png), where 01–24 map to `member-avatar-01` through `member-avatar-24`. If the client cannot open the image, say so and let the user choose using the App. The App automatically draws type-based icons when appropriate; do not write artwork asset names as keys to reproduce those defaults.
+Member choices include 24 numbered avatars with searchable visual labels and bilingual aliases in `list_icon_choices`; [view the avatar sheet](../assets/member-avatars.png), where 01–24 map to `member-avatar-01` through `member-avatar-24`. If the client cannot open the image, search `list_icon_choices` by description (for example `baby`, `glasses`, `爷爷`) or let the user choose using the App. The App automatically draws type-based icons when appropriate; do not write artwork asset names as keys to reproduce those defaults.

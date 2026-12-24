@@ -16,26 +16,67 @@ For the brand cutover, authorize a fresh connection in NestSaldo and add its
 `nestsaldo` entry to your local client. For connection failures, verify the
 running instance, current connection configuration and port with the user.
 
-After installing/updating the skill, reopen the Codex chat if it has not appeared
+After installing/updating the skill, reopen the client chat if it has not appeared
 in skill discovery. Invoke `$nestsaldo` explicitly or describe a NestSaldo task.
 MCP configuration and skill discovery are separate.
+
+## Client configuration formats
+
+Copy the configuration from **Settings → External MCP** in the NestSaldo app (the
+settings panel can copy any of these formats directly; replace `<PORT>` and
+`<TOKEN>` only if assembling manually):
+
+- **Standard `mcpServers` JSON** (Cursor, Antigravity and compatible clients):
+  ```json
+  {
+    "mcpServers": {
+      "nestsaldo": {
+        "url": "http://127.0.0.1:<PORT>/mcp",
+        "headers": {
+          "Authorization": "Bearer <TOKEN>"
+        }
+      }
+    }
+  }
+  ```
+- **Claude Code** (`.mcp.json` or `claude mcp add --transport http nestsaldo http://127.0.0.1:<PORT>/mcp --header "Authorization: Bearer <TOKEN>"`):
+  ```json
+  {
+    "mcpServers": {
+      "nestsaldo": {
+        "type": "http",
+        "url": "http://127.0.0.1:<PORT>/mcp",
+        "headers": {
+          "Authorization": "Bearer <TOKEN>"
+        }
+      }
+    }
+  }
+  ```
+- **Codex** (`~/.codex/config.toml`):
+  ```toml
+  [mcp_servers.nestsaldo]
+  url = "http://127.0.0.1:<PORT>/mcp"
+  http_headers = { Authorization = "Bearer <TOKEN>" }
+  ```
 
 ## Permissions and discovery
 
 | Mode | Available operations |
 | --- | --- |
-| `read_only` | Financial context and frozen pages, current valuation, managed products/history and upcoming-action reads, daily investment-review reads, historical overview/series, catalogs, history, analysis, market-data/audit reads, health scans, repair previews/status |
-| `read_write` | All reads plus directory maintenance, ledger previews and commits, quote imports and source selection, reconciliation, corrections, managed products, data repair and investment-review management |
+| `read_only` | Financial context and frozen pages, current valuation, wealth report reads/previews/version diffs, reconciliation session reads, managed products/history and upcoming-action reads, daily investment-review reads, historical overview/series, catalogs, history, analysis, market-data/audit reads, health scans, repair previews/status |
+| `read_write` | All reads plus directory maintenance, batch instrument metadata edits, wealth report generation/refresh, ledger previews and commits, quote imports and source selection, reconciliation sessions/attestations, corrections, managed products, data repair and investment-review management |
 
 Use the tools this client lists; do not rediscover before every call. Follow
 `nextCursor` if the client's tool list is paged. If a tool is absent, check the
-connected instance and permission mode, then report it as unavailable if needed.
+connected instance, `appVersion` and permission mode, then report it as unavailable if needed.
 Use `get_context.capabilities` alongside the advertised tools and schemas.
 There is no need to inspect every tool before a task.
 
-Ordinary reads call their tool directly. For a minimal summary call
+Ordinary reads call their tool directly. Independent read-only calls may be sent
+in parallel as separate requests (JSON-RPC array batches are rejected). For a minimal summary call
 `get_financial_context` directly: `get_context` returns identity-bearing
-household metadata and is only for unknown instance, permission, timezone or
+household metadata and is only for unknown instance, `appVersion`, permission, timezone or
 history-start metadata (`get_catalog` for unknown vocabulary or entity creation);
 reuse both until the context changes. If a minimal-disclosure tool is unavailable,
 ask before using an identity-bearing fallback.
@@ -53,8 +94,10 @@ certify old frozen comparisons.
 | Coherent comparison and attribution link | `compare_financial_attribution`, `get_read_page` |
 | Two-state differences, not returns | `compare_financial_context`, `get_read_page` |
 | Definitions | `list_icon_choices`, `list_members`, `list_institutions`, `list_groups`, `list_accounts`, `list_instruments`, `list_holdings` |
-| Definition maintenance | `create_member`, `update_member`; `create_institution`, `update_institution`; `create_group`, `update_group`; `create_account`, `update_account`, `archive_account`; `create_instrument`, `update_instrument`, `archive_instrument`. Member, institution and group archive is `archived` on the matching `update_*` tool |
+| Definition maintenance | `create_member`, `update_member`; `create_institution`, `update_institution`; `create_group`, `update_group`; `create_account`, `update_account`, `archive_account`; `create_instrument`, `update_instrument`, `update_instruments_batch`, `archive_instrument`. Member, institution and group archive is `archived` on the matching `update_*` tool |
 | Current state | `get_overview`, `get_account_valuations` |
+| Wealth reports | `list_wealth_reports`, `get_wealth_report`, `compare_wealth_report_versions`. With `read_write`: `generate_wealth_report` |
+| Reconciliation sessions | `list_reconciliation_sessions`, `get_reconciliation_session`, `get_reconciliation_session_page`, `get_reconciliation_item`. With `read_write`: `preview_reconciliation_session`, `preview_reconciliation_attestations` |
 | Managed contracts, history and upcoming checks | `get_products`, `list_product_operations`, `get_upcoming_actions` |
 | Daily investment review v2 | `list_investment_review_rules`, `preview_investment_review_rule`, `list_investment_review_alerts`, `get_investment_review_alert`, `get_investment_review_coverage`, `list_investment_review_daily_evidence`, `list_investment_review_episode_history`, `list_investment_review_episode_events`, `list_investment_review_suppressions`. With `read_write`: `create_investment_review_rule`, `update_investment_review_rule`, `archive_investment_review_rule`, `acknowledge_investment_review_alert`, `set_investment_review_suppression`, `clear_investment_review_suppression`, `refresh_investment_reviews` |
 | Read-only historical view | `get_historical_overview` (`{date, compareTo}` or `{from, to}`) |
@@ -76,23 +119,25 @@ verified market information. Reads/previews usually take arguments directly;
 mutations take `operationId` and `input`. `commit_plan` may omit `operationId`; other writes still require it. Use UUIDs from successful receipts,
 not provisional IDs in a preview.
 
-Managed capabilities are managed_product_read and, only with
-read_write, managed_product_lifecycle, managed_product_terms and
-managed_product_valuation. Daily investment-review reads are available in all
+Managed capabilities are `managed_product_read` and, only with
+`read_write`, `managed_product_lifecycle`, `managed_product_terms` and
+`managed_product_valuation`. Wealth report capabilities are `wealth_reports_read`
+in every mode and `wealth_reports_write` only with `read_write`. Daily
+investment-review reads (`investment_review_v2_read`) are available in all
 modes. Rule, acknowledgement, suppression and explicit refresh tools also
 require `read_write`, which adds `investment_review_v2_write` to capabilities.
 These tools update review rules, episodes and derived projections.
 
 ## Scale capabilities and permissions
 
-See [paging and batches](paging-and-batches.md). The capabilities are bounded_read,
-instrument_paging and market_data_batch. `get_read_page`/`get_read_item` and
-bounded contracts are available in every permission mode. instrument_metadata_batch
-and `update_instruments_batch` require read_write.
+See [paging and batches](paging-and-batches.md). The capabilities are `bounded_read`,
+`instrument_paging` and `market_data_batch`. `get_read_page`/`get_read_item` and
+bounded contracts are available in every permission mode. `instrument_metadata_batch`
+and `update_instruments_batch` require `read_write`.
 Missing tools do not authorize filesystem/provider workarounds. Repository bundle updates do not install or enable a real client.
 
-Reconciliation sessions expose reconciliation_session_read in every permission
-mode, and reconciliation_session_write and reconciliation_attestations only with read_write. Follow [the session workflow](reconciliation-and-corrections.md#account-by-account-sessions-discover-support-first) with the actual session tool names.
+Reconciliation sessions expose `reconciliation_session_read` in every permission
+mode, and `reconciliation_session_write` and `reconciliation_attestations` only with `read_write`. Follow [the session workflow](reconciliation-and-corrections.md#account-by-account-sessions-discover-support-first) with the actual session tool names.
 
 ## Result representation
 

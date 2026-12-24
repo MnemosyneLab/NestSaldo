@@ -1,7 +1,6 @@
 # Record a completed managed-product fact
 
 <!-- shared-recipes:start -->
-<!-- Generated from internal/agentguidance/recipes.json; update that source. -->
 ### Shared recipe: product-facts
 
 Record one completed managed-product fact using its matching payload. Existing products require evidenced totalCostBasis/currentValue and explicit cashExcludesProduct; never infer original cost from current value. Settlement closes the whole contract, not a partial redemption. Renewal requires actual settlement and successor terms. A forecast lock does not prove cash receipt. Preview effects before commit_plan; returned provisional IDs are not committed IDs.

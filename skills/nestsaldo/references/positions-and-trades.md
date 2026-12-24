@@ -5,8 +5,8 @@ the user means an existing owned position, a completed buy/sell, a transfer,
 or a current quantity/cost correction. Use a supported holdings account.
 
 MCP `preview_batch` takes a `commands` array with 1–100 records and supports position_import, money_added, money_removed,
-cash_dividend, cash_transfer, fx_conversion, position_transfer, trade, debt_draw
-and debt_payment. For target quantity/value adjustments use
+cash_dividend, cash_transfer, fx_conversion, position_transfer, trade, debt_draw,
+debt_payment and card_overpayment_return. For target quantity/value adjustments use
 preview_reconciliation; GUI DTO variants position_adjustment/value_update are
 not supported preview_batch kinds. All ledger writes require read_write.
 
