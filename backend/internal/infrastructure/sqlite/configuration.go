@@ -129,7 +129,7 @@ func (r *ConfigurationRepository) PruneMCPState(now time.Time, maxCompletedOpera
 			if parseErr != nil {
 				expiresAt, parseErr = time.Parse(time.RFC3339, expiresRaw)
 			}
-			if parseErr == nil && expiresAt.Before(planCutoff) {
+			if parseErr == nil && !expiresAt.IsZero() && expiresAt.Before(planCutoff) {
 				keysToDelete = append(keysToDelete, key)
 			}
 		}

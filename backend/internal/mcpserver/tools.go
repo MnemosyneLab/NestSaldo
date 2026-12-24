@@ -279,6 +279,7 @@ func (s *Service) buildToolSet(mode string, external bool) *toolSet {
 		return s.pagedOverview(ctx, generation, in)
 	})
 	s.historyTools(server)
+	s.wealthReportTools(server, mode)
 	s.reconciliationSessionTools(server, mode)
 	s.dataHealthTools(server, mode)
 	s.marketDataTools(server, mode)
