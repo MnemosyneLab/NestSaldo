@@ -46,6 +46,7 @@ struct LedgerActivity: Decodable, Identifiable, Sendable {
     let repeatEligible: Bool
     let repeatIneligibleReason: String
     let effects: [LedgerEffect]
+    var accountChange: Money? = nil
     let resulting: [LedgerEndpoint]?
     let tradeDetail: Trade?
     let dividendDetail: Dividend?

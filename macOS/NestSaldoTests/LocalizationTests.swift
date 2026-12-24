@@ -291,6 +291,7 @@ final class LocalizationTests: XCTestCase {
               "id":"act1","kind":"debt_draw","reason":"card_purchase","effectiveAt":"2026-12-09T10:00:00+08:00",
               "effectiveLocalDate":"2026-12-09","createdAt":"2026-12-09T10:00:00+08:00","note":"午餐",
               "repeatEligible":true,"repeatIneligibleReason":"",
+              "accountChange":{"amount":"-35.00","currency":"CNY"},
               "effects":[{"id":"e1","role":"debt","direction":"added","target":"account_value","classification":"principal","accountId":"cc1","money":{"amount":"35.00","currency":"CNY"}}],
               "resulting":[{"target":"account_value","name":"招行信用卡","accountId":"cc1","amount":"535.00","currency":"CNY"}]
             }

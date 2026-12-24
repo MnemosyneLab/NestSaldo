@@ -159,7 +159,7 @@ struct AssetSankeyChart: View {
     }
 
     private func detail(_ row: FinancialChartRow, id: String, title: String) -> ChartHoverDetail {
-        let rows = totalShareText(for: row).map {
+        let rows = row.shareText(strings).map {
             [ChartHoverDetail.Row(strings.catalog("catalog.overview.composition.share"), $0)]
         } ?? []
         return .init(id: id, title: title, primary: row.amount.map { .init($0.display(strings)) }, rows: rows,
@@ -174,15 +174,6 @@ struct AssetSankeyChart: View {
             guard ribbon.height < 8, let distance = ribbon.distanceToCenter(at: point), distance <= 4 else { return nil }
             return (ribbon, distance)
         }.min { $0.1 < $1.1 }?.0
-    }
-
-    private func totalShareText(for row: FinancialChartRow) -> String? {
-        guard let root = data.nodes.first(where: { $0.level == .total }),
-              row.id != root.id,
-              let rootAmount = root.amount.flatMap(Double.init),
-              rootAmount > 0, let value = row.coordinate, value > 0 else { return nil }
-        let pct = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), (value / rootAmount) * 100)
-        return MoneyText.percentage(pct, strings: strings)
     }
 
     private func highlightedRibbonIDs(in layout: AssetSankeyLayout) -> Set<String> {

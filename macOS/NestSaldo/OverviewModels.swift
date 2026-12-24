@@ -49,7 +49,7 @@ struct ReferenceDates: Decodable, Sendable {
 struct AssetComposition: Decodable, Sendable {
     struct Node: Decodable, Sendable {
         let id, kind, key, amount: String
-        let parentId, label: String?
+        let parentId, label, shareRatio: String?
         let provisional: Bool?
     }
 

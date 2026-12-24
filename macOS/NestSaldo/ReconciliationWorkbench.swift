@@ -29,6 +29,7 @@ struct ReconciliationWorkbench: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.themePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mainPageGutter) private var mainPageGutter
     @State private var summary: ReconciliationSummary?
     @State private var session: ReconciliationSession?
     @State private var accountChoices: [String: ReconciliationAccountChoice] = [:]
@@ -142,9 +143,11 @@ struct ReconciliationWorkbench: View {
     }
 
     private var workspace: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let inlinePage = !isSheet
+        return VStack(alignment: .leading, spacing: 12) {
             if let session {
                 sessionHeader(session)
+                    .modifier(InlineMainPageColumn(active: inlinePage))
             } else if isSheet {
                 Text(strings.reconciliation("title")).font(.title2.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
@@ -166,10 +169,14 @@ struct ReconciliationWorkbench: View {
                             Divider()
                         }
                         VStack(alignment: .leading, spacing: 8) {
-                            if accounts.count > 1 && !showRail && !isEditing { accountPicker(accounts) }
-                            checklist(ledgerDate: ledgerDate)
+                            if accounts.count > 1 && !showRail && !isEditing {
+                                accountPicker(accounts)
+                                    .modifier(InlineMainPageColumn(active: inlinePage))
+                            }
+                            checklist(ledgerDate: ledgerDate, inlinePage: inlinePage, showRail: showRail)
                         }
                     }
+                    .padding(.leading, inlinePage && showRail ? mainPageGutter + MainPageLayout.inset : 0)
                 }
                 .onChange(of: ledgerDate) { _, _ in
                     if let session, !busy, !isEditing, session.status == "in_progress" { show(session.id) }
@@ -178,10 +185,13 @@ struct ReconciliationWorkbench: View {
             if let issue {
                 InlineErrorBanner(message: issue)
                     .accessibilityIdentifier("account-reconciliation-error")
+                    .modifier(InlineMainPageColumn(active: inlinePage))
             }
             if isSheet || isEditing || busy || stale || issue != nil {
                 Divider()
+                    .modifier(InlineMainPageColumn(active: inlinePage))
                 footer
+                    .modifier(InlineMainPageColumn(active: inlinePage))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -345,9 +355,10 @@ struct ReconciliationWorkbench: View {
             .font(.caption)
     }
 
-    private func checklist(ledgerDate: String?) -> some View {
-        ScrollViewReader { scroll in
-            VerticalScrollView(trailingPadding: 5) {
+    private func checklist(ledgerDate: String?, inlinePage: Bool, showRail: Bool) -> some View {
+        let railColumnMaxWidth = max(0, MainPageLayout.maximumWidth - 2 * MainPageLayout.inset - 205 - 25)
+        return ScrollViewReader { scroll in
+            VerticalScrollView(trailingPadding: inlinePage ? 0 : 5) {
                 VStack(alignment: .leading, spacing: 12) {
                     Color.clear.frame(height: 0).id("reconciliation-top")
                     if let review, showsReview {
@@ -362,7 +373,10 @@ struct ReconciliationWorkbench: View {
                         PanelLoadingState(title: strings.text(.ledgerLoading))
                     }
                 }
+                .frame(maxWidth: inlinePage && showRail ? railColumnMaxWidth : .infinity, alignment: .leading)
+                .padding(.trailing, inlinePage && showRail ? MainPageLayout.inset : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(InlineMainPageColumn(active: inlinePage && !showRail))
             }
             .scrollEdgeEffectStyle(.hard, for: .top)
             .onChange(of: checked?.accountId) { _, _ in

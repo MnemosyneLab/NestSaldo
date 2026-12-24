@@ -195,7 +195,12 @@ struct MaintenanceScreen: View {
         if let history = navigation.visibleMarketHistory {
             VStack(alignment: .leading, spacing: 12) {
                 tabPicker
-                if operations.market.progressUnavailable { progressReadError(paths) }
+                    .padding(.top, MainPageLayout.inset)
+                    .mainPageColumn()
+                if operations.market.progressUnavailable {
+                    progressReadError(paths)
+                        .mainPageColumn()
+                }
                 let visit = navigation.marketHistoryVisit
                 if let catalog = operations.health.catalog {
                     MarketQuoteInspector(paths: paths, catalog: catalog, target: history.target, strings: strings,
@@ -204,7 +209,7 @@ struct MaintenanceScreen: View {
                                          onHistoryChange: { navigation.updateMarketHistory($0, visit: visit) },
                                          onSaved: onSaved, onReview: onReview)
                         .id(visit)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 } else {
                     VStack(spacing: 10) {
                         if operations.health.catalogFailed {
@@ -216,10 +221,9 @@ struct MaintenanceScreen: View {
                         Button(strings.maintenance("market.done")) { navigation.openMarketHistory(nil) }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .mainPageColumn()
                 }
             }
-            .padding(.vertical, MainPageLayout.inset)
-            .mainPageColumn()
         } else {
             let showsFX = navigation.tab == .fx
             let list = showsFX ? $navigation.fxList : $navigation.instrumentList

@@ -13,6 +13,7 @@ struct AssetFlowNode: Identifiable {
     let entityID: String
     let label: String
     let amount: String?
+    var shareRatio: String? = nil
     let state: ChartValueState
 }
 
@@ -47,7 +48,8 @@ struct AssetSankeyData {
             }
             return FinancialChartRow(id: node.id, label: path.reversed().joined(separator: " › "),
                                      amount: node.amount.map { Money(amount: $0, currency: currency) },
-                                     state: node.state)
+                                     state: node.state,
+                                     shareRatio: node.shareRatio)
         }
         rowsByID = rows.reduce(into: [:]) { $0[$1.id] = $1 }
     }
