@@ -1,6 +1,100 @@
 import AppKit
 import SwiftUI
 
+enum ExternalMCPConfigFormat: String, CaseIterable, Hashable, Sendable {
+    case standardJSON
+    case claudeCodeJSON
+    case codexTOML
+
+    var labelKey: String {
+        switch self {
+        case .standardJSON: "format.standard"
+        case .claudeCodeJSON: "format.claudeCode"
+        case .codexTOML: "format.codex"
+        }
+    }
+}
+
+enum ExternalMCPConfigurationFormatter {
+    private struct RawConfiguration: Decodable {
+        struct Entry: Decodable {
+            let url: String
+            let headers: [String: String]
+        }
+        let mcpServers: [String: Entry]
+    }
+
+    private struct ClaudeCodeConfiguration: Encodable {
+        struct Entry: Encodable {
+            let type: String
+            let url: String
+            let headers: [String: String]
+        }
+        let mcpServers: [String: Entry]
+    }
+
+    static func format(_ rawJSON: String, as format: ExternalMCPConfigFormat) -> String {
+        guard format != .standardJSON,
+              let data = rawJSON.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(RawConfiguration.self, from: data),
+              let entry = decoded.mcpServers["nestsaldo"] else {
+            return rawJSON
+        }
+        switch format {
+        case .standardJSON:
+            return rawJSON
+        case .claudeCodeJSON:
+            let payload = ClaudeCodeConfiguration(
+                mcpServers: [
+                    "nestsaldo": .init(type: "http", url: entry.url, headers: entry.headers)
+                ]
+            )
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+            guard let encoded = try? encoder.encode(payload),
+                  let text = String(data: encoded, encoding: .utf8) else {
+                return rawJSON
+            }
+            return text
+        case .codexTOML:
+            let headerPairs = entry.headers.keys.sorted().map { key in
+                "\(tomlKey(key)) = \"\(escapeTOMLString(entry.headers[key] ?? ""))\""
+            }.joined(separator: ", ")
+            return """
+                [mcp_servers.nestsaldo]
+                url = "\(escapeTOMLString(entry.url))"
+                http_headers = { \(headerPairs) }
+                """
+        }
+    }
+
+    private static func tomlKey(_ key: String) -> String {
+        let bare = !key.isEmpty && key.unicodeScalars.allSatisfy { scalar in
+            (scalar.value >= 0x41 && scalar.value <= 0x5A)
+                || (scalar.value >= 0x61 && scalar.value <= 0x7A)
+                || (scalar.value >= 0x30 && scalar.value <= 0x39)
+                || scalar == "_" || scalar == "-"
+        }
+        return bare ? key : "\"\(escapeTOMLString(key))\""
+    }
+
+    private static func escapeTOMLString(_ value: String) -> String {
+        var out = ""
+        out.reserveCapacity(value.count)
+        for ch in value {
+            switch ch {
+            case "\\": out += "\\\\"
+            case "\"": out += "\\\""
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            default: out.append(ch)
+            }
+        }
+        return out
+    }
+}
+
 struct SettingsMCPView: View {
     let paths: LedgerPaths
     let strings: AppLocalization
@@ -15,6 +109,7 @@ struct SettingsMCPView: View {
     @State private var confirmedAction: Confirmation?
     @State private var expanded = false
     @State private var configuration: String?
+    @State private var configFormat: ExternalMCPConfigFormat = .standardJSON
     @State private var copied = false
     @State private var busy = false
     @State private var generation = 0
@@ -149,7 +244,8 @@ struct SettingsMCPView: View {
     }
 
     private func configurationPanel(_ status: ExternalMCPStatus) -> some View {
-        SectionPanel {
+        let rendered = configuration.map { ExternalMCPConfigurationFormatter.format($0, as: configFormat) }
+        return SectionPanel {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     FullWidthDisclosureHeader(isExpanded: Binding(
@@ -166,12 +262,12 @@ struct SettingsMCPView: View {
                         Text(t("connectionLabel")).font(.headline)
                     }
 
-                    if expanded, let configuration {
+                    if expanded, let rendered {
                         let title = t(copied ? "copied" : "copy")
                         Button {
                             let pasteboard = NSPasteboard.general
                             pasteboard.clearContents()
-                            copied = pasteboard.setString(configuration, forType: .string)
+                            copied = pasteboard.setString(rendered, forType: .string)
                             actionError = copied ? nil : "copyFailed"
                         } label: {
                             Label(title, systemImage: copied ? "checkmark" : "document.on.document")
@@ -186,9 +282,20 @@ struct SettingsMCPView: View {
                     }
                 }
                 if expanded {
-                    if let configuration {
+                    if let rendered {
+                        ResponsiveFormRows {
+                            FormPickerRow(title: t("configurationFormat"),
+                                          selection: $configFormat,
+                                          options: ExternalMCPConfigFormat.allCases,
+                                          accessibilityID: "mcp-configuration-format") {
+                                t($0.labelKey)
+                            }
+                        }
+                        .onChange(of: configFormat) { _, _ in
+                            copied = false
+                        }
                         ScrollView(.horizontal) {
-                            Text(configuration)
+                            Text(rendered)
                                 .font(.callout.monospaced())
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: true, vertical: true)
@@ -412,14 +519,13 @@ struct ExternalMCPChanges: ViewModifier {
                 guard let paths, observing, scenePhase == .active else { return }
                 await refreshMCPRevision(paths)
                 if observingReports { await refreshReportRevision(paths) }
-                guard !Task.isCancelled else { return }
-                let mcpRunning = (try? await ExternalMCPClient.status(paths))?.running == true
-                guard !Task.isCancelled, mcpRunning || observingReports else { return }
-                repeat {
+                while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                    guard !Task.isCancelled else { return }
+                    let mcpRunning = (try? await ExternalMCPClient.status(paths))?.running == true
                     if mcpRunning { await refreshMCPRevision(paths) }
                     if observingReports { await refreshReportRevision(paths) }
-                } while !Task.isCancelled
+                }
             }
     }
 

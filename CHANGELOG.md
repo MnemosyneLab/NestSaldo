@@ -13,6 +13,16 @@
 - Align the Reconciliation and Data Maintenance scrollbars on wide windows.
 - Apply the same path and symlink checks to read-only bridge opens and
   centralize Go JSON compaction in `internal/jsoncodec`.
+- Harden External MCP schemas, middleware ordering and ergonomics: publish
+  object-only `outputSchema` across all tools, increase `tools/list` page size
+  to 22, preserve explicit command properties in `preview_batch` and
+  `preview_correction`, add pre-execution validation and `Allowed fields`
+  diagnostics without consuming `operationId`, expose `appVersion` in
+  `get_context`, make inner `mutationId` optional on investment-review v2
+  writes, add searchable visual descriptions for member avatars, complete
+  NestSaldo Skill routing/tool-map coverage, and add client format switching
+  (Standard JSON, Claude Code JSON, Codex TOML) plus live status polling to
+  Settings → External MCP.
 
 ## [2.1.0](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) · 2026-12-24
 
