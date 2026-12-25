@@ -27,7 +27,10 @@ or try a [local build](development.md#package-a-local-release-app).
 ## Install the Skill
 
 Use the ZIP from the same release as the app. The [unreleased changes](../CHANGELOG.md#unreleased)
-for Skill 3.0.29 require a newer app for Wealth Reports over MCP.
+for Skill 3.0.29 require a newer app for Wealth Reports over MCP and standardized
+MCP prompts and resources. Source builds and future releases also bundle the
+matching Skill ZIP inside `NestSaldo.app`, so you can export it directly from
+**Settings → External MCP → Export Skill Package…**.
 
 Import the ZIP through your client's skill installer, or unpack it into the
 client's skill directory. In NestSaldo, open **Settings → External MCP** to

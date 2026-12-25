@@ -927,3 +927,26 @@ python3 scripts/tests/test-credit-card-overpayment-bridge.py /tmp/libnestsaldo-c
 On the Mini, the `ledger-entry` scope of `scripts/tests/test-native-overview`
 also runs the Swift presentation and picker tests. Use the existing
 [native QA setup](../development.md#build-the-debug-qa-app).
+
+## Documentation screenshots
+
+Repository screenshots under `docs/assets/screenshots/` must be captured on
+macOS from an isolated synthetic ledger (never real household data and never
+synthetic mockups):
+
+1. Build the Debug QA app and launch against a freshly seeded `complete` (or
+   `report-history`) synthetic fixture at the standard `1050×790` window size
+   in English Light mode.
+2. Capture WindowServer PNGs (or set `NESTSALDO_QA_CAPTURE_PATH` for automated
+   QA checks) for:
+   - `overview.webp`: Overview balance sheet and net-worth trend (`⌘1`).
+   - `asset-flow.webp`: Overview asset flow Sankey diagram (`⌘1`, scrolled to
+     asset composition).
+   - `wealth-reports.webp`: Insights → Wealth reports (`⌘6`) showing a closed
+     monthly report with household and original-currency summaries and waterfall
+     attribution.
+   - `return-analysis.webp`: Insights → In-depth analysis → Return analysis
+     (`⌥⌘8`) scrolled to the Return Calendar.
+3. Convert captures to lossless or high-quality WebP (`cwebp -q 90`) and update
+   the version captions in `README.md` and `docs/native/workflows.md` in the
+   same commit. Close the QA process and verify exit before finishing.
