@@ -1460,6 +1460,18 @@
 			shellPath = /bin/bash;
 			shellScript = "\"${SRCROOT}/../scripts/build/build-native-bridge\" \"${DERIVED_FILE_DIR}/NestSaldo\" \"${ARCHS}\"";
 		};
+		B6D51B0A2C4E4F8891A2B3C4 /* Bundle NestSaldo Skill */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			outputPaths = ();
+			name = "Bundle NestSaldo Skill";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "/usr/bin/python3 \"${SRCROOT}/../scripts/build/bundle-skill\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"";
+		};
 		339E581E6CF375E4392FBE8D /* NestSaldo Debug */ = {
 			isa = XCBuildConfiguration;
 			name = Debug;
@@ -1517,7 +1529,7 @@
 		512E7A2AA52CE4B8530EB4C9 /* NestSaldo target */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 49674A8520B022A9925CC662;
-			buildPhases = (0F4378B279B44F57548DFC44, B6A6261DDDDBD8828C228B19, 3B42BEF1CE4284E1E91CD029, E61EF73E4AD8A550C92D11B0,);
+			buildPhases = (0F4378B279B44F57548DFC44, B6A6261DDDDBD8828C228B19, 3B42BEF1CE4284E1E91CD029, E61EF73E4AD8A550C92D11B0, B6D51B0A2C4E4F8891A2B3C4,);
 			buildRules = ();
 			dependencies = ();
 			name = "NestSaldo";

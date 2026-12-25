@@ -520,6 +520,13 @@
 "catalog.mcp.operationStatus.failed" = "Failed";
 "catalog.mcp.operationStatus.unknown" = "Outcome unknown — check data";
 "catalog.mcp.operationStatus.pending" = "In progress";
+"catalog.mcp.skillTitle" = "NestSaldo Skill";
+"catalog.mcp.skillDescription" = "Export the Skill package bundled with this app version for Claude Code, Codex, Cursor or Antigravity.";
+"catalog.mcp.exportSkill" = "Export Skill Package…";
+"catalog.mcp.exportSkillSave" = "Export";
+"catalog.mcp.skillExported" = "Exported %@";
+"catalog.mcp.skillExportFailed" = "The Skill package could not be exported. Check the destination folder and try again.";
+"catalog.mcp.skillUnavailable" = "The matching Skill package is not bundled in this build.";
 
 /* Settings preferences */
 "catalog.preferences.aboutDescription" = "A local-first personal finance desktop application for building and maintaining a personal or household balance sheet.";

@@ -90,6 +90,21 @@ final class LocalizationTests: XCTestCase {
         XCTAssertNotNil(NSImage(named: "BrandAppIcon"))
     }
 
+    func testBundleIncludesMatchingSkillPackage() throws {
+        let package = try XCTUnwrap(BundledSkillPackage.bundled(in: .main))
+        let versionFile = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("skills/nestsaldo/VERSION")
+        let expectedVersion = try String(contentsOf: versionFile, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertEqual(package.version, expectedVersion)
+        XCTAssertEqual(package.filename, "nestsaldo-skill-\(expectedVersion).zip")
+        let data = try Data(contentsOf: package.url)
+        XCTAssertTrue(data.starts(with: Data([0x50, 0x4B, 0x03, 0x04])), "Bundled skill archive should be a valid ZIP")
+    }
+
     @MainActor
     func testInstitutionLogosRenderAndSearchAcrossLanguages() {
         let english = AppLocalization(.english)

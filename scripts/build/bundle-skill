@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Package the checked-out NestSaldo Skill directory into an app bundle resource ZIP."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+DEFAULT_SOURCE = ROOT / "skills/nestsaldo"
+VERSION_PATTERN = re.compile(rb"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\n?")
+ZIP_PREFIX = "nestsaldo-skill-"
+ZIP_SUFFIX = ".zip"
+FIXED_TIMESTAMP = (2026, 1, 1, 0, 0, 0)
+
+
+def collect_skill_files(source: Path):
+    if not source.is_dir() or source.is_symlink():
+        raise RuntimeError(f"Expected a NestSaldo Skill directory at {source}")
+
+    files = {}
+    for root, dirnames, filenames in os.walk(source, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+        current = Path(root)
+        for dirname in dirnames:
+            candidate = current / dirname
+            if candidate.is_symlink():
+                raise RuntimeError(f"Symlinked directory is not allowed in Skill: {candidate}")
+        for filename in sorted(filenames):
+            if filename.startswith("."):
+                continue
+            path = current / filename
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode):
+                raise RuntimeError(f"Expected a regular Skill file at {path}")
+            rel = path.relative_to(source).as_posix()
+            mode = 0o100755 if (info.st_mode & 0o111) else 0o100644
+            files[rel] = (mode, path)
+
+    if (
+        not {"VERSION", "SKILL.md"}.issubset(files)
+        or not any(name.startswith("agents/") for name in files)
+        or not any(name.startswith("references/") for name in files)
+    ):
+        raise RuntimeError(f"Incomplete NestSaldo Skill at {source}")
+
+    version_bytes = files["VERSION"][1].read_bytes()
+    if not VERSION_PATTERN.fullmatch(version_bytes):
+        raise RuntimeError(f"Invalid {source / 'VERSION'}: expected major.minor.patch")
+    version = version_bytes.decode("ascii").rstrip("\n")
+    return version, version_bytes, files
+
+
+def bundle_skill(output_dir: Path, source: Path = DEFAULT_SOURCE) -> Path:
+    if output_dir.is_symlink():
+        raise RuntimeError(f"Expected a real directory at {output_dir}")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if not output_dir.is_dir():
+        raise RuntimeError(f"Expected a directory at {output_dir}")
+
+    version, version_bytes, files = collect_skill_files(source)
+    destination = output_dir / f"{ZIP_PREFIX}{version}{ZIP_SUFFIX}"
+    if destination.is_symlink() or (destination.exists() and not destination.is_file()):
+        raise RuntimeError(f"Expected a ZIP file destination at {destination}")
+
+    with tempfile.TemporaryDirectory(prefix=".nestsaldo-skill.", dir=output_dir) as staging:
+        staged_zip = Path(staging) / destination.name
+        with zipfile.ZipFile(staged_zip, "w") as archive:
+            root_info = zipfile.ZipInfo("nestsaldo/", date_time=FIXED_TIMESTAMP)
+            root_info.create_system = 3
+            root_info.external_attr = 0o040755 << 16
+            archive.writestr(root_info, b"")
+            for name in sorted(files):
+                mode, path = files[name]
+                data = version_bytes if name == "VERSION" else path.read_bytes()
+                member = zipfile.ZipInfo(f"nestsaldo/{name}", date_time=FIXED_TIMESTAMP)
+                member.create_system = 3
+                member.external_attr = mode << 16
+                archive.writestr(member, data, compress_type=zipfile.ZIP_DEFLATED)
+        staged_zip.replace(destination)
+
+    for existing in output_dir.glob(f"{ZIP_PREFIX}*{ZIP_SUFFIX}"):
+        if existing != destination and existing.is_file() and not existing.is_symlink():
+            existing.unlink()
+
+    return destination
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Bundle the matching NestSaldo Skill ZIP into an app resources directory."
+    )
+    parser.add_argument("output_dir", type=Path, help="Destination resources directory")
+    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE, help="Skill source directory")
+    args = parser.parse_args()
+    output = bundle_skill(args.output_dir, args.source)
+    print(output)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError) as error:
+        print(f"bundle-skill: {error}", file=sys.stderr)
+        sys.exit(1)
