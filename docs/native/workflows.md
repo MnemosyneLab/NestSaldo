@@ -4,6 +4,10 @@ NestSaldo keeps financial state in the local ledger. Dates use the ledger's
 time zone, amounts retain exact decimal values, and valuation views identify
 missing inputs and known subtotals.
 
+Screenshots use a synthetic household in the macOS development build
+(`main` at [`1124891`](https://github.com/MnemosyneLab/NestSaldo/commit/11248917a233f9dfe79a5a8393aa4d504a1ac8c6d26aecaa76609a1c5eed71eb)).
+The [2.1.0 release](../install.md) predates some of these features.
+
 ## Overview and Wealth History
 
 **Overview** shows the current balance sheet, net-worth trend, asset and
@@ -27,7 +31,11 @@ Saved snapshot status and revision are available separately from replayed histor
 The Asset Concentration treemap follows the displayed date and can group by
 asset category or by individual assets, including cash.
 
+![November closing balance sheet with a treemap of six asset classes](../assets/screenshots/wealth-history.webp)
+
 ## Wealth reports
+
+![November household report comparing opening and closing assets, liabilities and net worth in CNY](../assets/screenshots/monthly-summary.webp)
 
 Open **Insights → Wealth reports** for weekly, monthly, quarterly and annual
 periods. Periods are inclusive civil date ranges in the ledger time zone: each
@@ -80,6 +88,8 @@ does not count as income or spending. A missing rate can leave the household
 total incomplete while the original currency amount remains available.
 Check **Valuation sources** for missing prices, rates and estimates. A partial
 change covers only comparable items.
+
+![Original CNY and USD balances above the waterfall from opening to closing household net worth](../assets/screenshots/wealth-reports.webp)
 
 Expand **Largest entries and totals by account** to trace up to three large
 income or spending entries. Entries show their signed contribution. Account
@@ -174,6 +184,8 @@ checks resume from the saved reports and the current ledger settings.
 | Ledger Activity | Filter by date, account and type. Record cash, transfers, liabilities, valuation changes and investment activity. Review the effects before confirming. Eligible records can be reversed, corrected or repeated. |
 | Investment Assets | Browse holdings, the instrument catalog and the portfolio. Inspect instrument history, cost and recorded activity. Record buys, sells, dividends, existing positions, transfers and adjustments through reviewed forms. |
 
+![Accounts grouped by institution with the credit card balance shown in USD and CNY](../assets/screenshots/accounts.webp)
+
 Record uses the same eligibility rules in Accounts and Ledger Activity.
 **Record Income** and **Record Expense** preselect the corresponding reason.
 Review how the entry will affect recorded cash flows before posting. Choosing
@@ -186,6 +198,8 @@ Account**. Manual-value assets support Money In, Money Out, and internal
 transfers alongside valuation updates. Eligible cash accounts support
 borrowing and repayment, with debt principal shown separately from any
 repayment fee.
+
+![Ledger entries grouped by day with income and expenses for the savings account](../assets/screenshots/ledger-activity.webp)
 
 Use **Credit card purchase** or **Credit card refund** for an ordinary card
 transaction. Enter a positive amount. The preview shows the signed change to
@@ -201,6 +215,8 @@ still apply, including fees. Account opening days start at the ledger history
 origin. The established tracking mode, role and default currency continue
 to govern later account edits.
 
+![Portfolio allocation by investment category with market values and percentage weights](../assets/screenshots/investment-portfolio.webp)
+
 ## Tasks & checks
 
 The first sidebar visit follows outstanding review or upcoming alerts.
@@ -211,6 +227,8 @@ status. Posting an adjustment can trigger verification.
 Review and confirm the items for each account. Use the account picker to see
 which accounts are complete and switch to the next one. End the session
 from the reconciliation summary once you have reviewed all accounts.
+
+![Savings balance and account scope confirmed before finishing reconciliation](../assets/screenshots/reconciliation.webp)
 
 Investment Review shows alerts, coverage, rules and episode history, with
 acknowledgement and suppression where available. Upcoming Actions shows
@@ -230,6 +248,8 @@ Inspect contributions, valuation gaps and
 residuals. Linked activity carries the account, instrument or date available
 from the source view.
 
+![Asset Changes waterfall separating cash flows from price changes over 30 closed days](../assets/screenshots/asset-changes.webp)
+
 **Return analysis** shows the interval summary, trend and contributions.
 Scroll down to the calendar to browse a full month or year under the same
 filters. Browsing leaves the toolbar range unchanged. Choose **Analyze this
@@ -239,8 +259,6 @@ Rate coverage and return amounts are shown separately. Contribution views link
 back to available ledger activity and keep the analysis selection on return.
 
 ![Return Calendar showing the monthly summary and daily gains and losses](../assets/screenshots/return-analysis.webp)
-
-*The Return Calendar in NestSaldo 2.0.1, using a synthetic ledger.*
 
 Both tabs can scope analysis to the household, an account or an instrument,
 with additional filters. New trend ranges use up to 30 closed ledger days
@@ -258,6 +276,8 @@ A blocked plan links to manual input for matching gaps. The More menu also
 offers a separately confirmed rebuild of all historical snapshots. Backups
 and restores remain in Settings.
 Provider configuration is in Settings.
+
+![Instrument quotes grouped by type with the latest manual price and date for each holding](../assets/screenshots/data-maintenance.webp)
 
 ## Directory and Settings
 
@@ -277,6 +297,8 @@ controls, with read-only and read/write grants, client configuration formats
 and read-only JSON resources, and one-click export of the app's bundled
 matching Skill ZIP. For storage and archive steps, see
 [installation and maintenance](../install.md#back-up-and-restore).
+
+![External MCP settings with the service off, no authorized clients and the Export Skill Package button](../assets/screenshots/external-mcp.webp)
 
 ## Menu bar commands and keyboard shortcuts
 
