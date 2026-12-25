@@ -11,7 +11,7 @@ struct AppSidebar: View {
     @Binding var appearance: AppAppearance
     let paths: LedgerPaths?
     let strings: AppLocalization
-    let settingsRequest: Int
+    @ObservedObject var commands: WindowCommandController
 
     @AppStorage("sidebarCollapsed") private var sidebarCollapsed = false
     @StateObject private var router = WindowRouter()
@@ -29,6 +29,8 @@ struct AppSidebar: View {
     private var checksNavigation: ChecksNavigation { router.checksNavigation }
     @State private var objectNames: [String: String] = [:]
     @State private var narrowExpanded = false
+    @State private var isNarrowWindow = false
+    @State private var manualRefreshRevision: UInt64 = 0
     @Namespace private var navigationSpace
     @State private var rowFrames: [SidebarPage: CGRect] = [:]
     @State private var visibleNavigation = CGRect.zero
@@ -52,7 +54,11 @@ struct AppSidebar: View {
             }
             .animation(sidebarAnimation, value: mode)
             .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-            .onChange(of: narrow) { dismissOverlay() }
+            .onAppear { isNarrowWindow = narrow }
+            .onChange(of: narrow) { _, updated in
+                isNarrowWindow = updated
+                dismissOverlay()
+            }
         }
         .modifier(ExternalMCPChanges(paths: paths, observing: selection.observesLedger,
                                      observingReports: selection == .wealthReports &&
@@ -81,11 +87,76 @@ struct AppSidebar: View {
         }
         .environment(\.ledgerInvalidation, router.invalidation)
         .containerBackground(windowBackground, for: .window)
-        .onChange(of: settingsRequest) {
-            navigate(.settings)
+        .onAppear {
+            commands.sync(router: router, sidebarCollapsed: isNarrowWindow ? !narrowExpanded : sidebarCollapsed)
+        }
+        .onChange(of: router.navigationRevision) {
+            commands.sync(router: router, sidebarCollapsed: isNarrowWindow ? !narrowExpanded : sidebarCollapsed)
+        }
+        .onChange(of: sidebarCollapsed) {
+            commands.sync(router: router, sidebarCollapsed: isNarrowWindow ? !narrowExpanded : sidebarCollapsed)
+        }
+        .onChange(of: narrowExpanded) {
+            commands.sync(router: router, sidebarCollapsed: isNarrowWindow ? !narrowExpanded : sidebarCollapsed)
+        }
+        .onChange(of: isNarrowWindow) {
+            commands.sync(router: router, sidebarCollapsed: isNarrowWindow ? !narrowExpanded : sidebarCollapsed)
+        }
+        .onChange(of: commands.request) { _, request in
+            guard let request else { return }
+            handleWindowCommand(request.command)
         }
         .navigationTitle(strings.text(selection.sidebarTitle))
         .toolbar(removing: .title)
+    }
+
+    private func handleWindowCommand(_ command: WindowCommand) {
+        if !command.allowsAttachedSheet, NSApp.keyWindow?.attachedSheet != nil {
+            return
+        }
+        switch command {
+        case .navigate(let page):
+            if page == .assetChanges || page == .returns {
+                navigate(page)
+            } else {
+                chooseSidebarItem(page)
+            }
+        case .navigateBack:
+            router.move(backward: true)
+            dismissOverlay()
+        case .navigateForward:
+            router.move(backward: false)
+            dismissOverlay()
+        case .toggleSidebar:
+            if isNarrowWindow {
+                narrowExpanded.toggle()
+            } else {
+                sidebarCollapsed.toggle()
+            }
+        case .newTransaction:
+            guard paths != nil else { return }
+            navigate(.transactions) {
+                ledgerNavigation.createRequest = LedgerNavigation.CreateRequest(accountID: nil, kind: nil)
+            }
+        case .openReconciliation:
+            guard paths != nil else { return }
+            openChecks(ChecksRoute(section: .reconciliation))
+        case .openLocalBackup:
+            guard paths != nil else { return }
+            navigate(.settings) { router.settingsSection = .data }
+        case .openSettings:
+            navigate(.settings)
+        case .focusSearch:
+            NotificationCenter.default.post(name: .nestsaldoFocusSearch, object: nil)
+        case .refreshCurrentView:
+            guard let paths else { return }
+            manualRefreshRevision &+= 1
+            router.invalidation.send(.init(paths: paths, revision: manualRefreshRevision, scope: .all))
+            if selection == .overview {
+                overviewNavigation.load(paths)
+                overviewNavigation.loadOperating(paths)
+            }
+        }
     }
 
     private struct DayObservation: Equatable {

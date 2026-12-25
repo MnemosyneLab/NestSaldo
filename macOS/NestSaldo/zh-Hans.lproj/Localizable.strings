@@ -1921,6 +1921,13 @@
 "navigation.forward" = "前进";
 "navigation.back.to" = "后退到%@";
 "navigation.forward.to" = "前进到%@";
+"navigation.menu.go" = "前往";
+"navigation.menu.newTransaction" = "新建记账…";
+"navigation.menu.reconcileAccounts" = "对账…";
+"navigation.menu.localBackup" = "本地备份…";
+"navigation.menu.find" = "查找…";
+"navigation.menu.refresh" = "刷新";
+"navigation.menu.appearance" = "外观";
 
 "onboarding.group.members" = "成员";
 "onboarding.group.ledger" = "账本设置";

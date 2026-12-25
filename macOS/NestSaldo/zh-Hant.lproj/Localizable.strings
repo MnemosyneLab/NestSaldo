@@ -1921,6 +1921,13 @@
 "navigation.forward" = "前進";
 "navigation.back.to" = "返回%@";
 "navigation.forward.to" = "前進到%@";
+"navigation.menu.go" = "前往";
+"navigation.menu.newTransaction" = "新增記帳…";
+"navigation.menu.reconcileAccounts" = "對帳…";
+"navigation.menu.localBackup" = "本機備份…";
+"navigation.menu.find" = "尋找…";
+"navigation.menu.refresh" = "重新整理";
+"navigation.menu.appearance" = "外觀";
 
 "onboarding.group.members" = "成員";
 "onboarding.group.ledger" = "帳本設定";

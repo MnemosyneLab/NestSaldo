@@ -1918,6 +1918,13 @@
 "navigation.forward" = "進む";
 "navigation.back.to" = "%@に戻る";
 "navigation.forward.to" = "%@に進む";
+"navigation.menu.go" = "移動";
+"navigation.menu.newTransaction" = "新規取引を記録…";
+"navigation.menu.reconcileAccounts" = "口座を照合…";
+"navigation.menu.localBackup" = "ローカルバックアップ…";
+"navigation.menu.find" = "検索…";
+"navigation.menu.refresh" = "更新";
+"navigation.menu.appearance" = "外観";
 
 "onboarding.group.members" = "メンバー";
 "onboarding.group.ledger" = "帳簿設定";

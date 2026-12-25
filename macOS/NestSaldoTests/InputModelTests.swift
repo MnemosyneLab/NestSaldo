@@ -935,6 +935,43 @@ extension InputModelTests {
         XCTAssertEqual(try Data(contentsOf: destination), Data("new-zip-bytes".utf8))
     }
 
+    @MainActor
+    func testWindowCommandControllerTracksRouterHistoryAndCommands() {
+        let router = WindowRouter()
+        let controller = WindowCommandController()
+
+        controller.sync(router: router, sidebarCollapsed: false)
+        XCTAssertFalse(controller.canGoBack)
+        XCTAssertFalse(controller.canGoForward)
+        XCTAssertEqual(controller.activePage, .overview)
+        XCTAssertFalse(controller.sidebarCollapsed)
+
+        let initialRevision = router.navigationRevision
+        router.navigate(.accounts) {}
+        XCTAssertEqual(router.navigationRevision, initialRevision + 1)
+
+        controller.sync(router: router, sidebarCollapsed: true)
+        XCTAssertTrue(controller.canGoBack)
+        XCTAssertFalse(controller.canGoForward)
+        XCTAssertEqual(controller.activePage, .accounts)
+        XCTAssertTrue(controller.sidebarCollapsed)
+
+        router.move(backward: true)
+        controller.sync(router: router, sidebarCollapsed: true)
+        XCTAssertFalse(controller.canGoBack)
+        XCTAssertTrue(controller.canGoForward)
+        XCTAssertEqual(controller.activePage, .overview)
+
+        controller.send(.newTransaction)
+        let first = controller.request
+        controller.send(.newTransaction)
+        let second = controller.request
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(second?.command, .newTransaction)
+        XCTAssertTrue(WindowCommand.focusSearch.allowsAttachedSheet)
+        XCTAssertFalse(WindowCommand.navigate(.overview).allowsAttachedSheet)
+    }
+
     private func marketJob(sequence: Int, outcome: String) throws -> MarketJob {
         try JSONDecoder().decode(MarketJob.self, from: Data("""
             {"jobId":"market","phase":"done","outcome":"\(outcome)","sequence":\(sequence),
