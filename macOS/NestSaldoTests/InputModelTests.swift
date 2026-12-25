@@ -905,6 +905,73 @@ extension InputModelTests {
         XCTAssertEqual(notifications, 0)
     }
 
+    func testBundledSkillPackageLocateAndExport() throws {
+        XCTAssertEqual(BundledSkillPackage.parsedVersion(from: "nestsaldo-skill-3.0.29.zip"), "3.0.29")
+        XCTAssertNil(BundledSkillPackage.parsedVersion(from: "nestsaldo-skill-03.0.29.zip"))
+        XCTAssertNil(BundledSkillPackage.parsedVersion(from: "nestsaldo-skill-3.0.zip"))
+        XCTAssertNil(BundledSkillPackage.parsedVersion(from: "other-3.0.29.zip"))
+
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("nestsaldo-skill-test-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        XCTAssertNil(BundledSkillPackage.locate(in: temp))
+
+        let older = temp.appendingPathComponent("nestsaldo-skill-3.0.28.zip")
+        let newer = temp.appendingPathComponent("nestsaldo-skill-3.0.29.zip")
+        let empty = temp.appendingPathComponent("nestsaldo-skill-9.9.9.zip")
+        try Data("old-zip".utf8).write(to: older)
+        try Data("new-zip-bytes".utf8).write(to: newer)
+        try Data().write(to: empty)
+
+        let located = try XCTUnwrap(BundledSkillPackage.locate(in: temp))
+        XCTAssertEqual(located.version, "3.0.29")
+        XCTAssertEqual(located.filename, "nestsaldo-skill-3.0.29.zip")
+
+        let destination = temp.appendingPathComponent("exported.zip")
+        try Data("stale".utf8).write(to: destination)
+        try located.export(to: destination)
+        XCTAssertEqual(try Data(contentsOf: destination), Data("new-zip-bytes".utf8))
+    }
+
+    @MainActor
+    func testWindowCommandControllerTracksRouterHistoryAndCommands() {
+        let router = WindowRouter()
+        let controller = WindowCommandController()
+
+        controller.sync(router: router, sidebarCollapsed: false)
+        XCTAssertFalse(controller.canGoBack)
+        XCTAssertFalse(controller.canGoForward)
+        XCTAssertEqual(controller.activePage, .overview)
+        XCTAssertFalse(controller.sidebarCollapsed)
+
+        let initialRevision = router.navigationRevision
+        router.navigate(.accounts) {}
+        XCTAssertEqual(router.navigationRevision, initialRevision + 1)
+
+        controller.sync(router: router, sidebarCollapsed: true)
+        XCTAssertTrue(controller.canGoBack)
+        XCTAssertFalse(controller.canGoForward)
+        XCTAssertEqual(controller.activePage, .accounts)
+        XCTAssertTrue(controller.sidebarCollapsed)
+
+        router.move(backward: true)
+        controller.sync(router: router, sidebarCollapsed: true)
+        XCTAssertFalse(controller.canGoBack)
+        XCTAssertTrue(controller.canGoForward)
+        XCTAssertEqual(controller.activePage, .overview)
+
+        controller.send(.newTransaction)
+        let first = controller.request
+        controller.send(.newTransaction)
+        let second = controller.request
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(second?.command, .newTransaction)
+        XCTAssertTrue(WindowCommand.focusSearch.allowsAttachedSheet)
+        XCTAssertFalse(WindowCommand.navigate(.overview).allowsAttachedSheet)
+    }
+
     private func marketJob(sequence: Int, outcome: String) throws -> MarketJob {
         try JSONDecoder().decode(MarketJob.self, from: Data("""
             {"jobId":"market","phase":"done","outcome":"\(outcome)","sequence":\(sequence),

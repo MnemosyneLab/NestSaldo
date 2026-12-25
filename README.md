@@ -44,8 +44,10 @@
 - **Organize your directory.** Manage household members, institutions and
   account groups. Search institution icons by name or alias.
 - **Keep control of your data.** Core ledger work uses local SQLite and runs
-  without an account. Create and restore local backups, configure market data
-  sources and optionally connect a local MCP client.
+  without an account. Create and restore local backups, navigate workspaces with
+  native macOS menu commands and keyboard shortcuts (`⌘1`–`⌘0`, `⌘[`/`⌘]`,
+  `⌘N`, `⌘F`), configure market data sources and optionally connect a local MCP
+  client with standardized tools, prompts and read-only resources.
 
 <p align="center">
   <img src="docs/assets/screenshots/asset-flow.webp" width="100%" alt="Overview asset flow diagram tracing asset categories through institutions to individual accounts">
@@ -61,7 +63,9 @@ The release also includes the standalone NestSaldo Skill 3.0.28. See the
 [installation guide](docs/install.md) for checksum verification, first launch,
 and moving an existing ledger. You can also build from source below.
 
-Skill 3.0.29 and its Wealth Reports MCP tools are [unreleased](CHANGELOG.md#unreleased).
+Skill 3.0.29, in-app Skill ZIP export (**Settings → External MCP**), Wealth
+Reports MCP tools, and standardized MCP prompts and resources are
+[unreleased](CHANGELOG.md#unreleased).
 
 ## Build from source
 

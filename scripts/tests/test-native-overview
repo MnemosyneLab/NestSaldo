@@ -308,6 +308,7 @@ if [[ "$scope" == ledger-pointer ]]; then
 fi
 
 if [[ "$scope" == all || "$scope" == ledger-entry ]]; then
+    ui_test testWindowCommandsPreserveLedgerDraft complete light normal
     ui_test testLedgerActivityTypePickerKeepsSelectionAcrossSearchesAndOuterApply complete light normal
     ui_test testAccountOwnerPickerUpdatesTheAccountFormDraft complete light normal
     ui_test testLedgerListShowsAlignedColumnsAndCompactAmounts activity-page light normal

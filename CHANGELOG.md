@@ -23,6 +23,19 @@
   NestSaldo Skill routing/tool-map coverage, and add client format switching
   (Standard JSON, Claude Code JSON, Codex TOML) plus live status polling to
   Settings → External MCP.
+- Expose standardized MCP prompts (`net_worth_briefing`,
+  `monthly_close_review`, `data_health_triage`, `investment_return_review`, and
+  `reconcile_balances` in `read_write` mode) and read-only `nestsaldo://` JSON
+  resources and templates (`context`, `catalog`, `overview/current`,
+  `data-health/summary`, `wealth-reports/index`, `wealth-reports/{+id}`, and
+  `accounts/{id}`).
+- Bundle the matching NestSaldo Skill ZIP into `NestSaldo.app` during Xcode
+  builds and add one-click **Export Skill Package…** in **Settings → External
+  MCP**.
+- Add native macOS **File**, **Edit**, **View** and **Go** menu commands and
+  global keyboard shortcuts (`⌘1`–`⌘0`, `⌥⌘8`, `⌘[`/`⌘]`, `⌘N`, `⇧⌘R`,
+  `⇧⌘B`, `⌘F`, `⌘R`, `⌃⌘S`), and split oversized Swift view files into focused
+  modules.
 
 ## [2.1.0](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.1.0) · 2026-12-24
 

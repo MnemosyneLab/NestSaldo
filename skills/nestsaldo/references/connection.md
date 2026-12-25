@@ -139,6 +139,16 @@ Missing tools do not authorize filesystem/provider workarounds. Repository bundl
 Reconciliation sessions expose `reconciliation_session_read` in every permission
 mode, and `reconciliation_session_write` and `reconciliation_attestations` only with `read_write`. Follow [the session workflow](reconciliation-and-corrections.md#account-by-account-sessions-discover-support-first) with the actual session tool names.
 
+## Standardized prompts and resources
+
+The server also advertises standard MCP prompts (`prompts/list`, `prompts/get`) and read-only JSON resources (`resources/list`, `resources/read`, `resources/templates/list`):
+
+- **Prompts**: `net_worth_briefing`, `monthly_close_review`, `data_health_triage`, `investment_return_review`, and (in `read_write` mode only) `reconcile_balances`.
+- **Resources**: `nestsaldo://context`, `nestsaldo://catalog`, `nestsaldo://overview/current`, `nestsaldo://data-health/summary`, and `nestsaldo://wealth-reports/index`.
+- **Resource templates**: `nestsaldo://wealth-reports/{+id}` (latest saved report summary; accepts raw or percent-encoded period IDs) and `nestsaldo://accounts/{id}` (single account valuation summary).
+
+Resources contain no credentials, preserve exact decimal strings and point to the corresponding paged tools when full lists or evidence rows are needed.
+
 ## Result representation
 
 Successful payloads are in `structuredContent`. Errors retain readable text.

@@ -272,5 +272,29 @@ ownership rules.
 diagnostics and About. The app offers English, Simplified Chinese, Traditional
 Chinese and Japanese. Choose a locale or follow the system. Market data and
 loopback MCP are optional. MCP has separate service and client authorization
-controls, with read-only and read/write grants. For storage and archive steps,
-see [installation and maintenance](../install.md#back-up-and-restore).
+controls, with read-only and read/write grants, client configuration formats
+(Standard JSON, Claude Code JSON and Codex TOML), standardized MCP prompts
+and read-only JSON resources, and one-click export of the app's bundled
+matching Skill ZIP. For storage and archive steps, see
+[installation and maintenance](../install.md#back-up-and-restore).
+
+## Menu bar commands and keyboard shortcuts
+
+NestSaldo exposes native **File**, **Edit**, **View** and **Go** menu commands
+alongside toolbar controls (navigation and ledger commands are disabled while
+onboarding, busy operations or modal sheets are active):
+
+| Shortcut | Action |
+| --- | --- |
+| `⌘1` – `⌘5` | Overview, Ledger Activity, Accounts, Investment Assets, Tasks & checks |
+| `⌘6` – `⌘7` | Wealth reports, Wealth History |
+| `⌘8` / `⌥⌘8` | Asset Changes / Return analysis |
+| `⌘9` / `⌘0` | Directory / Data Maintenance |
+| `⌘,` | Settings |
+| `⌘[` / `⌘]` | Navigate back / forward |
+| `⌘N` | Record a new transaction in Ledger Activity |
+| `⇧⌘R` | Open Account Reconciliation |
+| `⇧⌘B` | Open Settings → Local Data for local backup |
+| `⌘F` | Focus the search field on the active screen |
+| `⌘R` | Refresh the active workspace |
+| `⌃⌘S` | Expand or collapse the sidebar |

@@ -16,6 +16,7 @@ final class WindowRouter: ObservableObject {
         item == .assetChanges ? lastAnalysis : item
     }
     @Published var settingsSection = PreferenceSection.general
+    @Published private(set) var navigationRevision = 0
     let invalidation = LedgerInvalidationCenter()
     private var history = NavigationHistory<NavigationVisit>()
 
@@ -56,6 +57,7 @@ final class WindowRouter: ObservableObject {
         let after = capture(page)
         history.update(before, then: after, same: { $0.target == $1.target })
         selection = page
+        navigationRevision &+= 1
     }
 
     func destination(backward: Bool) -> NavigationTarget? {
@@ -70,6 +72,7 @@ final class WindowRouter: ObservableObject {
         maintenanceNavigation.marketFocus = nil
         destination.restore()
         selection = destination.target.page
+        navigationRevision &+= 1
     }
 
     private func capture(_ page: SidebarPage) -> NavigationVisit {

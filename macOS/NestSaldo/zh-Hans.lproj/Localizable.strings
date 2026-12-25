@@ -520,6 +520,13 @@
 "catalog.mcp.operationStatus.failed" = "失败";
 "catalog.mcp.operationStatus.unknown" = "结果未确认，请检查数据";
 "catalog.mcp.operationStatus.pending" = "执行中";
+"catalog.mcp.skillTitle" = "NestSaldo Skill";
+"catalog.mcp.skillDescription" = "导出与当前应用版本匹配的 Skill 压缩包，用于导入 Claude Code、Codex、Cursor 或 Antigravity。";
+"catalog.mcp.exportSkill" = "导出 Skill 包…";
+"catalog.mcp.exportSkillSave" = "导出";
+"catalog.mcp.skillExported" = "已导出 %@";
+"catalog.mcp.skillExportFailed" = "无法导出 Skill 包。请检查目标文件夹后重试。";
+"catalog.mcp.skillUnavailable" = "当前构建未内置匹配的 Skill 包。";
 
 /* Settings preferences */
 "catalog.preferences.aboutDescription" = "一款以本地优先为理念、用于建立和维护个人或家庭资产负债表的财务桌面应用。";
@@ -1914,6 +1921,13 @@
 "navigation.forward" = "前进";
 "navigation.back.to" = "后退到%@";
 "navigation.forward.to" = "前进到%@";
+"navigation.menu.go" = "前往";
+"navigation.menu.newTransaction" = "新建记账…";
+"navigation.menu.reconcileAccounts" = "对账…";
+"navigation.menu.localBackup" = "本地备份…";
+"navigation.menu.find" = "查找…";
+"navigation.menu.refresh" = "刷新";
+"navigation.menu.appearance" = "外观";
 
 "onboarding.group.members" = "成员";
 "onboarding.group.ledger" = "账本设置";

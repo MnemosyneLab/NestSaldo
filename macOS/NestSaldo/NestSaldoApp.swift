@@ -8,7 +8,7 @@ struct NestSaldoApp: App {
     @AppStorage("language") private var language: AppLanguage = .system
     @AppStorage("appearance") private var appearance: AppAppearance = .system
     @StateObject private var preferences: WindowPreferences
-    @State private var settingsRequest = 0
+    @StateObject private var commands = WindowCommandController()
     private let paths: LedgerPaths?
 #if DEBUG
     private let testFixture: ComponentTestFixture?
@@ -27,7 +27,7 @@ struct NestSaldoApp: App {
         let isolatedQA = paths != nil && Self.isQABuild &&
             environment["NESTSALDO_DATABASE_PATH"] != nil && environment["NESTSALDO_SETTINGS_PATH"] != nil
         systemAppearanceForQA = isolatedQA
-            ? environment["NESTSALDO_QA_SYSTEM_APPEARANCE"].flatMap(AppAppearance.init(rawValue:)).flatMap(ApplicationAppearance.name)
+            ? environment["NESTSALDO_QA_SYSTEM_APPEARANCE"].flatMap(AppAppearance.init(rawValue:)).flatMap(MainWindowBridge.name)
             : nil
         increasedContrastForQA = isolatedQA && environment["NESTSALDO_QA_CONTRAST"] == "increased"
 #else
@@ -43,6 +43,13 @@ struct NestSaldoApp: App {
         let languageChoice = preferences.languageOverride ?? saved.flatMap { AppLanguage(rawValue: $0.language) }
             ?? preferences.setupLanguage ?? language
         let appearanceChoice = preferences.appearanceOverride ?? saved.flatMap { AppAppearance(rawValue: $0.appearance) } ?? appearance
+        let appearanceBinding = Binding(get: { appearanceChoice }, set: { value in
+            if let paths { preferences.shortcut(paths: paths, field: "appearance", value: value.rawValue) }
+            else if preferences.appearanceOverride != nil { preferences.appearanceOverride = value }
+            else { appearance = value }
+        })
+        let workspaceUnavailable = preferences.interactionBusy || preferences.setup != nil || (paths != nil && saved == nil)
+        let commandsDisabled = workspaceUnavailable || commands.hasAttachedSheet
         let calendar = LedgerCalendar(timeZone: preferences.ledgerTimeZone).calendar
         let basic = AppLocalization(AppLanguage.resolve(languageChoice, systemLocale: Locale.preferredLanguages.first ?? Locale.current.identifier))
             .withTimeZone(calendar.timeZone)
@@ -75,11 +82,7 @@ struct NestSaldoApp: App {
                             if let paths { preferences.shortcut(paths: paths, field: "language", value: value.rawValue) }
                             else if preferences.languageOverride != nil { preferences.languageOverride = value }
                             else { language = value }
-                        }), appearance: Binding(get: { appearanceChoice }, set: { value in
-                            if let paths { preferences.shortcut(paths: paths, field: "appearance", value: value.rawValue) }
-                            else if preferences.appearanceOverride != nil { preferences.appearanceOverride = value }
-                            else { appearance = value }
-                        }), paths: paths, strings: strings, settingsRequest: settingsRequest)
+                        }), appearance: appearanceBinding, paths: paths, strings: strings, commands: commands)
                         .id(paths)
                     }
                 }
@@ -101,8 +104,8 @@ struct NestSaldoApp: App {
                     .environment(\.calendar, calendar)
                     .environment(\.timeZone, calendar.timeZone)
                     .background {
-                        ApplicationAppearance(choice: appearanceChoice, inheritedForQA: systemAppearanceForQA,
-                                              increasedForQA: increasedContrastForQA)
+                        MainWindowBridge(commands: commands, choice: appearanceChoice,
+                                         inheritedForQA: systemAppearanceForQA, increasedForQA: increasedContrastForQA)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -118,9 +121,89 @@ struct NestSaldoApp: App {
                 }
             }
             CommandGroup(replacing: .appSettings) {
-                Button(strings.text(.settings) + "…") { settingsRequest += 1 }
+                Button(strings.text(.settings) + "…") { commands.send(.openSettings) }
                     .keyboardShortcut(",", modifiers: .command)
-                    .disabled(preferences.interactionBusy || preferences.setup != nil || (paths != nil && saved == nil))
+                    .disabled(commandsDisabled)
+            }
+            CommandGroup(after: .newItem) {
+                Button(strings.catalog("navigation.menu.newTransaction")) { commands.send(.newTransaction) }
+                    .keyboardShortcut("n", modifiers: .command)
+                    .disabled(commandsDisabled || paths == nil)
+                Button(strings.catalog("navigation.menu.reconcileAccounts")) { commands.send(.openReconciliation) }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(commandsDisabled || paths == nil)
+                Divider()
+                Button(strings.catalog("navigation.menu.localBackup")) { commands.send(.openLocalBackup) }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
+                    .disabled(commandsDisabled || paths == nil)
+            }
+            CommandGroup(after: .textEditing) {
+                Divider()
+                Button(strings.catalog("navigation.menu.find")) { commands.send(.focusSearch) }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .disabled(workspaceUnavailable)
+            }
+            CommandGroup(after: .sidebar) {
+                Button(strings.text(commands.sidebarCollapsed ? .expandSidebar : .collapseSidebar)) {
+                    commands.send(.toggleSidebar)
+                }
+                .keyboardShortcut("s", modifiers: [.command, .control])
+                .disabled(commandsDisabled)
+                Divider()
+                Button(strings.catalog("navigation.menu.refresh")) { commands.send(.refreshCurrentView) }
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(commandsDisabled || paths == nil)
+                Divider()
+                Picker(strings.catalog("navigation.menu.appearance"), selection: appearanceBinding) {
+                    ForEach(AppAppearance.allCases, id: \.self) { option in
+                        Text(strings.text(option.menuKey)).tag(option)
+                    }
+                }
+                .disabled(commandsDisabled || preferences.savingShortcut)
+            }
+            CommandMenu(strings.catalog("navigation.menu.go")) {
+                Button(strings.catalog("navigation.back")) { commands.send(.navigateBack) }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .disabled(commandsDisabled || !commands.canGoBack)
+                Button(strings.catalog("navigation.forward")) { commands.send(.navigateForward) }
+                    .keyboardShortcut("]", modifiers: .command)
+                    .disabled(commandsDisabled || !commands.canGoForward)
+                Divider()
+                Button(strings.text(.overview)) { commands.send(.navigate(.overview)) }
+                    .keyboardShortcut("1", modifiers: .command)
+                    .disabled(commandsDisabled)
+                Button(strings.text(.ledgerActivity)) { commands.send(.navigate(.transactions)) }
+                    .keyboardShortcut("2", modifiers: .command)
+                    .disabled(commandsDisabled)
+                Button(strings.text(.accounts)) { commands.send(.navigate(.accounts)) }
+                    .keyboardShortcut("3", modifiers: .command)
+                    .disabled(commandsDisabled)
+                Button(strings.text(.investmentAssets)) { commands.send(.navigate(.investments)) }
+                    .keyboardShortcut("4", modifiers: .command)
+                    .disabled(commandsDisabled)
+                Button(strings.text(.tasks)) { commands.send(.navigate(.reviews)) }
+                    .keyboardShortcut("5", modifiers: .command)
+                    .disabled(commandsDisabled)
+                Divider()
+                Button(strings.text(.wealthReports)) { commands.send(.navigate(.wealthReports)) }
+                    .keyboardShortcut("6", modifiers: .command)
+                    .disabled(commandsDisabled)
+                Button(strings.text(.wealthHistory)) { commands.send(.navigate(.assetHistory)) }
+                    .keyboardShortcut("7", modifiers: .command)
+                    .disabled(commandsDisabled)
+                Button(strings.text(.assetChanges)) { commands.send(.navigate(.assetChanges)) }
+                    .keyboardShortcut("8", modifiers: .command)
+                    .disabled(commandsDisabled)
+                Button(strings.text(.returnAnalysis)) { commands.send(.navigate(.returns)) }
+                    .keyboardShortcut("8", modifiers: [.command, .option])
+                    .disabled(commandsDisabled)
+                Divider()
+                Button(strings.text(.directory)) { commands.send(.navigate(.directory)) }
+                    .keyboardShortcut("9", modifiers: .command)
+                    .disabled(commandsDisabled)
+                Button(strings.text(.maintenance)) { commands.send(.navigate(.maintenance)) }
+                    .keyboardShortcut("0", modifiers: .command)
+                    .disabled(commandsDisabled)
             }
         }
         .defaultLaunchBehavior(.presented)
@@ -128,7 +211,8 @@ struct NestSaldoApp: App {
     }
 }
 
-private struct ApplicationAppearance: NSViewRepresentable {
+private struct MainWindowBridge: NSViewRepresentable {
+    let commands: WindowCommandController
     let choice: AppAppearance
     let inheritedForQA: NSAppearance.Name?
     let increasedForQA: Bool
@@ -143,9 +227,13 @@ private struct ApplicationAppearance: NSViewRepresentable {
         }
     }
 
-    func makeNSView(context: Context) -> AppearanceView { AppearanceView() }
+    func makeNSView(context: Context) -> WindowView {
+        let view = WindowView()
+        view.commands = commands
+        return view
+    }
 
-    func updateNSView(_ view: AppearanceView, context: Context) {
+    func updateNSView(_ view: WindowView, context: Context) {
         view.choice = choice
         view.inheritedForQA = inheritedForQA
         view.increasedForQA = increasedForQA
@@ -154,7 +242,8 @@ private struct ApplicationAppearance: NSViewRepresentable {
         view.scheduleUpdate()
     }
 
-    final class AppearanceView: NSView {
+    final class WindowView: NSView {
+        weak var commands: WindowCommandController?
         var choice = AppAppearance.system
         var inheritedForQA: NSAppearance.Name?
         var increasedForQA = false
@@ -166,7 +255,9 @@ private struct ApplicationAppearance: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let window, ProcessInfo.processInfo.environment["NESTSALDO_QA_WINDOW"] == nil {
+            guard let window else { return }
+            commands?.observeSheets(in: window)
+            if ProcessInfo.processInfo.environment["NESTSALDO_QA_WINDOW"] == nil {
                 let name = "NestSaldoMainWindow"
                 if window.frameAutosaveName != name {
                     window.setFrameUsingName(name)
@@ -186,7 +277,7 @@ private struct ApplicationAppearance: NSViewRepresentable {
             // SwiftUI owns the host window's appearance. Set the process preference
             // so the title bar, glass compositing and SwiftUI all inherit together.
             let app = NSApplication.shared
-            let requested = ApplicationAppearance.name(for: choice) ?? inheritedForQA
+            let requested = MainWindowBridge.name(for: choice) ?? inheritedForQA
             let name: NSAppearance.Name?
             if increasedForQA {
                 let base = requested ?? app.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])

@@ -520,6 +520,13 @@
 "catalog.mcp.operationStatus.pending" = "進行中";
 "catalog.mcp.operationStatus.succeeded" = "完了";
 "catalog.mcp.operationStatus.unknown" = "結果不明 — データを確認してください";
+"catalog.mcp.skillTitle" = "NestSaldo Skill";
+"catalog.mcp.skillDescription" = "このアプリバージョンに対応する Skill パッケージを書き出し、Claude Code、Codex、Cursor または Antigravity に取り込めます。";
+"catalog.mcp.exportSkill" = "Skill パッケージを書き出す…";
+"catalog.mcp.exportSkillSave" = "書き出す";
+"catalog.mcp.skillExported" = "%@ を書き出しました";
+"catalog.mcp.skillExportFailed" = "Skill パッケージを書き出せませんでした。保存先フォルダーを確認して再試行してください。";
+"catalog.mcp.skillUnavailable" = "このビルドには対応する Skill パッケージが同梱されていません。";
 
 /* Settings preferences */
 "catalog.preferences.aboutDescription" = "個人や世帯の貸借対照表を作成・管理する、ローカルファーストの家計管理デスクトップアプリです。";
@@ -1911,6 +1918,13 @@
 "navigation.forward" = "進む";
 "navigation.back.to" = "%@に戻る";
 "navigation.forward.to" = "%@に進む";
+"navigation.menu.go" = "移動";
+"navigation.menu.newTransaction" = "新規取引を記録…";
+"navigation.menu.reconcileAccounts" = "口座を照合…";
+"navigation.menu.localBackup" = "ローカルバックアップ…";
+"navigation.menu.find" = "検索…";
+"navigation.menu.refresh" = "更新";
+"navigation.menu.appearance" = "外観";
 
 "onboarding.group.members" = "メンバー";
 "onboarding.group.ledger" = "帳簿設定";

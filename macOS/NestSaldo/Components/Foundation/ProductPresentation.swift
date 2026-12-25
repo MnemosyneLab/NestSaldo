@@ -486,12 +486,17 @@ struct EntityIcon: View {
     }
 }
 
+extension Notification.Name {
+    static let nestsaldoFocusSearch = Notification.Name("com.mnemosynelab.nestsaldo.focusSearch")
+}
+
 struct InlineSearchField: View {
     let placeholder: String
     @Binding var text: String
     var clearLabel: String
     var accessibilityID: String
     @Environment(\.themePalette) private var palette
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(spacing: 7) {
@@ -501,6 +506,7 @@ struct InlineSearchField: View {
                 .accessibilityHidden(true)
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
+                .focused($isFocused)
                 .accessibilityIdentifier(accessibilityID)
             if !text.isEmpty {
                 Button { text = "" } label: {
@@ -521,6 +527,9 @@ struct InlineSearchField: View {
                 .strokeBorder(palette.panelBorder, lineWidth: palette.increasedContrast ? 1 : 0.5)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .nestsaldoFocusSearch)) { _ in
+            isFocused = true
         }
     }
 }

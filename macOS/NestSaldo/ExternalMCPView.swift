@@ -1,5 +1,73 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
+
+struct BundledSkillPackage: Equatable, Sendable {
+    static let filenamePrefix = "nestsaldo-skill-"
+    static let filenameSuffix = ".zip"
+
+    let version: String
+    let url: URL
+
+    var filename: String { Self.filenamePrefix + version + Self.filenameSuffix }
+
+    static func bundled(in bundle: Bundle = .main) -> Self? {
+        guard let resourceURL = bundle.resourceURL else { return nil }
+        return locate(in: resourceURL)
+    }
+
+    static func locate(in directory: URL, fileManager: FileManager = .default) -> Self? {
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else { return nil }
+
+        var candidates: [(parts: [Int], package: Self)] = []
+        for url in entries {
+            guard let version = parsedVersion(from: url.lastPathComponent),
+                  let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true,
+                  (values.fileSize ?? 0) > 0,
+                  let parts = versionParts(version) else {
+                continue
+            }
+            candidates.append((parts, Self(version: version, url: url)))
+        }
+        return candidates.max(by: { lhs, rhs in
+            for (a, b) in zip(lhs.parts, rhs.parts) where a != b { return a < b }
+            return lhs.package.filename < rhs.package.filename
+        })?.package
+    }
+
+    func export(to destination: URL) throws {
+        let data = try Data(contentsOf: url)
+        try data.write(to: destination, options: [.atomic])
+    }
+
+    static func parsedVersion(from filename: String) -> String? {
+        guard filename.hasPrefix(filenamePrefix), filename.hasSuffix(filenameSuffix) else { return nil }
+        let start = filename.index(filename.startIndex, offsetBy: filenamePrefix.count)
+        let end = filename.index(filename.endIndex, offsetBy: -filenameSuffix.count)
+        guard start < end else { return nil }
+        let candidate = String(filename[start..<end])
+        return versionParts(candidate) == nil ? nil : candidate
+    }
+
+    private static func versionParts(_ value: String) -> [Int]? {
+        let segments = value.split(separator: ".", omittingEmptySubsequences: false)
+        guard segments.count == 3 else { return nil }
+        var numbers: [Int] = []
+        numbers.reserveCapacity(3)
+        for segment in segments {
+            guard !segment.isEmpty, segment.allSatisfy(\.isASCII), segment.allSatisfy(\.isNumber) else { return nil }
+            if segment.count > 1 && segment.first == "0" { return nil }
+            guard let number = Int(segment) else { return nil }
+            numbers.append(number)
+        }
+        return numbers
+    }
+}
 
 enum ExternalMCPConfigFormat: String, CaseIterable, Hashable, Sendable {
     case standardJSON
@@ -111,15 +179,20 @@ struct SettingsMCPView: View {
     @State private var configuration: String?
     @State private var configFormat: ExternalMCPConfigFormat = .standardJSON
     @State private var copied = false
+    @State private var exportedSkillFile: String?
+    @State private var skillExportError = false
     @State private var busy = false
     @State private var generation = 0
     @State private var visible = false
+
+    private let bundledSkill = BundledSkillPackage.bundled()
 
     private enum Confirmation: String, Identifiable {
         case write, revoke, regenerate
         var id: Self { self }
     }
     private func t(_ key: String) -> String { strings.catalog("catalog.mcp." + key) }
+    private func tf(_ key: String, _ arg: String) -> String { strings.catalog("catalog.mcp." + key, arg) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -137,6 +210,7 @@ struct SettingsMCPView: View {
             } else {
                 ProgressView(t("loading"))
             }
+            skillPanel
             activityPanel
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -328,6 +402,67 @@ struct SettingsMCPView: View {
     private struct PollKey: Equatable {
         let generation: Int
         let foreground: Bool
+    }
+
+    private var skillPanel: some View {
+        SectionPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 8) {
+                    Text(t("skillTitle")).font(.headline)
+                    Spacer(minLength: 8)
+                    if let bundledSkill {
+                        StatusBadge(label: "v" + bundledSkill.version, symbol: "shippingbox", tone: .neutral)
+                            .accessibilityIdentifier("mcp-skill-version")
+                    }
+                }
+                Text(t("skillDescription"))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                if let bundledSkill {
+                    HStack(spacing: 10) {
+                        Button(t("exportSkill")) { exportSkill(bundledSkill) }
+                            .accessibilityIdentifier("mcp-export-skill")
+                            .disabled(busy)
+                        if let exportedSkillFile {
+                            StatusBadge(label: tf("skillExported", exportedSkillFile),
+                                        symbol: "checkmark.circle", tone: .success)
+                                .accessibilityIdentifier("mcp-skill-exported")
+                        }
+                    }
+                } else {
+                    Text(t("skillUnavailable"))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("mcp-skill-unavailable")
+                }
+                if skillExportError {
+                    InlineErrorBanner(message: t("skillExportFailed"))
+                        .accessibilityIdentifier("mcp-skill-export-error")
+                }
+            }
+        }
+    }
+
+    private func exportSkill(_ package: BundledSkillPackage) {
+        skillExportError = false
+        exportedSkillFile = nil
+        let panel = NSSavePanel()
+        panel.title = t("exportSkill")
+        panel.prompt = t("exportSkillSave")
+        panel.allowedContentTypes = [.zip]
+        panel.allowsOtherFileTypes = false
+        panel.isExtensionHidden = false
+        panel.nameFieldStringValue = package.filename
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        let accessed = destination.startAccessingSecurityScopedResource()
+        defer { if accessed { destination.stopAccessingSecurityScopedResource() } }
+        do {
+            try package.export(to: destination)
+            exportedSkillFile = destination.lastPathComponent
+        } catch {
+            skillExportError = true
+        }
     }
 
     private var activityPanel: some View {

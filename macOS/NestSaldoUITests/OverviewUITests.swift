@@ -2028,6 +2028,30 @@ final class OverviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testWindowCommandsPreserveLedgerDraft() throws {
+        let app = try runningApp()
+        defer { app.terminate() }
+        XCTAssertTrue(app.buttons["sidebar-accounts"].waitForExistence(timeout: 8))
+        app.typeKey("3", modifierFlags: .command)
+        XCTAssertTrue(app.scrollViews["accounts-list"].waitForExistence(timeout: 8))
+        app.typeKey("n", modifierFlags: .command)
+        let note = app.textFields["ledger-entry-note"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        note.click()
+        note.typeText("draft89")
+        for shortcut in ["1", "n", "["] {
+            app.typeKey(shortcut, modifierFlags: .command)
+            XCTAssertTrue(note.exists)
+            XCTAssertEqual(note.value as? String, "draft89")
+        }
+
+        app.buttons["ledger-entry-cancel"].click()
+        XCTAssertTrue(note.waitForNonExistence(timeout: 5))
+        app.typeKey("[", modifierFlags: .command)
+        XCTAssertTrue(app.scrollViews["accounts-list"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testLedgerClockDialWritesDateAndSeconds() throws {
         let app = try runningApp()
         defer { app.terminate() }

@@ -102,5 +102,71 @@ class PackageSkillTests(unittest.TestCase):
         self.assertIn("--fresh", result.stdout)
 
 
+class BundleSkillTests(unittest.TestCase):
+    BUNDLE_SCRIPT = Path(__file__).resolve().parents[1] / "build/bundle-skill"
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.source = self.root / "skills/nestsaldo"
+        (self.source / "agents").mkdir(parents=True)
+        (self.source / "assets").mkdir()
+        (self.source / "references").mkdir()
+        (self.source / "VERSION").write_text("3.0.29\n")
+        (self.source / "SKILL.md").write_text("# NestSaldo\n")
+        (self.source / "agents/openai.yaml").write_text("interface: {}\n")
+        (self.source / "assets/avatar.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        (self.source / "references/connection.md").write_text("Guide.\n")
+        (self.source / ".DS_Store").write_bytes(b"ignored")
+        self.resources = self.root / "Resources"
+
+    def run_bundle(self):
+        return subprocess.run(
+            [sys.executable, str(self.BUNDLE_SCRIPT), str(self.resources), "--source", str(self.source)],
+            cwd=self.root, text=True, capture_output=True,
+        )
+
+    def test_bundles_matching_skill_and_cleans_stale_versions(self):
+        self.resources.mkdir()
+        stale = self.resources / "nestsaldo-skill-3.0.28.zip"
+        stale.write_bytes(b"old")
+        unrelated = self.resources / "other.txt"
+        unrelated.write_text("keep")
+
+        result = self.run_bundle()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = self.resources / "nestsaldo-skill-3.0.29.zip"
+        self.assertEqual(result.stdout.strip(), str(output))
+        self.assertTrue(output.is_file())
+        self.assertFalse(stale.exists())
+        self.assertTrue(unrelated.is_file())
+        with zipfile.ZipFile(output) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(
+                {entry.filename: archive.read(entry) for entry in archive.infolist()},
+                {
+                    "nestsaldo/": b"",
+                    "nestsaldo/VERSION": b"3.0.29\n",
+                    "nestsaldo/SKILL.md": b"# NestSaldo\n",
+                    "nestsaldo/agents/openai.yaml": b"interface: {}\n",
+                    "nestsaldo/assets/avatar.png": b"\x89PNG\r\n\x1a\n",
+                    "nestsaldo/references/connection.md": b"Guide.\n",
+                },
+            )
+
+    def test_rejects_invalid_version_and_symlinks(self):
+        (self.source / "VERSION").write_text("3.0\n")
+        result = self.run_bundle()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("expected major.minor.patch", result.stderr)
+
+        (self.source / "VERSION").write_text("3.0.29\n")
+        (self.source / "references/link.md").symlink_to(self.source / "SKILL.md")
+        result = self.run_bundle()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("regular Skill file", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
