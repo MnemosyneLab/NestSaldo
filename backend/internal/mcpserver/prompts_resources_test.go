@@ -1,0 +1,237 @@
+package mcpserver
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/google/uuid"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func TestMCPPromptsDiscoveryAndModeGating(t *testing.T) {
+	t.Parallel()
+
+	t.Run("read_only", func(t *testing.T) {
+		t.Parallel()
+		s, _, _ := initializedFixture(t)
+		if _, err := s.Enable(ReadOnly); err != nil {
+			t.Fatal(err)
+		}
+		c := connect(t, s)
+
+		listed, err := c.ListPrompts(context.Background(), &mcp.ListPromptsParams{})
+		if err != nil {
+			t.Fatalf("ListPrompts: %v", err)
+		}
+		names := make([]string, 0, len(listed.Prompts))
+		for _, p := range listed.Prompts {
+			names = append(names, p.Name)
+		}
+		for _, want := range []string{"net_worth_briefing", "monthly_close_review", "data_health_triage", "investment_return_review"} {
+			if !slices.Contains(names, want) {
+				t.Fatalf("read_only missing prompt %q; got %v", want, names)
+			}
+		}
+		if slices.Contains(names, "reconcile_balances") {
+			t.Fatalf("read_only should not expose reconcile_balances prompt; got %v", names)
+		}
+
+		res, err := c.GetPrompt(context.Background(), &mcp.GetPromptParams{
+			Name:      "monthly_close_review",
+			Arguments: map[string]string{"period": "2026-11"},
+		})
+		if err != nil {
+			t.Fatalf("GetPrompt monthly_close_review: %v", err)
+		}
+		if len(res.Messages) != 1 {
+			t.Fatalf("expected 1 prompt message, got %d", len(res.Messages))
+		}
+		text := res.Messages[0].Content.(*mcp.TextContent).Text
+		if !strings.Contains(text, "2026-11") || !strings.Contains(text, "read_only") {
+			t.Fatalf("unexpected read_only monthly_close_review text: %s", text)
+		}
+
+		if _, err := c.GetPrompt(context.Background(), &mcp.GetPromptParams{
+			Name:      "net_worth_briefing",
+			Arguments: map[string]string{"asOfDate": "2026/11/01"},
+		}); err == nil {
+			t.Fatal("expected validation error for malformed asOfDate")
+		}
+		if _, err := c.GetPrompt(context.Background(), &mcp.GetPromptParams{
+			Name:      "net_worth_briefing",
+			Arguments: map[string]string{"currency": "US1"},
+		}); err == nil {
+			t.Fatal("expected validation error for malformed currency")
+		}
+		if _, err := c.GetPrompt(context.Background(), &mcp.GetPromptParams{
+			Name: "reconcile_balances",
+		}); err == nil {
+			t.Fatal("read_only should reject reconcile_balances prompt")
+		}
+	})
+
+	t.Run("read_write", func(t *testing.T) {
+		t.Parallel()
+		s, _, _ := initializedFixture(t)
+		if _, err := s.Enable(ReadWrite); err != nil {
+			t.Fatal(err)
+		}
+		c := connect(t, s)
+
+		listed, err := c.ListPrompts(context.Background(), &mcp.ListPromptsParams{})
+		if err != nil {
+			t.Fatalf("ListPrompts: %v", err)
+		}
+		names := make([]string, 0, len(listed.Prompts))
+		for _, p := range listed.Prompts {
+			names = append(names, p.Name)
+		}
+		if !slices.Contains(names, "reconcile_balances") {
+			t.Fatalf("read_write missing reconcile_balances prompt; got %v", names)
+		}
+
+		res, err := c.GetPrompt(context.Background(), &mcp.GetPromptParams{
+			Name:      "reconcile_balances",
+			Arguments: map[string]string{"asOfDate": "2026-12-01"},
+		})
+		if err != nil {
+			t.Fatalf("GetPrompt reconcile_balances: %v", err)
+		}
+		text := res.Messages[0].Content.(*mcp.TextContent).Text
+		if !strings.Contains(text, "2026-12-01") || !strings.Contains(text, "commit_plan") {
+			t.Fatalf("unexpected reconcile_balances prompt text: %s", text)
+		}
+
+		if _, err := c.GetPrompt(context.Background(), &mcp.GetPromptParams{
+			Name:      "reconcile_balances",
+			Arguments: map[string]string{"accountId": "not-a-uuid"},
+		}); err == nil {
+			t.Fatal("expected validation error for invalid accountId")
+		}
+	})
+}
+
+func TestMCPResourcesAndTemplates(t *testing.T) {
+	t.Parallel()
+	s, app, _ := initializedFixture(t)
+	members, err := app.ListMembers(context.Background(), false)
+	if err != nil || len(members) == 0 {
+		t.Fatalf("ListMembers: %v", err)
+	}
+	created, err := app.CreateAccount(context.Background(), application.AccountInput{
+		Name:              "Checking Resource Account",
+		AccountType:       "bank_account",
+		BalanceSheetRole:  "asset",
+		TrackingMode:      "balance",
+		DefaultCurrency:   "USD",
+		InitialAmount:     "100",
+		IncludeInNetWorth: true,
+		Ownership:         []domain.OwnershipShare{{MemberID: members[0].ID, ShareBPS: domain.TotalOwnershipBPS}},
+	})
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+
+	if _, err := s.Enable(ReadOnly); err != nil {
+		t.Fatal(err)
+	}
+	c := connect(t, s)
+
+	listed, err := c.ListResources(context.Background(), &mcp.ListResourcesParams{})
+	if err != nil {
+		t.Fatalf("ListResources: %v", err)
+	}
+	uris := make([]string, 0, len(listed.Resources))
+	for _, r := range listed.Resources {
+		uris = append(uris, r.URI)
+	}
+	for _, want := range []string{
+		resourceURIContext,
+		resourceURICatalog,
+		resourceURIOverviewCurrent,
+		resourceURIDataHealth,
+		resourceURIWealthReportsIdx,
+	} {
+		if !slices.Contains(uris, want) {
+			t.Fatalf("ListResources missing %q; got %v", want, uris)
+		}
+	}
+
+	templates, err := c.ListResourceTemplates(context.Background(), &mcp.ListResourceTemplatesParams{})
+	if err != nil {
+		t.Fatalf("ListResourceTemplates: %v", err)
+	}
+	templateURIs := make([]string, 0, len(templates.ResourceTemplates))
+	for _, tmpl := range templates.ResourceTemplates {
+		templateURIs = append(templateURIs, tmpl.URITemplate)
+	}
+	for _, want := range []string{resourceTemplateWealthRep, resourceTemplateAccount} {
+		if !slices.Contains(templateURIs, want) {
+			t.Fatalf("ListResourceTemplates missing %q; got %v", want, templateURIs)
+		}
+	}
+
+	readJSON := func(uri string) map[string]any {
+		t.Helper()
+		res, err := c.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: uri})
+		if err != nil {
+			t.Fatalf("ReadResource(%s): %v", uri, err)
+		}
+		if len(res.Contents) != 1 || res.Contents[0].MIMEType != resourceJSONMIME {
+			t.Fatalf("unexpected resource contents for %s: %+v", uri, res.Contents)
+		}
+		cfg, _ := s.Connection()
+		if cfg.Token != "" && strings.Contains(res.Contents[0].Text, cfg.Token) {
+			t.Fatalf("resource %s leaked auth token", uri)
+		}
+		var out map[string]any
+		if err := jsoncodec.Unmarshal([]byte(res.Contents[0].Text), &out); err != nil {
+			t.Fatalf("unmarshal resource %s: %v", uri, err)
+		}
+		return out
+	}
+
+	ctxObj := readJSON(resourceURIContext)
+	if ctxObj["mode"] != ReadOnly || ctxObj["appVersion"] == "" {
+		t.Fatalf("unexpected context resource: %+v", ctxObj)
+	}
+	catObj := readJSON(resourceURICatalog)
+	if _, ok := catObj["accountTypes"]; !ok {
+		t.Fatalf("unexpected catalog resource keys: %+v", catObj)
+	}
+	ovObj := readJSON(resourceURIOverviewCurrent)
+	if ovObj["currency"] != "USD" || ovObj["totalsScope"] != "household_default" {
+		t.Fatalf("unexpected overview resource: %+v", ovObj)
+	}
+	healthObj := readJSON(resourceURIDataHealth)
+	if healthObj["detailTool"] != "scan_data_health" {
+		t.Fatalf("unexpected data health resource: %+v", healthObj)
+	}
+	reportsObj := readJSON(resourceURIWealthReportsIdx)
+	if reportsObj["detailTool"] != "list_wealth_reports" {
+		t.Fatalf("unexpected wealth reports index resource: %+v", reportsObj)
+	}
+
+	acctURI := "nestsaldo://accounts/" + created.Account.ID.String()
+	acctObj := readJSON(acctURI)
+	acctMeta := acctObj["account"].(map[string]any)
+	if acctMeta["name"] != "Checking Resource Account" {
+		t.Fatalf("unexpected account resource: %+v", acctObj)
+	}
+
+	for _, missingURI := range []string{
+		"nestsaldo://accounts/" + uuid.NewString(),
+		"nestsaldo://accounts/not-a-uuid",
+		"nestsaldo://wealth-reports/nonexistent-period",
+		"nestsaldo://wealth-reports/bad/slash",
+	} {
+		if _, err := c.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: missingURI}); err == nil {
+			t.Fatalf("expected error reading missing resource %s", missingURI)
+		}
+	}
+}

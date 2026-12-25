@@ -291,6 +291,7 @@ func (s *Service) buildToolSet(mode string, external bool) *toolSet {
 	s.dataHealthTools(server, mode)
 	s.marketDataTools(server, mode)
 	if mode != ReadWrite {
+		s.registerPromptsAndResources(server, mode)
 		return server
 	}
 	s.ledgerTools(server)
@@ -323,5 +324,6 @@ func (s *Service) buildToolSet(mode string, external bool) *toolSet {
 	writeTool(s, server, "archive_instrument", "Archive or restore an instrument under existing holding rules.", func(ctx context.Context, in ArchiveInput) (any, error) {
 		return done(instruments.ArchiveInstrument(ctx, in.ID, in.Archived))
 	})
+	s.registerPromptsAndResources(server, mode)
 	return server
 }
