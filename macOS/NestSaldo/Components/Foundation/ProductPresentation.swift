@@ -486,6 +486,10 @@ struct EntityIcon: View {
     }
 }
 
+extension Notification.Name {
+    static let nestsaldoFocusSearch = Notification.Name("com.mnemosynelab.nestsaldo.focusSearch")
+}
+
 struct InlineSearchField: View {
     let placeholder: String
     @Binding var text: String

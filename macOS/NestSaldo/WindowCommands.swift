@@ -2,10 +2,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-extension Notification.Name {
-    static let nestsaldoFocusSearch = Notification.Name("com.mnemosynelab.nestsaldo.focusSearch")
-}
-
 enum WindowCommand: Equatable {
     case navigate(SidebarPage)
     case navigateBack
