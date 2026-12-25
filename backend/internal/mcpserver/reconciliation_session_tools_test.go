@@ -108,7 +108,7 @@ func TestReconciliationSessionHTTPWorkflowBothCorrectionRoutes(t *testing.T) {
 	if original["completedAt"] != v["completedAt"] {
 		t.Fatal("completed evidence changed")
 	}
-	refused, err := c.CallTool(t.Context(), &mcp.CallToolParams{Name: "preview_reconciliation_session", Arguments: map[string]any{"action": "check", "sessionId": id, "expectedRevision": v["revision"]}})
+	refused, err := c.CallTool(t.Context(), &mcp.CallToolParams{Name: "preview_reconciliation_session", Arguments: map[string]any{"action": "check", "sessionId": id, "expectedRevision": v["revision"], "accountId": fx.checking, "itemId": item["id"], "financialRevision": item["financialRevision"], "outcome": "skipped", "note": "after finish"}})
 	if err != nil || !refused.IsError {
 		t.Fatalf("completed session check: %+v %v", refused, err)
 	}

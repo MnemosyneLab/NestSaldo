@@ -172,7 +172,7 @@ func inferSchema[T any](supplied any) (*jsonschema.Schema, error) {
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	return jsonschema.ForType(t, &jsonschema.ForOptions{TypeSchemas: patchTypeSchemas()})
+	return jsonschema.ForType(t, &jsonschema.ForOptions{TypeSchemas: PatchTypeSchemas()})
 }
 
 func clone(d Definition) Definition {

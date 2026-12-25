@@ -26,10 +26,11 @@ class PackageSkillTests(unittest.TestCase):
         self.git("config", "user.email", "packaging-test@example.invalid")
         self.skill = self.root / "skills/nestsaldo"
         (self.skill / "agents").mkdir(parents=True)
+        (self.skill / "assets").mkdir()
         (self.skill / "references").mkdir()
         (self.skill / "agents/openai.yaml").write_text("interface: {}\n")
         (self.skill / "references/usage.md").write_text("Tracked reference.\n")
-        (self.skill / "references/avatar.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\xff")
+        (self.skill / "assets/avatar.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\xff")
         (self.root / ".mcp.json").write_text("{}\n")
         self.env = os.environ.copy()
         tools = self.root / "tools"
@@ -70,8 +71,8 @@ class PackageSkillTests(unittest.TestCase):
                     "nestsaldo/VERSION": (version + "\n").encode(),
                     "nestsaldo/SKILL.md": content.encode(),
                     "nestsaldo/agents/openai.yaml": b"interface: {}\n",
+                    "nestsaldo/assets/avatar.png": b"\x89PNG\r\n\x1a\n\x00\xff",
                     "nestsaldo/references/usage.md": b"Tracked reference.\n",
-                    "nestsaldo/references/avatar.png": b"\x89PNG\r\n\x1a\n\x00\xff",
                 },
             )
         self.assertFalse((self.root / ".build").exists())

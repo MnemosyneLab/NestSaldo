@@ -56,7 +56,8 @@ func (p *PatchString) UnmarshalJSON(data []byte) error {
 	return jsoncodec.Unmarshal(data, &p.value)
 }
 
-func patchTypeSchemas() map[reflect.Type]*jsonschema.Schema {
+// PatchTypeSchemas provides custom JSON schemas for patch types (such as PatchString).
+func PatchTypeSchemas() map[reflect.Type]*jsonschema.Schema {
 	return map[reflect.Type]*jsonschema.Schema{
 		reflect.TypeFor[PatchString](): {
 			AnyOf: []*jsonschema.Schema{{Type: "string"}, {Type: "null"}},

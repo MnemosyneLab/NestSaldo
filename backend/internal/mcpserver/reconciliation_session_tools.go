@@ -21,7 +21,7 @@ import (
 
 type ReconciliationReadInput struct {
 	SessionID string `json:"sessionId,omitempty"`
-	Section   string `json:"section,omitempty" jsonschema:"accounts, items, links, or attempts; attempts requires accountId and itemId"`
+	Section   string `json:"section,omitempty" jsonschema:"accounts, items, changes, links, or attempts; attempts requires accountId and itemId"`
 	AccountID string `json:"accountId,omitempty"`
 	ItemID    string `json:"itemId,omitempty"`
 	Status    string `json:"status,omitempty"`
@@ -30,6 +30,30 @@ type ReconciliationReadInput struct {
 	Sort      string `json:"sort,omitempty" jsonschema:"asc or desc; default desc for sessions, asc for detail"`
 	Cursor    string `json:"cursor,omitempty"`
 	Limit     int    `json:"limit,omitempty" jsonschema:"Default 25; maximum 100"`
+}
+type ReconciliationSessionListInput struct {
+	AccountID string `json:"accountId,omitempty"`
+	Status    string `json:"status,omitempty" jsonschema:"Optional session status: in_progress, paused or completed"`
+	From      string `json:"from,omitempty" jsonschema:"Inclusive started civil date (YYYY-MM-DD) in the ledger timezone"`
+	To        string `json:"to,omitempty" jsonschema:"Inclusive started civil date (YYYY-MM-DD) in the ledger timezone"`
+	Sort      string `json:"sort,omitempty" jsonschema:"asc or desc (default desc)"`
+	Cursor    string `json:"cursor,omitempty"`
+	Limit     int    `json:"limit,omitempty" jsonschema:"Default 25; maximum 100"`
+}
+type ReconciliationSessionPageInput struct {
+	SessionID string `json:"sessionId" jsonschema:"Committed reconciliation session UUID"`
+	Section   string `json:"section" jsonschema:"accounts, items, changes, links or attempts; attempts requires accountId and itemId"`
+	AccountID string `json:"accountId,omitempty"`
+	ItemID    string `json:"itemId,omitempty"`
+	Status    string `json:"status,omitempty" jsonschema:"Optional item outcome filter (pending, confirmed, skipped, unresolved)"`
+	Sort      string `json:"sort,omitempty" jsonschema:"asc or desc (default asc)"`
+	Cursor    string `json:"cursor,omitempty"`
+	Limit     int    `json:"limit,omitempty" jsonschema:"Default 25; maximum 100"`
+}
+type ReconciliationItemInput struct {
+	SessionID string `json:"sessionId" jsonschema:"Committed reconciliation session UUID"`
+	AccountID string `json:"accountId" jsonschema:"Account UUID in this session"`
+	ItemID    string `json:"itemId" jsonschema:"Check item ID (e.g. balance, cash:USD, scope or holding/product item ID)"`
 }
 type ReconciliationSessionInput struct {
 	ID        string `json:"id" jsonschema:"Committed reconciliation session UUID"`
@@ -126,7 +150,12 @@ func pageReconciliation(in ReconciliationReadInput, items []any, revision int64,
 	return result, nil
 }
 func (s *Service) reconciliationSessionTools(server *toolSet, mode string) {
-	readTool(server, "list_reconciliation_sessions", "Bounded reconciliation history and in-progress sessions. Filter status, accountId and started civil date from/to; sort asc/desc. Default 25, max 100, stable content-bound cursor with stale_cursor on change.", s.listReconciliationSessions)
+	readTool(server, "list_reconciliation_sessions", "Bounded reconciliation history and in-progress sessions. Filter status, accountId and started civil date from/to; sort asc/desc. Default 25, max 100, stable content-bound cursor with stale_cursor on change.", func(ctx context.Context, in ReconciliationSessionListInput) (any, error) {
+		return s.listReconciliationSessions(ctx, ReconciliationReadInput{
+			AccountID: in.AccountID, Status: in.Status, From: in.From, To: in.To,
+			Sort: in.Sort, Cursor: in.Cursor, Limit: in.Limit,
+		})
+	}, reconciliationSessionListSchema())
 	readTool(server, "get_reconciliation_session", "Read a reconciliation header, session-wide outcome counts and the first compact item page. Follow itemPage.page.nextCursor with get_read_page. Use get_reconciliation_session_page for accounts, changes, links and attempts, or get_reconciliation_item for full reviewed facts. Completed records remain immutable and recheck status is separate.", func(ctx context.Context, in ReconciliationSessionInput) (any, error) {
 		session, err := s.app.GetReconciliationSession(ctx, in.ID)
 		if err != nil {
@@ -148,8 +177,13 @@ func (s *Service) reconciliationSessionTools(server *toolSet, mode string) {
 		}
 		return project(page)
 	})
-	readTool(server, "get_reconciliation_session_page", "Page a reconciliation session's accounts, items, changes, links or attempts. changes are those since the prior successful check, including backdated entries, with recorded and effective times. Needs sessionId and section; filter by accountId and item status; attempts also needs accountId and itemId. Item rows omit full detail: get_reconciliation_item returns single-point evidence. Links keep the exact reviewed-before and committed-after evidence. Cursors are bound to the session revision; stale_cursor means restart that traversal.", s.reconciliationSessionPage)
-	readTool(server, "get_reconciliation_item", "Read one complete saved/working check point including product terms, exact values, source precision and reviewed financial revision. Liability values and references use debt basis: negative card debt is an overpayment. Attempts are separate pageable evidence with attemptCount, never silently truncated.", func(ctx context.Context, in ReconciliationReadInput) (any, error) {
+	readTool(server, "get_reconciliation_session_page", "Page a reconciliation session's accounts, items, changes, links or attempts. changes are those since the prior successful check, including backdated entries, with recorded and effective times. Needs sessionId and section; filter by accountId and item status; attempts also needs accountId and itemId. Item rows omit full detail: get_reconciliation_item returns single-point evidence. Links keep the exact reviewed-before and committed-after evidence. Cursors are bound to the session revision; stale_cursor means restart that traversal.", func(ctx context.Context, in ReconciliationSessionPageInput) (any, error) {
+		return s.reconciliationSessionPage(ctx, ReconciliationReadInput{
+			SessionID: in.SessionID, Section: in.Section, AccountID: in.AccountID,
+			ItemID: in.ItemID, Status: in.Status, Sort: in.Sort, Cursor: in.Cursor, Limit: in.Limit,
+		})
+	}, reconciliationSessionPageSchema())
+	readTool(server, "get_reconciliation_item", "Read one complete saved/working check point including product terms, exact values, source precision and reviewed financial revision. Liability values and references use debt basis: negative card debt is an overpayment. Attempts are separate pageable evidence with attemptCount, never silently truncated.", func(ctx context.Context, in ReconciliationItemInput) (any, error) {
 		v, e := s.app.GetReconciliationSession(ctx, in.SessionID)
 		if e != nil {
 			return nil, e
@@ -427,6 +461,32 @@ func reconciliationItemRows(session domain.ReconciliationSession, in Reconciliat
 	return rows
 }
 
+func reconciliationSessionListSchema() *jsonschema.Schema {
+	schema, err := jsonschema.For[ReconciliationSessionListInput](nil)
+	if err != nil {
+		panic(err)
+	}
+	setSchemaEnum(schema.Properties["status"], []string{"in_progress", "paused", "completed"})
+	setSchemaEnum(schema.Properties["sort"], []string{"asc", "desc"})
+	return schema
+}
+
+func reconciliationSessionPageSchema() *jsonschema.Schema {
+	schema, err := jsonschema.For[ReconciliationSessionPageInput](nil)
+	if err != nil {
+		panic(err)
+	}
+	setSchemaEnum(schema.Properties["section"], []string{"accounts", "items", "changes", "links", "attempts"})
+	setSchemaEnum(schema.Properties["status"], []string{"pending", "confirmed", "skipped", "unresolved"})
+	setSchemaEnum(schema.Properties["sort"], []string{"asc", "desc"})
+	schema.If = &jsonschema.Schema{
+		Properties: map[string]*jsonschema.Schema{"section": {Enum: []any{"attempts"}}},
+		Required:   []string{"section"},
+	}
+	schema.Then = &jsonschema.Schema{Required: []string{"accountId", "itemId"}}
+	return schema
+}
+
 // Keep persisted source JSON stable for existing plans and receipts. Only the
 // request schema relaxes reference presence; omitted text decodes to empty.
 func reconciliationActionSchema() *jsonschema.Schema {
@@ -434,8 +494,18 @@ func reconciliationActionSchema() *jsonschema.Schema {
 	if err != nil {
 		panic(err)
 	}
+	delete(schema.Properties, "scopeReviewed")
+	setSchemaEnum(schema.Properties["action"], []string{"start", "pause", "resume", "check", "finish"})
+	setSchemaEnum(schema.Properties["outcome"], []string{"confirmed", "skipped", "unresolved", "pending"})
 	source := schema.Properties["source"]
 	source.Required = slices.DeleteFunc(source.Required, func(field string) bool { return field == "reference" })
 	source.Properties["reference"].Description = "Optional statement or source reference; leave absent when unknown"
+	schema.OneOf = []*jsonschema.Schema{
+		{Properties: map[string]*jsonschema.Schema{"action": {Enum: []any{"start"}}}, Required: []string{"action"}},
+		{Properties: map[string]*jsonschema.Schema{"action": {Enum: []any{"pause"}}}, Required: []string{"action", "sessionId", "expectedRevision"}},
+		{Properties: map[string]*jsonschema.Schema{"action": {Enum: []any{"resume"}}}, Required: []string{"action", "sessionId", "expectedRevision"}},
+		{Properties: map[string]*jsonschema.Schema{"action": {Enum: []any{"finish"}}}, Required: []string{"action", "sessionId", "expectedRevision"}},
+		{Properties: map[string]*jsonschema.Schema{"action": {Enum: []any{"check"}}}, Required: []string{"action", "sessionId", "expectedRevision", "accountId", "itemId", "financialRevision", "outcome"}},
+	}
 	return schema
 }

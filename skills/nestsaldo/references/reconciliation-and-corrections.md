@@ -106,8 +106,14 @@ Only explicitly confirmed scope and required points at current financial
 revisions advance an account's last-success time. A partial session must be
 reported with pending/skipped/unresolved counts, never as all passed.
 
-1. `preview_reconciliation_session` action start, then `commit_plan`.
+1. Check existing sessions with `list_reconciliation_sessions`, or call `preview_reconciliation_session` action start, then `commit_plan`.
    Omit accountIds only when the user's intent covers every active account.
+
+<!-- example: session-list -->
+```json
+{"status":"in_progress","sort":"desc","limit":25}
+```
+
 2. Read the header and first compact item page with `get_reconciliation_session`
    (`id` and optional `accountId`). Follow `itemPage.page.nextCursor` with
    `get_read_page`; get account rows through `get_reconciliation_session_page`. Each row supplies business
@@ -115,6 +121,11 @@ reported with pending/skipped/unresolved counts, never as all passed.
    single-point evidence and product terms; page section attempts for its prior
    checks. Page section changes for recorded-order facts since prior success;
    section links is the explicitly linked subset, never inferred from time.
+
+<!-- example: session-item -->
+```json
+{"sessionId":"${sessionId}","accountId":"${accountId}","itemId":"${itemId}"}
+```
 3. If different, ask whether the user wants an audited direct correction or a
    missing real transaction. Keep the preview, then `commit_plan`.
    Attach `reconciliationLink` from the selected current session/account/item

@@ -495,6 +495,10 @@
 "catalog.mcp.readHelp" = "允许查询基础资料、当前估值、活动历史及已收盘日期的期间分析，不能修改数据。";
 "catalog.mcp.secretHelp" = "配置包含访问凭据，复制到本地 Agent 即可，请勿分享。";
 "catalog.mcp.connectionLabel" = "MCP 连接配置";
+"catalog.mcp.configurationFormat" = "客户端格式";
+"catalog.mcp.format.standard" = "标准 JSON（Cursor / Antigravity）";
+"catalog.mcp.format.claudeCode" = "Claude Code JSON";
+"catalog.mcp.format.codex" = "Codex TOML";
 "catalog.mcp.configurationExpanded" = "已展开";
 "catalog.mcp.configurationCollapsed" = "已折叠";
 "catalog.mcp.copy" = "复制配置";

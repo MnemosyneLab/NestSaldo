@@ -118,7 +118,51 @@ func TestUnknownDiscriminatorDiagnostic(t *testing.T) {
 	jsoncodec.Unmarshal([]byte(`{"type":"object","oneOf":[{"properties":{"kind":{"enum":["a"]}},"required":["kind"]},{"required":["other"]}]}`), &s)
 	jsoncodec.Unmarshal([]byte(`{"kind":"PRIVATE"}`), &v)
 	var e ArgumentError
-	if !errors.As(argumentError(s, v), &e) || e.Rule != "one_of" {
+	if !errors.As(argumentError(s, v), &e) || e.Rule != "one_of" || !strings.Contains(e.Message(), "one_of") {
 		t.Fatalf("guessed partial union: %+v", e)
 	}
 }
+
+func TestUnexpectedFieldAndMinPropertiesDiagnostics(t *testing.T) {
+	t.Run("additionalProperties false lists schema fields", func(t *testing.T) {
+		var s, v any
+		jsoncodec.Unmarshal([]byte(`{"type":"object","properties":{"accountId":{"type":"string"},"amount":{"type":"string"}},"additionalProperties":false}`), &s)
+		jsoncodec.Unmarshal([]byte(`{"accountId":"a","PRIVATE_KEY":"PRIVATE_VAL"}`), &v)
+		var e ArgumentError
+		if !errors.As(argumentError(s, v), &e) || e.Rule != "unexpected_field" {
+			t.Fatalf("got %+v", e)
+		}
+		if strings.Join(e.Expected, ",") != "accountId,amount" {
+			t.Fatalf("expected allowed fields, got %+v", e.Expected)
+		}
+		if strings.Contains(e.Message(), "PRIVATE") || !strings.Contains(e.Message(), "Allowed fields: accountId, amount") {
+			t.Fatalf("unexpected message: %s", e.Message())
+		}
+	})
+	t.Run("propertyNames pattern expands alternation fields", func(t *testing.T) {
+		var s, v any
+		jsoncodec.Unmarshal([]byte(`{"type":"object","propertyNames":{"pattern":"^(?:kind|note|effective(?:At|Local(?:Date|Time)))$"}}`), &s)
+		jsoncodec.Unmarshal([]byte(`{"kind":"trade","PRIVATE":"x"}`), &v)
+		var e ArgumentError
+		if !errors.As(argumentError(s, v), &e) || e.Rule != "unexpected_field" {
+			t.Fatalf("got %+v", e)
+		}
+		want := "effectiveAt,effectiveLocalDate,effectiveLocalTime,kind,note"
+		if strings.Join(e.Expected, ",") != want {
+			t.Fatalf("got %v, want %s", e.Expected, want)
+		}
+	})
+	t.Run("minProperties reports constraint", func(t *testing.T) {
+		var s, v any
+		jsoncodec.Unmarshal([]byte(`{"type":"object","properties":{"changes":{"type":"object","minProperties":1,"properties":{"name":{"type":"string"}}}},"required":["changes"]}`), &s)
+		jsoncodec.Unmarshal([]byte(`{"changes":{}}`), &v)
+		var e ArgumentError
+		if !errors.As(argumentError(s, v), &e) || e.Field != "changes" || e.Rule != "minProperties" || strings.Join(e.Expected, ",") != "1" {
+			t.Fatalf("got %+v", e)
+		}
+		if !strings.Contains(e.Message(), "at least 1 property") {
+			t.Fatalf("message = %s", e.Message())
+		}
+	})
+}
+

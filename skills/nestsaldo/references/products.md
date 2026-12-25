@@ -1,7 +1,6 @@
 # Read managed deposits and history
 
 <!-- shared-recipes:start -->
-<!-- Generated from internal/agentguidance/recipes.json; update that source. -->
 ### Shared recipe: products
 
 A managed deposit or locked product is a contract with cash, maturity and settlement terms. Read its contract, operations and actual cash. Maturity, due_unconfirmed and forecast interest are not received money. Do not double-count product value in account cash. Product rollups and their detailed holdings are overlapping evidence. Ordinary trade, quote and reconciliation tools do not replace managed-product operations.

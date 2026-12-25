@@ -556,6 +556,43 @@ extension InputModelTests {
         XCTAssertNotNil(observer.observe(1, paths: paths))
     }
 
+    func testExternalMCPConfigurationFormatterOutputsClientFormats() throws {
+        let standard = """
+            {
+              "mcpServers": {
+                "nestsaldo": {
+                  "url": "http://127.0.0.1:41234/mcp",
+                  "headers": {
+                    "Authorization": "Bearer synthetic-token"
+                  }
+                }
+              }
+            }
+            """
+        XCTAssertEqual(ExternalMCPConfigurationFormatter.format(standard, as: .standardJSON), standard)
+
+        let claude = ExternalMCPConfigurationFormatter.format(standard, as: .claudeCodeJSON)
+        let claudeData = try XCTUnwrap(claude.data(using: .utf8))
+        let claudeObj = try XCTUnwrap(JSONSerialization.jsonObject(with: claudeData) as? [String: Any])
+        let servers = try XCTUnwrap(claudeObj["mcpServers"] as? [String: Any])
+        let nestsaldo = try XCTUnwrap(servers["nestsaldo"] as? [String: Any])
+        XCTAssertEqual(nestsaldo["type"] as? String, "http")
+        XCTAssertEqual(nestsaldo["url"] as? String, "http://127.0.0.1:41234/mcp")
+        XCTAssertEqual((nestsaldo["headers"] as? [String: String])?["Authorization"], "Bearer synthetic-token")
+
+        let codex = ExternalMCPConfigurationFormatter.format(standard, as: .codexTOML)
+        XCTAssertEqual(
+            codex,
+            """
+            [mcp_servers.nestsaldo]
+            url = "http://127.0.0.1:41234/mcp"
+            http_headers = { Authorization = "Bearer synthetic-token" }
+            """
+        )
+
+        XCTAssertEqual(ExternalMCPConfigurationFormatter.format("not-json", as: .codexTOML), "not-json")
+    }
+
     func testInvalidationMatchesOnlyItsLedgerAndReadScope() throws {
         let first = try XCTUnwrap(LedgerPaths(environment: [
             "NESTSALDO_DATABASE_PATH": "/synthetic/a.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/a.json"

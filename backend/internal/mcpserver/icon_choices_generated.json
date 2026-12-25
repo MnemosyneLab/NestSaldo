@@ -6071,11 +6071,15 @@
   },
   {
     "iconKey": "member-avatar-01",
-    "label": "Avatar 01",
+    "label": "Avatar 01 (Baby with curl)",
     "category": "avatar",
     "aliases": [
       "头像 01",
-      "頭像 01"
+      "頭像 01",
+      "婴儿",
+      "宝宝",
+      "嬰兒",
+      "寶寶"
     ],
     "kinds": [
       "member"
@@ -6083,11 +6087,13 @@
   },
   {
     "iconKey": "member-avatar-02",
-    "label": "Avatar 02",
+    "label": "Avatar 02 (Young boy smiling)",
     "category": "avatar",
     "aliases": [
       "头像 02",
-      "頭像 02"
+      "頭像 02",
+      "男童",
+      "小男孩"
     ],
     "kinds": [
       "member"
@@ -6095,11 +6101,14 @@
   },
   {
     "iconKey": "member-avatar-03",
-    "label": "Avatar 03",
+    "label": "Avatar 03 (Girl with pink headband)",
     "category": "avatar",
     "aliases": [
       "头像 03",
-      "頭像 03"
+      "頭像 03",
+      "戴发箍女孩",
+      "小女孩",
+      "戴髮箍女孩"
     ],
     "kinds": [
       "member"
@@ -6107,11 +6116,14 @@
   },
   {
     "iconKey": "member-avatar-04",
-    "label": "Avatar 04",
+    "label": "Avatar 04 (Boy with straight bangs)",
     "category": "avatar",
     "aliases": [
       "头像 04",
-      "頭像 04"
+      "頭像 04",
+      "齐刘海男孩",
+      "男童",
+      "齊瀏海男孩"
     ],
     "kinds": [
       "member"
@@ -6119,11 +6131,14 @@
   },
   {
     "iconKey": "member-avatar-05",
-    "label": "Avatar 05",
+    "label": "Avatar 05 (Girl with twin buns)",
     "category": "avatar",
     "aliases": [
       "头像 05",
-      "頭像 05"
+      "頭像 05",
+      "双丸子头女孩",
+      "小女孩",
+      "雙丸子頭女孩"
     ],
     "kinds": [
       "member"
@@ -6131,11 +6146,14 @@
   },
   {
     "iconKey": "member-avatar-06",
-    "label": "Avatar 06",
+    "label": "Avatar 06 (Boy with round glasses)",
     "category": "avatar",
     "aliases": [
       "头像 06",
-      "頭像 06"
+      "頭像 06",
+      "戴圆眼镜男孩",
+      "眼镜男孩",
+      "戴圓眼鏡男孩"
     ],
     "kinds": [
       "member"
@@ -6143,11 +6161,13 @@
   },
   {
     "iconKey": "member-avatar-07",
-    "label": "Avatar 07",
+    "label": "Avatar 07 (Man with short buzz hair)",
     "category": "avatar",
     "aliases": [
       "头像 07",
-      "頭像 07"
+      "頭像 07",
+      "短发男士",
+      "短髮男士"
     ],
     "kinds": [
       "member"
@@ -6155,11 +6175,13 @@
   },
   {
     "iconKey": "member-avatar-08",
-    "label": "Avatar 08",
+    "label": "Avatar 08 (Woman with bob hair and earring)",
     "category": "avatar",
     "aliases": [
       "头像 08",
-      "頭像 08"
+      "頭像 08",
+      "短发耳环女士",
+      "短髮耳環女士"
     ],
     "kinds": [
       "member"
@@ -6167,11 +6189,13 @@
   },
   {
     "iconKey": "member-avatar-09",
-    "label": "Avatar 09",
+    "label": "Avatar 09 (Woman with shoulder-length hair)",
     "category": "avatar",
     "aliases": [
       "头像 09",
-      "頭像 09"
+      "頭像 09",
+      "中长发女士",
+      "中長髮女士"
     ],
     "kinds": [
       "member"
@@ -6179,11 +6203,13 @@
   },
   {
     "iconKey": "member-avatar-10",
-    "label": "Avatar 10",
+    "label": "Avatar 10 (Woman with high ponytail)",
     "category": "avatar",
     "aliases": [
       "头像 10",
-      "頭像 10"
+      "頭像 10",
+      "高马尾女士",
+      "高馬尾女士"
     ],
     "kinds": [
       "member"
@@ -6191,11 +6217,14 @@
   },
   {
     "iconKey": "member-avatar-11",
-    "label": "Avatar 11",
+    "label": "Avatar 11 (Young man in hoodie)",
     "category": "avatar",
     "aliases": [
       "头像 11",
-      "頭像 11"
+      "頭像 11",
+      "卫衣青年男士",
+      "青年男士",
+      "衛衣青年男士"
     ],
     "kinds": [
       "member"
@@ -6203,11 +6232,13 @@
   },
   {
     "iconKey": "member-avatar-12",
-    "label": "Avatar 12",
+    "label": "Avatar 12 (Young man in baseball cap)",
     "category": "avatar",
     "aliases": [
       "头像 12",
-      "頭像 12"
+      "頭像 12",
+      "棒球帽青年男士",
+      "戴帽男士"
     ],
     "kinds": [
       "member"
@@ -6215,11 +6246,14 @@
   },
   {
     "iconKey": "member-avatar-13",
-    "label": "Avatar 13",
+    "label": "Avatar 13 (Woman with long hair and glasses)",
     "category": "avatar",
     "aliases": [
       "头像 13",
-      "頭像 13"
+      "頭像 13",
+      "长发眼镜女士",
+      "戴眼镜女士",
+      "長髮眼鏡女士"
     ],
     "kinds": [
       "member"
@@ -6227,11 +6261,14 @@
   },
   {
     "iconKey": "member-avatar-14",
-    "label": "Avatar 14",
+    "label": "Avatar 14 (Man with rectangular glasses)",
     "category": "avatar",
     "aliases": [
       "头像 14",
-      "頭像 14"
+      "頭像 14",
+      "眼镜男士",
+      "戴眼镜男士",
+      "眼鏡男士"
     ],
     "kinds": [
       "member"
@@ -6239,11 +6276,13 @@
   },
   {
     "iconKey": "member-avatar-15",
-    "label": "Avatar 15",
+    "label": "Avatar 15 (Middle-aged man with graying temples)",
     "category": "avatar",
     "aliases": [
       "头像 15",
-      "頭像 15"
+      "頭像 15",
+      "中年男士",
+      "中年男性"
     ],
     "kinds": [
       "member"
@@ -6251,11 +6290,14 @@
   },
   {
     "iconKey": "member-avatar-16",
-    "label": "Avatar 16",
+    "label": "Avatar 16 (Man with beard)",
     "category": "avatar",
     "aliases": [
       "头像 16",
-      "頭像 16"
+      "頭像 16",
+      "胡须男士",
+      "大胡子男士",
+      "鬍鬚男士"
     ],
     "kinds": [
       "member"
@@ -6263,11 +6305,13 @@
   },
   {
     "iconKey": "member-avatar-17",
-    "label": "Avatar 17",
+    "label": "Avatar 17 (Woman with wavy hair and pearl earring)",
     "category": "avatar",
     "aliases": [
       "头像 17",
-      "頭像 17"
+      "頭像 17",
+      "卷发女士",
+      "捲髮女士"
     ],
     "kinds": [
       "member"
@@ -6275,11 +6319,14 @@
   },
   {
     "iconKey": "member-avatar-18",
-    "label": "Avatar 18",
+    "label": "Avatar 18 (Woman with low bun)",
     "category": "avatar",
     "aliases": [
       "头像 18",
-      "頭像 18"
+      "頭像 18",
+      "低丸子头女士",
+      "盘发女士",
+      "低丸子頭女士"
     ],
     "kinds": [
       "member"
@@ -6287,11 +6334,14 @@
   },
   {
     "iconKey": "member-avatar-19",
-    "label": "Avatar 19",
+    "label": "Avatar 19 (Senior woman with white curly hair and round glasses)",
     "category": "avatar",
     "aliases": [
       "头像 19",
-      "頭像 19"
+      "頭像 19",
+      "银发卷发眼镜奶奶",
+      "奶奶",
+      "銀髮捲髮眼鏡奶奶"
     ],
     "kinds": [
       "member"
@@ -6299,11 +6349,15 @@
   },
   {
     "iconKey": "member-avatar-20",
-    "label": "Avatar 20",
+    "label": "Avatar 20 (Senior man with white hair and rectangular glasses)",
     "category": "avatar",
     "aliases": [
       "头像 20",
-      "頭像 20"
+      "頭像 20",
+      "银发眼镜爷爷",
+      "爷爷",
+      "銀髮眼鏡爺爺",
+      "爺爺"
     ],
     "kinds": [
       "member"
@@ -6311,11 +6365,14 @@
   },
   {
     "iconKey": "member-avatar-21",
-    "label": "Avatar 21",
+    "label": "Avatar 21 (Senior woman with gray bob and hair clip)",
     "category": "avatar",
     "aliases": [
       "头像 21",
-      "頭像 21"
+      "頭像 21",
+      "灰发发夹女士",
+      "奶奶",
+      "灰髮髮夾女士"
     ],
     "kinds": [
       "member"
@@ -6323,11 +6380,15 @@
   },
   {
     "iconKey": "member-avatar-22",
-    "label": "Avatar 22",
+    "label": "Avatar 22 (Senior man with gray hair)",
     "category": "avatar",
     "aliases": [
       "头像 22",
-      "頭像 22"
+      "頭像 22",
+      "灰发爷爷",
+      "爷爷",
+      "灰髮爺爺",
+      "爺爺"
     ],
     "kinds": [
       "member"
@@ -6335,11 +6396,14 @@
   },
   {
     "iconKey": "member-avatar-23",
-    "label": "Avatar 23",
+    "label": "Avatar 23 (Senior woman with gray bun and round glasses)",
     "category": "avatar",
     "aliases": [
       "头像 23",
-      "頭像 23"
+      "頭像 23",
+      "灰发发髻眼镜奶奶",
+      "奶奶",
+      "灰髮髮髻眼鏡奶奶"
     ],
     "kinds": [
       "member"
@@ -6347,11 +6411,15 @@
   },
   {
     "iconKey": "member-avatar-24",
-    "label": "Avatar 24",
+    "label": "Avatar 24 (Senior man with white hair and round glasses)",
     "category": "avatar",
     "aliases": [
       "头像 24",
-      "頭像 24"
+      "頭像 24",
+      "银发圆眼镜爷爷",
+      "爷爷",
+      "銀髮圓眼鏡爺爺",
+      "爺爺"
     ],
     "kinds": [
       "member"

@@ -126,6 +126,13 @@ func (s *Service) execute(ctx context.Context, id, tool string, input any, fn fu
 // Recovery is allowed only for callbacks whose business write and idempotency
 // key commit in the same database transaction (ledger plans). Directory writes
 // retain their conservative unknown-outcome behavior.
+type operationIDContextKey struct{}
+
+func operationIDFromContext(ctx context.Context) string {
+	id, _ := ctx.Value(operationIDContextKey{}).(string)
+	return id
+}
+
 func (s *Service) executeWithRecovery(ctx context.Context, id, tool string, input any, recoverable bool, fn func(context.Context) (any, error)) (any, error) {
 	path, err := s.operationPath(id)
 	if err != nil {
@@ -169,7 +176,7 @@ func (s *Service) executeWithRecovery(ctx context.Context, id, tool string, inpu
 	if err = s.writePrivate(path, op); err != nil {
 		return nil, err
 	}
-	value, callErr := fn(ctx)
+	value, callErr := fn(context.WithValue(ctx, operationIDContextKey{}, id))
 	if callErr != nil {
 		op.Error = safeError(callErr)
 		op.Status = "failed"

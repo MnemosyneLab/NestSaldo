@@ -36,7 +36,7 @@ func TestTypedMCPValidationAndErrorsMatchPriorAdapter(t *testing.T) {
 		if in.ID == "refuse" {
 			return Response{}, fail("validation", "synthetic business refusal")
 		}
-		return Response{Data: in.ID}, nil
+		return Response{Data: map[string]any{"id": in.ID}}, nil
 	}
 	mcp.AddTool(prior, &mcp.Tool{Name: "get_synthetic", Description: "synthetic", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &destructive, OpenWorldHint: &closed}}, func(ctx context.Context, _ *mcp.CallToolRequest, in IDInput) (*mcp.CallToolResult, Response, error) {
 		result, err := handler(ctx, in)
@@ -112,7 +112,9 @@ func TestFrozenContributionDiscoveryContract(t *testing.T) {
 }
 
 // Cursor rejects an entire tools/list page when any outputSchema property is a
-// boolean schema, so receipts publish none and read schemas use objects only.
+// boolean schema, while MCP clients rely on outputSchema to read structuredContent.
+// Every tool publishes an explicit object-only outputSchema (either a specialized
+// read envelope or the compact {"data":{"type":"object"}} schema).
 func TestDiscoveryOutputSchemasHaveNoBooleanProperties(t *testing.T) {
 	s, _, _ := fixture(t)
 	t.Cleanup(s.Close)
@@ -149,10 +151,8 @@ func TestDiscoveryOutputSchemasHaveNoBooleanProperties(t *testing.T) {
 			writes++
 		}
 		if tool.OutputSchema == nil {
+			t.Errorf("%s omitted outputSchema", tool.Name)
 			continue
-		}
-		if readOutputSchema(tool.Name) == nil {
-			t.Errorf("%s publishes an inferred outputSchema", tool.Name)
 		}
 		raw, err := jsoncodec.Marshal(tool.OutputSchema)
 		if err != nil {

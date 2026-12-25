@@ -122,7 +122,7 @@ Limits are upper row counts. Complete response bytes may produce fewer rows.
 
 | Family | Default / maximum | Continuation |
 | --- | --- | --- |
-| Tool discovery (protocol exception) | 16 definitions | tools/list nextCursor |
+| Tool discovery (protocol exception) | 22 definitions | tools/list nextCursor |
 | Ordinary initial business reads and every continuation | 25 / 100 | get_read_page({cursor, limit?}) |
 | Current/historical overview and analyze_period initial sections | 5 floor, 25 within a byte budget / 100 | get_read_page |
 | Financial context/comparison/focused-item initial sections | Up to 25 per selected section within 24 KiB / 100 | get_read_page |
@@ -151,13 +151,14 @@ outcomes, which are a separate authority from read-cache errors.
 
 Shared read tools advertise the mcp-read/2 envelope, including capture identity,
 capture time and initial-summary versus section-page forms. Repair advertises
-progress or evidence. Nested rows keep their own exact-money and provenance
-contracts. The envelope does not describe every GUI field, and write or
-`get_operation` receipts gain no extra post-execution schema. Error metadata uses
-the mcp-error/1 shape in [recovery](recovery.md), not a successful data result.
-Success returns data in `structuredContent`; errors retain text. Use a client
-that supports structured MCP results. The response budget includes both the
-structured result and its envelope.
+progress or evidence. All other tools (including focused reads, writes and
+`get_operation`) advertise a compact object-only `outputSchema`
+(`{"data":{"type":"object"}}`) without adding a post-execution field gate on
+receipts. Nested rows keep their own exact-money and provenance contracts.
+Error metadata uses the mcp-error/1 shape in [recovery](recovery.md), not a
+successful data result. Success returns data in `structuredContent`; errors
+retain text. Use a client that supports structured MCP results. The response
+budget includes both the structured result and its envelope.
 
 Period drill-down JSON is stored separately but charged to the same 16 MiB
 cache. Parent JSON plus frozen detail bytes, keys and metadata allowance must

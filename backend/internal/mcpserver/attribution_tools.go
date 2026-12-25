@@ -44,11 +44,22 @@ func readAttributionTool[I any](server *toolSet, name, description string, enums
 			}
 		}
 	}
+	if p := schema.Properties["limit"]; p != nil {
+		low, high := float64(0), float64(100)
+		p.Minimum, p.Maximum = &low, &high
+	}
 	closed, destructive := false, false
 	registerTool(server, &agentcapability.Definition{Name: name, Description: description, InputSchema: schema, Effect: agentcapability.Analysis, Annotations: &agentcapability.Annotations{ReadOnlyHint: false, DestructiveHint: &destructive, OpenWorldHint: &closed}}, func(ctx context.Context, in I) (Response, error) {
 		value, err := fn(ctx, in)
 		if err != nil {
 			return Response{}, safeError(err)
+		}
+		fits, err := readFits(value)
+		if err != nil {
+			return Response{}, safeError(err)
+		}
+		if !fits {
+			return Response{}, fail("too_large", "single_item or required response exceeds 64 KiB complete wire budget; narrow the source query, not the page size")
 		}
 		return Response{Data: value}, nil
 	})

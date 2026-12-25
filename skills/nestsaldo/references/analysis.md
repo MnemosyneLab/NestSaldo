@@ -1,7 +1,6 @@
 # Current wealth, returns and asset-change explanations
 
 <!-- shared-recipes:start -->
-<!-- Generated from internal/agentguidance/recipes.json; update that source. -->
 ### Shared recipe: historical
 
 Use date/compareTo for endpoints; from/to for 1–31 closed days in household history timezone. Endpoint movement includes principal, not investment return. Filters select leaves; totals/reconciliation may stay household-wide. Never sum account rollups with components. Single-date pending: get_historical_overview with date, filter={included:true,quality:"pending"}, view="evidence". Pending means carried price/FX, not missing valuation. Do not scan all rows or regex JSON (carriedCount:0 is normal); check pendingContribution > 0 on counted leaves. Follow only relevant filtered cursors.
@@ -166,19 +165,27 @@ reads from page one after a changed publication. Rule/suppression identity
 cursors remain live, as described above.
 `list_investment_review_episode_history` pages open and resolved episodes for
 one daily rule, including an archived rule. Use
+`list_investment_review_daily_evidence` with an episode ID to page the closed-day
+metric values and hit/unknown outcomes backing an episode, and
 `list_investment_review_episode_events` with an episode ID to page its opening,
 acknowledgement, evidence-correction and resolution events. These historical
 reads preserve the original condition version and never reinterpret it as the
 current rule; a changed publication expires their cursors.
+
+<!-- example: review-daily-evidence -->
+```json
+{"episodeId":"${episodeId}","limit":25}
+```
 
 With `read_write`, v2 management uses
 `create_investment_review_rule`, `update_investment_review_rule`,
 `archive_investment_review_rule`, `acknowledge_investment_review_alert`,
 `set_investment_review_suppression`, `clear_investment_review_suppression`
 and `refresh_investment_reviews`. The reads above are available in both modes.
-Rule/alert/suppression edits require their own `expectedRevision` and inner
-`mutationId`; the MCP envelope also requires `operationId`. Reuse both IDs and
-the exact input on a retry. Inspect `get_operation` and the relevant v2 read
+Rule/alert/suppression edits require their own `expectedRevision`; the MCP
+envelope requires `operationId`, and inner `mutationId` may be omitted (the
+server defaults it to the outer `operationId`). Reuse the exact `operationId`
+and input on a retry. Inspect `get_operation` and the relevant v2 read
 after an unknown outcome before issuing a new operation. Refresh is explicit
 and uses existing local facts; it does not fetch quotes. An all-rule permanent
 suppression also applies to rules created later; acknowledgement applies only
@@ -274,6 +281,11 @@ filters and bounded pagination. Continue `page.nextCursor` using `get_read_page`
 the first page. For a complete contribution traversal, follow the rows section's
 `page.nextCursor` with `get_read_page({cursor, limit?})` until that section's `page.hasMore` is false. A shorter page does
 not mean completion; keep the returned cursor rather than calculating an offset.
+
+<!-- example: list-activities -->
+```json
+{"accountId":"${accountId}","fromLocalDate":"2026-09-01","toLocalDate":"2026-09-30","limit":25}
+```
 
 Zero is a measured result; null/unavailable is missing evidence. Report partial
 amounts as partial, preserve native/base distinctions and don't treat asset

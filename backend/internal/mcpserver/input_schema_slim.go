@@ -1,15 +1,14 @@
 package mcpserver
 
 import (
-	"sort"
-
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
-// String fields share one schema. The kind oneOf stays a list of required
-// names: copying each field schema into every branch would repeat it. Fields
-// the handler rejects for every kind are not advertised.
+// Exclude fields the handler rejects for every kind while keeping explicit
+// properties intact so strict JSON Schema / OpenAPI tool converters see every
+// command field directly. The kind oneOf stays a compact list of required names
+// and per-kind propertyNames patterns rather than copying every field schema.
 func slimLedgerCommandSchema(s *jsonschema.Schema) {
 	if s == nil || s.Properties == nil {
 		return
@@ -17,50 +16,6 @@ func slimLedgerCommandSchema(s *jsonschema.Schema) {
 	for _, name := range []string{"added", "mutationId", "newValue", "newValueCurrency", "reconciliationLink"} {
 		delete(s.Properties, name)
 	}
-	sharePlainStringProperties(s)
-}
-
-// sharePlainStringProperties replaces repeated {"type":"string"} properties
-// with one string schema and an allowlist of names. Nullable, object and ref
-// properties stay explicit, and required names are unchanged.
-func sharePlainStringProperties(s *jsonschema.Schema) {
-	if s == nil || len(s.Properties) == 0 {
-		return
-	}
-	names := make([]string, 0, len(s.Properties))
-	kept := make(map[string]*jsonschema.Schema)
-	plain := 0
-	for name, prop := range s.Properties {
-		names = append(names, name)
-		if plainStringSchema(prop) {
-			plain++
-			continue
-		}
-		kept[name] = prop
-	}
-	// Measured: an allowlist costs more than four {"type":"string"} copies,
-	// because every property name is repeated. Larger groups still shrink.
-	if plain < 4 {
-		return
-	}
-	sort.Strings(names)
-	if len(kept) == 0 {
-		s.Properties = nil
-	} else {
-		s.Properties = kept
-	}
-	s.PropertyOrder = nil
-	enums := make([]any, len(names))
-	for i, name := range names {
-		enums[i] = name
-	}
-	s.PropertyNames = &jsonschema.Schema{Enum: enums}
-	s.AdditionalProperties = &jsonschema.Schema{Type: "string"}
-}
-
-func plainStringSchema(s *jsonschema.Schema) bool {
-	raw, err := jsoncodec.Marshal(s)
-	return err == nil && string(raw) == `{"type":"string"}`
 }
 
 // productOperationInputSchema publishes terms, policy and settle once. The

@@ -17,15 +17,18 @@ import (
 // total to 144107 bytes. Unrelated budgets stay bounded.
 // Wealth report discovery tools (list_wealth_reports, get_wealth_report,
 // compare_wealth_report_versions, generate_wealth_report) add ~3.5 KiB in
-// read_only (measured 65,898 bytes) while read_write remains under 144,300.
+// read_only. Explicit compact object outputSchema on non-envelope tools,
+// explicit string properties in preview_batch/correction, and pre-execution
+// schemas for wealth/reconciliation/directory/market tools bring measured
+// totals to ~67,650 (read_only) and ~147,481 (read_write).
 const (
 	maxToolDescriptionBytes = 1500
 	maxInstructionsBytes    = 2400
 )
 
 var discoveryBudgetBytes = map[string]int{
-	ReadOnly:  66500,
-	ReadWrite: 144300,
+	ReadOnly:  68500,
+	ReadWrite: 148500,
 }
 
 func TestDiscoveryBudget(t *testing.T) {
@@ -59,8 +62,8 @@ func TestDiscoveryBudget(t *testing.T) {
 				switch tool.Name {
 				case "preview_batch", "preview_correction", "preview_investment_review_rule", "create_investment_review_rule", "update_investment_review_rule":
 					schema, err := jsoncodec.Marshal(tool.InputSchema)
-					if err != nil || len(schema) > 6000 {
-						t.Errorf("%s finite spec exceeds 6000 bytes", tool.Name)
+					if err != nil || len(schema) > 6500 {
+						t.Errorf("%s finite spec exceeds 6500 bytes (got %d)", tool.Name, len(schema))
 					}
 				default:
 					other = append(other, tool)
@@ -70,9 +73,9 @@ func TestDiscoveryBudget(t *testing.T) {
 				}
 			}
 			remainder, err := jsoncodec.Marshal(other)
-			oldBudget := map[string]int{ReadOnly: 66500, ReadWrite: 118500}[mode]
+			oldBudget := map[string]int{ReadOnly: 68500, ReadWrite: 121500}[mode]
 			if err != nil || len(remainder) > oldBudget {
-				t.Error("unrelated discovery exceeded its existing budget")
+				t.Errorf("unrelated discovery exceeded its existing budget: got %d > %d", len(remainder), oldBudget)
 			}
 		})
 	}
