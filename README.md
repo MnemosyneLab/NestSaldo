@@ -21,7 +21,7 @@
   <img src="docs/assets/screenshots/overview.webp" width="100%" alt="NestSaldo Overview showing the household balance sheet and net worth trend">
 </p>
 <p align="center">
-  <sub>NestSaldo 2.0.1 on macOS, using a synthetic household ledger.</sub>
+  <sub>Screenshots show the macOS development build (<code>main</code> at <code>1124891</code>) with synthetic data. The current release is 2.1.0.</sub>
 </p>
 
 ## What you can do
@@ -49,9 +49,17 @@
   `⌘N`, `⌘F`), configure market data sources and optionally connect a local MCP
   client with standardized tools, prompts and read-only resources.
 
-<p align="center">
-  <img src="docs/assets/screenshots/asset-flow.webp" width="100%" alt="Overview asset flow diagram tracing asset categories through institutions to individual accounts">
-</p>
+## A closer look
+
+| Where are the assets held? | What changed this month? |
+| --- | --- |
+| [![Asset flows from six asset classes through institutions to accounts](docs/assets/screenshots/asset-flow.webp)](docs/assets/screenshots/asset-flow.webp) | [![November wealth report showing balances by currency and the effects of income, spending and price changes](docs/assets/screenshots/wealth-reports.webp)](docs/assets/screenshots/wealth-reports.webp) |
+| Follow each asset class to its bank or brokerage account. | See how CNY 2,500 in savings and CNY 3,220 in price gains raised net worth by CNY 5,720. |
+
+Explore the [portfolio](docs/native/workflows.md#accounts-ledger-activity-and-investment-assets),
+[reconciliation](docs/native/workflows.md#tasks--checks) and
+[return calendar](docs/native/workflows.md#asset-changes-and-return-analysis)
+in the native workflow guide.
 
 ## Install
 
