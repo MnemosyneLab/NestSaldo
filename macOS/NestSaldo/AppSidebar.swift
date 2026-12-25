@@ -111,9 +111,7 @@ struct AppSidebar: View {
     }
 
     private func handleWindowCommand(_ command: WindowCommand) {
-        if !command.allowsAttachedSheet, NSApp.keyWindow?.attachedSheet != nil {
-            return
-        }
+        guard !windowPreferences.interactionBusy, commands.allows(command) else { return }
         switch command {
         case .navigate(let page):
             if page == .assetChanges || page == .returns {

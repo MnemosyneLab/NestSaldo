@@ -27,7 +27,7 @@ struct NestSaldoApp: App {
         let isolatedQA = paths != nil && Self.isQABuild &&
             environment["NESTSALDO_DATABASE_PATH"] != nil && environment["NESTSALDO_SETTINGS_PATH"] != nil
         systemAppearanceForQA = isolatedQA
-            ? environment["NESTSALDO_QA_SYSTEM_APPEARANCE"].flatMap(AppAppearance.init(rawValue:)).flatMap(ApplicationAppearance.name)
+            ? environment["NESTSALDO_QA_SYSTEM_APPEARANCE"].flatMap(AppAppearance.init(rawValue:)).flatMap(MainWindowBridge.name)
             : nil
         increasedContrastForQA = isolatedQA && environment["NESTSALDO_QA_CONTRAST"] == "increased"
 #else
@@ -48,7 +48,8 @@ struct NestSaldoApp: App {
             else if preferences.appearanceOverride != nil { preferences.appearanceOverride = value }
             else { appearance = value }
         })
-        let commandsDisabled = preferences.interactionBusy || preferences.setup != nil || (paths != nil && saved == nil)
+        let workspaceUnavailable = preferences.interactionBusy || preferences.setup != nil || (paths != nil && saved == nil)
+        let commandsDisabled = workspaceUnavailable || commands.hasAttachedSheet
         let calendar = LedgerCalendar(timeZone: preferences.ledgerTimeZone).calendar
         let basic = AppLocalization(AppLanguage.resolve(languageChoice, systemLocale: Locale.preferredLanguages.first ?? Locale.current.identifier))
             .withTimeZone(calendar.timeZone)
@@ -103,8 +104,8 @@ struct NestSaldoApp: App {
                     .environment(\.calendar, calendar)
                     .environment(\.timeZone, calendar.timeZone)
                     .background {
-                        ApplicationAppearance(choice: appearanceChoice, inheritedForQA: systemAppearanceForQA,
-                                              increasedForQA: increasedContrastForQA)
+                        MainWindowBridge(commands: commands, choice: appearanceChoice,
+                                         inheritedForQA: systemAppearanceForQA, increasedForQA: increasedContrastForQA)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -140,7 +141,7 @@ struct NestSaldoApp: App {
                 Divider()
                 Button(strings.catalog("navigation.menu.find")) { commands.send(.focusSearch) }
                     .keyboardShortcut("f", modifiers: .command)
-                    .disabled(commandsDisabled)
+                    .disabled(workspaceUnavailable)
             }
             CommandGroup(after: .sidebar) {
                 Button(strings.text(commands.sidebarCollapsed ? .expandSidebar : .collapseSidebar)) {
@@ -158,7 +159,7 @@ struct NestSaldoApp: App {
                         Text(strings.text(option.menuKey)).tag(option)
                     }
                 }
-                .disabled(preferences.savingShortcut)
+                .disabled(commandsDisabled || preferences.savingShortcut)
             }
             CommandMenu(strings.catalog("navigation.menu.go")) {
                 Button(strings.catalog("navigation.back")) { commands.send(.navigateBack) }
@@ -210,7 +211,8 @@ struct NestSaldoApp: App {
     }
 }
 
-private struct ApplicationAppearance: NSViewRepresentable {
+private struct MainWindowBridge: NSViewRepresentable {
+    let commands: WindowCommandController
     let choice: AppAppearance
     let inheritedForQA: NSAppearance.Name?
     let increasedForQA: Bool
@@ -225,9 +227,13 @@ private struct ApplicationAppearance: NSViewRepresentable {
         }
     }
 
-    func makeNSView(context: Context) -> AppearanceView { AppearanceView() }
+    func makeNSView(context: Context) -> WindowView {
+        let view = WindowView()
+        view.commands = commands
+        return view
+    }
 
-    func updateNSView(_ view: AppearanceView, context: Context) {
+    func updateNSView(_ view: WindowView, context: Context) {
         view.choice = choice
         view.inheritedForQA = inheritedForQA
         view.increasedForQA = increasedForQA
@@ -236,7 +242,8 @@ private struct ApplicationAppearance: NSViewRepresentable {
         view.scheduleUpdate()
     }
 
-    final class AppearanceView: NSView {
+    final class WindowView: NSView {
+        weak var commands: WindowCommandController?
         var choice = AppAppearance.system
         var inheritedForQA: NSAppearance.Name?
         var increasedForQA = false
@@ -248,7 +255,9 @@ private struct ApplicationAppearance: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let window, ProcessInfo.processInfo.environment["NESTSALDO_QA_WINDOW"] == nil {
+            guard let window else { return }
+            commands?.observeSheets(in: window)
+            if ProcessInfo.processInfo.environment["NESTSALDO_QA_WINDOW"] == nil {
                 let name = "NestSaldoMainWindow"
                 if window.frameAutosaveName != name {
                     window.setFrameUsingName(name)
@@ -268,7 +277,7 @@ private struct ApplicationAppearance: NSViewRepresentable {
             // SwiftUI owns the host window's appearance. Set the process preference
             // so the title bar, glass compositing and SwiftUI all inherit together.
             let app = NSApplication.shared
-            let requested = ApplicationAppearance.name(for: choice) ?? inheritedForQA
+            let requested = MainWindowBridge.name(for: choice) ?? inheritedForQA
             let name: NSAppearance.Name?
             if increasedForQA {
                 let base = requested ?? app.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])

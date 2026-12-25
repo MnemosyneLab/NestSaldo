@@ -34,10 +34,28 @@ final class WindowCommandController: ObservableObject {
     @Published private(set) var canGoForward = false
     @Published private(set) var activePage: SidebarPage = .overview
     @Published private(set) var sidebarCollapsed = false
+    @Published private(set) var hasAttachedSheet = false
 
+    private var sheetObservation: AnyCancellable?
     private var sequence: UInt64 = 0
 
+    // The sheet itself can be key. Observe the window that owns the workspace.
+    func observeSheets(in window: NSWindow) {
+        let center = NotificationCenter.default
+        sheetObservation = center.publisher(for: NSWindow.willBeginSheetNotification, object: window)
+            .map { _ in true }
+            .merge(with: center.publisher(for: NSWindow.didEndSheetNotification, object: window).map { _ in false })
+            .sink { [weak self] in self?.hasAttachedSheet = $0 }
+        let attached = window.attachedSheet != nil
+        if hasAttachedSheet != attached { hasAttachedSheet = attached }
+    }
+
+    func allows(_ command: WindowCommand) -> Bool {
+        NSApp?.modalWindow == nil && (!hasAttachedSheet || command.allowsAttachedSheet)
+    }
+
     func send(_ command: WindowCommand) {
+        guard allows(command) else { return }
         sequence &+= 1
         request = Request(id: sequence, command: command)
     }
