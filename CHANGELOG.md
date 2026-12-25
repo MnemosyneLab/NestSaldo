@@ -27,7 +27,7 @@
   `monthly_close_review`, `data_health_triage`, `investment_return_review`, and
   `reconcile_balances` in `read_write` mode) and read-only `nestsaldo://` JSON
   resources and templates (`context`, `catalog`, `overview/current`,
-  `data-health/summary`, `wealth-reports/index`, `wealth-reports/{id}`, and
+  `data-health/summary`, `wealth-reports/index`, `wealth-reports/{+id}`, and
   `accounts/{id}`).
 - Bundle the matching NestSaldo Skill ZIP into `NestSaldo.app` during Xcode
   builds and add one-click **Export Skill Package…** in **Settings → External

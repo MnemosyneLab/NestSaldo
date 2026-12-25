@@ -10,12 +10,14 @@ import (
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/agentcapability"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/account"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/catalog"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/history"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/household"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/marketdata"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/portfolio"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/wire"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
@@ -29,7 +31,7 @@ const (
 	resourceURIOverviewCurrent  = "nestsaldo://overview/current"
 	resourceURIDataHealth       = "nestsaldo://data-health/summary"
 	resourceURIWealthReportsIdx = "nestsaldo://wealth-reports/index"
-	resourceTemplateWealthRep   = "nestsaldo://wealth-reports/{id}"
+	resourceTemplateWealthRep   = "nestsaldo://wealth-reports/{+id}"
 	resourceTemplateAccount     = "nestsaldo://accounts/{id}"
 
 	resourceJSONMIME           = "application/json"
@@ -37,10 +39,9 @@ const (
 )
 
 var (
-	civilDatePattern  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	yearMonthPattern  = regexp.MustCompile(`^\d{4}-\d{2}$`)
-	currencyPattern   = regexp.MustCompile(`^[A-Z]{3}$`)
-	reportIDPattern   = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	civilDatePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	yearMonthPattern = regexp.MustCompile(`^\d{4}-\d{2}$`)
+	currencyPattern  = regexp.MustCompile(`^[A-Z]{3}$`)
 )
 
 func (s *Service) registerPromptsAndResources(set *toolSet, mode string) {
@@ -409,9 +410,20 @@ func (s *Service) registerResources(set *toolSet, mode string) {
 			truncated = true
 		}
 		summary.MatchedCount = len(rows)
+		type wealthReportIndexEntry struct {
+			application.WealthReportRow
+			ResourceURI string `json:"resourceUri"`
+		}
+		entries := make([]wealthReportIndexEntry, len(rows))
+		for i, row := range rows {
+			entries[i] = wealthReportIndexEntry{
+				WealthReportRow: row,
+				ResourceURI:     wealthReportResourceURI(row.Period.ID),
+			}
+		}
 		return jsonResourceResult(resourceURIWealthReportsIdx, map[string]any{
 			"summary":    summary,
-			"periods":    rows,
+			"periods":    entries,
 			"truncated":  truncated,
 			"detailTool": "list_wealth_reports",
 		})
@@ -421,31 +433,31 @@ func (s *Service) registerResources(set *toolSet, mode string) {
 		URITemplate: resourceTemplateWealthRep,
 		Name:        "wealth_report_summary",
 		Title:       "Saved Wealth Report Summary",
-		Description: "Read the latest saved version headline for one wealth report period ID from nestsaldo://wealth-reports/index or list_wealth_reports. Call get_wealth_report for detailed sections or previews.",
+		Description: "Read the latest saved version headline for one wealth report period ID from nestsaldo://wealth-reports/index or list_wealth_reports (accepts raw or percent-encoded period IDs). Call get_wealth_report for detailed sections or previews.",
 		MIMEType:    resourceJSONMIME,
 		Annotations: &mcp.Annotations{Audience: []mcp.Role{"assistant", "user"}},
 	}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		uri := req.Params.URI
-		rawID, ok := extractTemplateParam(uri, "nestsaldo://wealth-reports/")
-		if !ok || !reportIDPattern.MatchString(rawID) {
+		reportID, ok := extractWealthReportID(uri)
+		if !ok {
 			return nil, mcp.ResourceNotFoundError(uri)
 		}
-		detail, err := s.app.ReadWealthReport(ctx, rawID, 0)
+		detail, err := s.app.ReadWealthReport(ctx, reportID, 0)
 		if err != nil {
-			if isResourceMissingErr(err) {
+			if isResourceMissingErr(err) || isInvalidReportPeriodErr(err) {
 				return nil, mcp.ResourceNotFoundError(uri)
 			}
 			return nil, safeError(err)
 		}
 		payload := map[string]any{
-			"policy":           detail.Policy,
-			"period":           detail.Period,
-			"householdName":    detail.HouseholdName,
-			"timezone":         detail.Timezone,
-			"version":          detail.Version,
-			"versions":         detail.Versions,
-			"stale":            detail.Stale,
-			"staleReason":      detail.StaleReason,
+			"policy":        detail.Policy,
+			"period":        detail.Period,
+			"householdName": detail.HouseholdName,
+			"timezone":      detail.Timezone,
+			"version":       detail.Version,
+			"versions":      detail.Versions,
+			"stale":         detail.Stale,
+			"staleReason":   detail.StaleReason,
 			"household": map[string]any{
 				"currency":   detail.Balances.Household.Currency,
 				"opening":    detail.Balances.Household.Opening,
@@ -482,29 +494,45 @@ func (s *Service) registerResources(set *toolSet, mode string) {
 		if err != nil {
 			return nil, mcp.ResourceNotFoundError(uri)
 		}
-		valuations, err := account.NewService(s.app).AccountValuations(ctx, account.AccountFilterRequest{
-			IncludeArchived: true,
-		})
+		detail, err := s.app.ReadAccountDetail(ctx, accountID)
 		if err != nil {
+			if isResourceMissingErr(err) {
+				return nil, mcp.ResourceNotFoundError(uri)
+			}
 			return nil, safeError(err)
 		}
-		target := accountID.String()
-		for _, v := range valuations {
-			if v.Account.ID == target {
-				return jsonResourceResult(uri, map[string]any{
-					"account":         v.Account,
-					"institution":     v.InstitutionName,
-					"group":           v.GroupName,
-					"displayValue":    v.DisplayValue,
-					"baseValue":       v.BaseValue,
-					"complete":        v.Complete,
-					"missingCount":    len(v.MissingInputs),
-					"componentsCount": len(v.Components),
-					"detailTool":      "get_account_valuations",
-				})
+		record := wire.FromAccountRecord(detail.Record)
+		payload := map[string]any{
+			"account":         record.Account,
+			"institution":     record.InstitutionName,
+			"group":           record.GroupName,
+			"displayValue":    nil,
+			"baseValue":       nil,
+			"complete":        false,
+			"missingCount":    0,
+			"componentsCount": 0,
+			"detailTool":      "get_account_valuations",
+		}
+		if detail.Valuation != nil {
+			v := wire.FromAccountValuation(*detail.Valuation)
+			payload["account"] = v.Account
+			payload["institution"] = v.InstitutionName
+			payload["group"] = v.GroupName
+			payload["displayValue"] = v.DisplayValue
+			payload["baseValue"] = v.BaseValue
+			payload["complete"] = v.Complete
+			payload["missingCount"] = len(v.MissingInputs)
+			payload["componentsCount"] = len(v.Components)
+		} else {
+			payload["archived"] = detail.Record.Account.ArchivedAt != nil
+			if record.LatestValue != nil {
+				payload["latestValue"] = record.LatestValue
+			}
+			if len(detail.CashBalances) > 0 {
+				payload["cashBalances"] = wire.FromAccountCashValues(detail.CashBalances)
 			}
 		}
-		return nil, mcp.ResourceNotFoundError(uri)
+		return jsonResourceResult(uri, payload)
 	})
 }
 
@@ -541,6 +569,52 @@ func jsonResourceResult(uri string, payload any) (*mcp.ReadResourceResult, error
 			},
 		},
 	}, nil
+}
+
+func wealthReportResourceURI(id string) string {
+	return "nestsaldo://wealth-reports/" + id
+}
+
+func extractWealthReportID(uri string) (string, bool) {
+	const prefix = "nestsaldo://wealth-reports/"
+	if !strings.HasPrefix(uri, prefix) {
+		return "", false
+	}
+	raw := strings.TrimPrefix(uri, prefix)
+	if raw == "" || strings.ContainsAny(raw, "?#\\") {
+		return "", false
+	}
+	decoded, err := url.PathUnescape(raw)
+	if err != nil || decoded == "" || strings.Contains(decoded, "..") || strings.Contains(decoded, "\\") {
+		return "", false
+	}
+	parts := strings.Split(decoded, "/")
+	if len(parts) != 4 {
+		return "", false
+	}
+	kind, start, end, weekStart := parts[0], parts[1], parts[2], parts[3]
+	switch kind {
+	case "week":
+		if weekStart != settings.WeekStartMonday && weekStart != settings.WeekStartSunday {
+			return "", false
+		}
+	case "month", "quarter", "year":
+		if weekStart != "" {
+			return "", false
+		}
+	default:
+		return "", false
+	}
+	if !civilDatePattern.MatchString(start) || !civilDatePattern.MatchString(end) {
+		return "", false
+	}
+	if _, err := time.Parse(time.DateOnly, start); err != nil {
+		return "", false
+	}
+	if _, err := time.Parse(time.DateOnly, end); err != nil {
+		return "", false
+	}
+	return decoded, true
 }
 
 func extractTemplateParam(uri, prefix string) (string, bool) {
@@ -611,4 +685,9 @@ func isResourceMissingErr(err error) bool {
 	}
 	lower := strings.ToLower(err.Error())
 	return strings.Contains(lower, "not found") || strings.Contains(lower, "does not exist")
+}
+
+func isInvalidReportPeriodErr(err error) bool {
+	var domainErr *domain.Error
+	return errors.As(err, &domainErr) && domainErr.Code == domain.ErrValidation && domainErr.Field == "period"
 }
