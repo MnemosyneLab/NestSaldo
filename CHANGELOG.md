@@ -10,6 +10,19 @@
 - Match current prices to the selected provider and symbol revision. Remember
   when a provider is selected again so historical valuations use its prices
   from that point forward.
+- Preserve exact sale proceeds when allocating a trade across holdings. Treat
+  a confirmed zero price as a full loss. Show the unexplained difference on
+  cross-currency transfers separately from investment income. Reuse historical
+  exchange rates when tracing transfers back through multiple accounts.
+- Apply the latest correction when a provider restores an earlier price or
+  exchange rate. Mark converted metal prices unavailable when their last
+  applicable exchange rate is withdrawn.
+- Hide saved Wealth Reports while their period is open after a clock change.
+  Let MCP clients page through large debt histories and omit saved-report
+  links from period previews.
+- Return Agent prices under the same `latest` filter used to import them.
+  Recover interrupted imports using the original operation UUID. Reject
+  oversized MCP batch previews before saving a plan.
 - Add Wealth Reports to External MCP and NestSaldo Skill 3.0.29. Clients can
   list periods, read reports, compare versions and, with write access, generate
   or refresh closed periods.

@@ -78,6 +78,10 @@ ledger split/dividend transaction.
 
 Read `list_agent_market_data` (limit up to 100; follow `get_read_page` cursors) for audit records and
 actual quote IDs. `active` means eligible, not necessarily selected.
+Use `filter.observationKinds: ["latest"]` for both instrument and FX quotes
+imported as `latest`, including their withdrawal records. If an import is
+interrupted, retry the same input with the original operation UUID. A
+conflict requires checking the existing receipts and audit records first.
 `operation:"correct"` requires an existing Agent `targetQuoteId` and the full
 replacement observation. `operation:"retract"` accepts only targetQuoteId,
 operation and provenance; omit the old value/identity/date fields. These tools
