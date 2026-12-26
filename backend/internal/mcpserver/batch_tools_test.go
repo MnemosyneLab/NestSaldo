@@ -167,6 +167,34 @@ func TestBatchRejectsStaleAndExpiredPlans(t *testing.T) {
 	}
 }
 
+func TestBatchOversizedPreviewDoesNotSavePlan(t *testing.T) {
+	t.Parallel()
+	fx := newLedgerFixture(t)
+	c := ledgerSession(t, fx)
+	commands := make([]map[string]any, 100)
+	for i := range commands {
+		commands[i] = map[string]any{"kind": "money_added", "accountId": fx.checking, "amount": "1", "currency": "USD", "reason": "income", "effectiveAt": "2026-09-20T12:00:00Z"}
+	}
+	// An earlier, reviewable plan must remain the only committable batch.
+	planID := batchPreview(t, c, commands[:25]...)["planId"].(string)
+	for _, n := range []int{50, 100} {
+		if code := ledgerErrorCode(t, c, "preview_batch", map[string]any{"commands": commands[:n]}); code != "too_large" {
+			t.Fatalf("%d commands returned %q", n, code)
+		}
+		plans, err := filepath.Glob(filepath.Join(fx.service.dir, "plans", "*.json"))
+		if err != nil || len(plans) != 1 || filepath.Base(plans[0]) != planID+".json" {
+			t.Fatalf("unexpected plans after %d commands: %v, %v", n, plans, err)
+		}
+		if got := ledgerActivityCount(t, fx.app); got != 0 {
+			t.Fatalf("preview posted %d activities", got)
+		}
+	}
+	batchChanges(t, batchCommit(t, c, uuid.NewString(), planID), 25)
+	if got := ledgerActivityCount(t, fx.app); got != 25 {
+		t.Fatalf("accepted plan posted %d activities", got)
+	}
+}
+
 func TestBatchInputBoundsChronologyAndKind(t *testing.T) {
 	t.Parallel()
 	fx := newLedgerFixture(t)
