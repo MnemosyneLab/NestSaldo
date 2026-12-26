@@ -115,10 +115,88 @@ func TestNativeAssetChangesWaterfallUsesKnownPublishedAmounts(t *testing.T) {
 	if total == nil || !total.Amount().IsZero() || gap == nil || !gap.Amount().IsZero() || !reconciled {
 		t.Fatalf("zero period should be proven: total=%v gap=%v reconciled=%v", total, gap, reconciled)
 	}
+	result.Summary.Change = money(10)
+	total, gap, reconciled = assetWaterfallTotals(result, true)
+	if total == nil || !total.Amount().IsZero() || gap == nil || gap.CanonicalAmount() != "10" || reconciled {
+		t.Fatalf("positive change with no drivers: total=%v gap=%v reconciled=%v", total, gap, reconciled)
+	}
+	if total, gap, reconciled := assetWaterfallTotals(result, false); total != nil || gap != nil || reconciled {
+		t.Fatalf("incomplete boundary produced a gap: total=%v gap=%v reconciled=%v", total, gap, reconciled)
+	}
+	result.Summary.Change = money(0)
 	result.Status = domain.CompletenessPartial
 	total, gap, reconciled = assetWaterfallTotals(result, true)
 	if total != nil || gap != nil || reconciled {
 		t.Fatalf("partial period must not infer zero: total=%v gap=%v reconciled=%v", total, gap, reconciled)
+	}
+}
+
+func TestAssetChangesCrossCurrencyTransferKeepsUnattributedDifference(t *testing.T) {
+	t.Parallel()
+	for _, scenario := range []string{"transfer", "fee", "undo", "conversion"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx := t.Context()
+			f := newAccountingGainFixtureCurrency(t, "0", "1", "USD")
+			f.now = f.now.AddDate(0, 0, 1)
+			sent, received := mustMoney(t, "100", "USD"), mustMoney(t, "590", "CNY")
+			src, dst := f.accounts[0].Account.ID, f.accounts[1].Account.ID
+			move := domain.CashTransferInput{HouseholdID: f.boot.Household.ID, FromAccountID: src, ToAccountID: dst,
+				Sent: sent, Received: received, EffectiveAt: f.now}
+			if scenario == "fee" {
+				fee := mustMoney(t, "1", "USD")
+				move.Fee = &fee
+			}
+			var command any = move
+			if scenario == "conversion" {
+				command = domain.FXConversionInput{HouseholdID: move.HouseholdID, AccountID: src, Sold: sent, Bought: received, EffectiveAt: f.now}
+			}
+			saved, err := f.service.RecordChange(ctx, command)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.now = f.now.Add(time.Hour)
+			if scenario == "undo" {
+				if _, err := f.service.UndoChange(ctx, saved.Activity.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := f.service.AppendManualFXQuote(ctx, "USD", "CNY", "6", f.now.Format(time.RFC3339)); err != nil {
+				t.Fatal(err)
+			}
+			f.now = f.now.AddDate(0, 0, 1)
+			query := domain.AnalysisQuery{From: "2026-09-26", To: "2026-09-26", Valuation: domain.ValuationBase,
+				Scope: domain.AnalysisScope{Kind: domain.ScopeHousehold}, Basis: domain.ReturnBasisInvestment, IncludeCash: true}
+			check := func(change, total, gap string) {
+				t.Helper()
+				got, err := f.service.NativeAssetChange(ctx, query)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.Status != domain.CompletenessOK || got.Summary.Change == nil || got.Summary.Change.CanonicalAmount() != change ||
+					got.AttributedTotal == nil || got.AttributedTotal.CanonicalAmount() != total ||
+					got.AttributionGap == nil || got.AttributionGap.CanonicalAmount() != gap || got.WaterfallReconciles != (gap == "0") {
+					t.Errorf("%+v: change=%v total=%v gap=%v reconciled=%v", query.Scope, got.Summary.Change, got.AttributedTotal, got.AttributionGap, got.WaterfallReconciles)
+				}
+			}
+			switch scenario {
+			case "transfer":
+				check("-10", "0", "-10")
+				trend, err := f.service.ReturnTrend(ctx, query, ReturnTrendLinkedRate)
+				if err != nil || trend.Amount == nil || !trend.Amount.Amount().IsZero() {
+					t.Fatalf("cross-account difference counted as investment return: %v, %v", trend.Amount, err)
+				}
+				query.Scope = domain.AnalysisScope{Kind: domain.ScopeAccount, ID: src.String()}
+				check("-600", "-600", "0")
+				query.Scope.ID = dst.String()
+				check("590", "590", "0")
+			case "fee":
+				check("-16", "-6", "-10")
+			case "undo":
+				check("0", "0", "0")
+			case "conversion":
+				check("-10", "-10", "0")
+			}
+		})
 	}
 }
 
