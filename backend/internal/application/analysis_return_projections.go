@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -19,9 +20,10 @@ type ReturnComponentAmount struct {
 }
 
 type ReturnIssue struct {
-	Date          domain.LocalDate
-	Status        domain.Completeness
-	MissingReason string
+	Date                 domain.LocalDate
+	Status               domain.Completeness
+	MissingReason        string
+	MissingPaymentFXPair string
 }
 
 type ReturnDayResult struct {
@@ -811,8 +813,10 @@ func projectReturnDays(result domain.PeriodAnalysisResult, forced string) []Retu
 	days := make([]ReturnDayResult, 0, len(result.DailyReturns))
 	for _, daily := range result.DailyReturns {
 		var beginning, ending returnInvestmentValue
+		var missingPairs []string
 		components := map[domain.ReturnComponent]decimal.Decimal{}
 		for _, day := range byDate[daily.Date] {
+			missingPairs = append(missingPairs, day.MissingPaymentFXPairs...)
 			beginning.add(day.DisplayBeginning, day.DisplayBeginningExact, day.BeginningValue)
 			ending.add(day.DisplayEnding, day.DisplayEndingExact, day.EndingValue)
 			for component, value := range day.ReturnComponents {
@@ -846,12 +850,19 @@ func projectReturnDays(result domain.PeriodAnalysisResult, forced string) []Retu
 			cell.Composition = append(cell.Composition, ReturnComponentAmount{Component: domain.ReturnComponent(key), Amount: signedPointer(components[domain.ReturnComponent(key)], currency)})
 		}
 		if daily.Status != domain.CompletenessOK {
-			reason := "daily return is incomplete"
 			if specific := fundingGapReasonOnDate(result.Days, daily.Date); specific != "" {
-				reason = specific
 				cell.MissingReason = specific
+				cell.Issues = append(cell.Issues, ReturnIssue{Date: daily.Date, Status: daily.Status, MissingReason: specific})
 			}
-			cell.Issues = []ReturnIssue{{Date: daily.Date, Status: daily.Status, MissingReason: reason}}
+			slices.Sort(missingPairs)
+			for _, pair := range slices.Compact(missingPairs) {
+				cell.Issues = append(cell.Issues, ReturnIssue{
+					Date: daily.Date, Status: daily.Status, MissingReason: "exchange rate missing at payment time", MissingPaymentFXPair: pair,
+				})
+			}
+			if len(cell.Issues) == 0 {
+				cell.Issues = []ReturnIssue{{Date: daily.Date, Status: daily.Status, MissingReason: "daily return is incomplete"}}
+			}
 		}
 		days = append(days, cell)
 	}

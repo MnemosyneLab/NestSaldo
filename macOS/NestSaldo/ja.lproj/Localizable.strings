@@ -1791,6 +1791,7 @@
 "catalog.returnAnalysis.components" = "収益の内訳";
 "catalog.returnAnalysis.contributors" = "収益への寄与";
 "catalog.returnAnalysis.issues" = "評価データの問題";
+"catalog.returnAnalysis.missingPaymentFX" = "入出金時点で有効な %@ の為替レートがありません。";
 "catalog.returnAnalysis.otherComponent" = "その他の内訳";
 "catalog.returnAnalysis.component.price_change" = "価格変動";
 "catalog.returnAnalysis.component.fx_impact" = "為替の影響";

@@ -17,7 +17,7 @@ func TestPeriodDrilldownStaysOutOfCaptureJSON(t *testing.T) {
 		Date: "2024-01-02", Valuation: "base", Currency: "USD", AmountStatus: "complete", Status: "ok",
 		Composition:  []wire.ReturnComponentAmountDTO{},
 		Contributors: []wire.ReturnContributorDTO{{Key: "synthetic", Label: "Synthetic stock", RatedDays: 1, TotalDays: 1}},
-		Issues:       []wire.ReturnIssueDTO{{Date: "2024-01-02", Status: "partial", MissingReason: "synthetic-drilldown-marker"}},
+		Issues:       []wire.ReturnIssueDTO{{Date: "2024-01-02", Status: "partial", MissingReason: "synthetic-drilldown-marker", MissingPaymentFXPair: "USD/CNY"}},
 	}
 	driver := wire.AssetDriverDetailDTO{
 		DriverKey: "income", Status: "ok",
@@ -29,6 +29,7 @@ func TestPeriodDrilldownStaysOutOfCaptureJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	day.Issues[0].MissingPaymentFXPair = "EUR/CNY"
 	capture, err := periodReadCapture(AnalyzePeriodInput{Query: PeriodAnalysisQuery{From: "2024-01-01", To: "2024-01-03"}}, PeriodAnalysisDTO{}, drill)
 	if err != nil {
 		t.Fatal(err)
@@ -75,6 +76,13 @@ func TestPeriodDrilldownStaysOutOfCaptureJSON(t *testing.T) {
 	section := item.Sections["returnDays/2024-01-02/issues"]
 	if section.Page.Total != 1 || section.Page.Returned != 1 || section.Page.NextCursor != nil || len(section.Items) != 1 || !strings.Contains(string(section.Items[0]), "synthetic-drilldown-marker") {
 		t.Fatalf("inline issues lost frozen evidence: %+v", section)
+	}
+	var issue map[string]string
+	if err := jsoncodec.Unmarshal(section.Items[0], &issue); err != nil {
+		t.Fatal(err)
+	}
+	if issue["date"] != "2024-01-02" || issue["status"] != "partial" || issue["missingPaymentFxPair"] != "USD/CNY" {
+		t.Fatalf("wrong payment pair or date in frozen issue: %s", section.Items[0])
 	}
 
 	_, err = cache.periodItem(env.CaptureID, stored, ReadItemInput{Section: "returnDays", ID: "2024-02-01"})

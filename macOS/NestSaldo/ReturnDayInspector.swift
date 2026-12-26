@@ -118,8 +118,9 @@ struct ReturnDayInspector: View {
         if let issues = day.issues, !issues.isEmpty {
             Text(strings.performance("issues")).font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(issues.indices, id: \.self) { idx in
-                Label(strings.performanceLabel("status", issues[idx].status, fallback: strings.performance("rateUnavailable")),
-                      systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
+                Label(strings.performanceIssue(issues[idx]), systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

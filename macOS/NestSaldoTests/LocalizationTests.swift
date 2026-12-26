@@ -4,6 +4,23 @@ import XCTest
 @testable import NestSaldo
 
 final class LocalizationTests: XCTestCase {
+    func testReturnDayShowsMissingPaymentRateAndPreservesGenericIssues() throws {
+        let issues = try JSONDecoder().decode([ReturnAnalysisIssue].self, from: Data("""
+        [
+          {"date":"2026-09-26","status":"partial","missingPaymentFxPair":"USD/CNY"},
+          {"date":"2026-09-27","status":"partial","missingReason":"daily return is incomplete"}
+        ]
+        """.utf8))
+        for language in AppLanguage.allCases where language != .system {
+            let strings = AppLocalization(language)
+            let message = strings.performanceIssue(issues[0])
+            XCTAssertTrue(message.contains("USD/CNY"))
+            XCTAssertFalse(message.contains("%@"))
+            XCTAssertEqual(strings.performanceIssue(issues[1]),
+                           strings.performanceLabel("status", "partial", fallback: strings.performance("rateUnavailable")))
+        }
+    }
+
     func testEveryBundledLocaleHasExactlyTheTypedKeysAndFormatArguments() throws {
         let expected = Set(AppText.allCases.map(\.rawValue))
         let resources = try XCTUnwrap(Bundle.main.resourceURL)

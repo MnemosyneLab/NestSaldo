@@ -292,11 +292,22 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 	day.DisplayEnding = &display
 	day.DisplayEndingExact = displayExact
 	day.DisplayLiability = valuationBalanceRole(account, current.NativeAmount, snapshotItemBaseAmountString(current)).IsLiability()
+	// Record payment evidence before a missing boundary can end the calculation.
+	if query.Valuation == domain.ValuationBase && input.Portfolio.Household != nil {
+		base := input.Portfolio.Household.BaseCurrency
+		for i := range effects {
+			effect := &effects[i]
+			payment := effect.effect.Money
+			if effect.returnComponent != nil && !effect.returnKnown && payment != nil && payment.Currency() != base {
+				day.MissingPaymentFXPairs = append(day.MissingPaymentFXPairs, payment.Currency().String()+"/"+base.String())
+			}
+		}
+	}
 	previousComplete := analysisSnapshotItemComplete(previous)
 	currentComplete := analysisSnapshotItemComplete(current)
 	if !hasPrevious || !hasCurrent || !previousComplete || !currentComplete {
 		day.ValuationMissing = true
-		day.ValuationAwaitingConfirmation = hasPrevious && hasCurrent &&
+		day.ValuationAwaitingConfirmation = len(day.MissingPaymentFXPairs) == 0 && hasPrevious && hasCurrent &&
 			analysisSnapshotItemHasEstimatedValue(previous, query.Valuation) &&
 			analysisSnapshotItemHasEstimatedValue(current, query.Valuation)
 		day.Status = domain.CompletenessUnavailable

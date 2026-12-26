@@ -724,6 +724,10 @@ func TestAnalysisReturnMissingFXOnAssociatedCashDoesNotFailPeriod(t *testing.T) 
 			if trend.Status != domain.CompletenessUnavailable && trend.Status != domain.CompletenessPartial {
 				t.Fatalf("trend status = %s, want unavailable or partial", trend.Status)
 			}
+			days := projectReturnDays(result, "")
+			if len(days) != 1 || len(days[0].Issues) != 1 || days[0].Issues[0].MissingPaymentFXPair != "USD/AUD" {
+				t.Fatalf("missing payment FX must survive incomplete opening and closing prices: %+v", days)
+			}
 		})
 	}
 }

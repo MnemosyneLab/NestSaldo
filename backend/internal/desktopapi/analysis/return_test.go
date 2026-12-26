@@ -67,6 +67,9 @@ func TestReturnDTOUsesCanonicalRatesCoverageAndIssues(t *testing.T) {
 	if len(issues) != 1 || issues[0].(map[string]any)["date"] != "2026-08-02" {
 		t.Fatalf("cell issues = %s", encoded)
 	}
+	if _, exists := issues[0].(map[string]any)["missingPaymentFxPair"]; exists {
+		t.Fatalf("ordinary quote issue included a payment pair: %s", encoded)
+	}
 }
 
 func TestReturnTrendDTOKeepsUnforcedRateNullAndMapsSources(t *testing.T) {

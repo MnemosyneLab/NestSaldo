@@ -1782,6 +1782,7 @@
 "catalog.returnAnalysis.components" = "收益构成";
 "catalog.returnAnalysis.contributors" = "贡献项目";
 "catalog.returnAnalysis.issues" = "数据缺口";
+"catalog.returnAnalysis.missingPaymentFX" = "缺少收付款时有效的 %@ 汇率。";
 "catalog.returnAnalysis.otherComponent" = "其他项目";
 "catalog.returnAnalysis.component.price_change" = "价格变动";
 "catalog.returnAnalysis.component.fx_impact" = "汇率影响";

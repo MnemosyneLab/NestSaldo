@@ -263,8 +263,9 @@ investment's price and currency movements. When only one account is in scope,
 the transfer crosses its boundary and the transferred value is a capital flow.
 Dividends and associated fees follow the holding even when cash is excluded.
 If the payment needs an exchange rate that was missing at the time, the day
-shows the known portion and has no complete return rate. Enter an applicable
-rate at or before the payment to fill the gap.
+shows the known portion and has no complete return rate. Open the day in
+the return calendar to see which currency pair is missing. Enter an
+applicable rate at or before the payment to fill the gap.
 
 ![Return Calendar showing the monthly summary and daily gains and losses](../assets/screenshots/return-analysis.webp)
 

@@ -18,6 +18,13 @@ extension AppLocalization {
         return MoneyText.ratio(ratio, strings: self, signed: true)
     }
 
+    func performanceIssue(_ issue: ReturnAnalysisIssue) -> String {
+        if let pair = issue.missingPaymentFxPair, !pair.isEmpty {
+            return performance("missingPaymentFX", pair)
+        }
+        return performanceLabel("status", issue.status, fallback: performance("rateUnavailable"))
+    }
+
     func performanceCoverage(_ rated: Int, _ total: Int) -> String {
         catalog("catalog.calendar.coverage", count(rated), count(total))
     }

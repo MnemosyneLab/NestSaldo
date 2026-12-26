@@ -1782,6 +1782,7 @@
 "catalog.returnAnalysis.components" = "Return components";
 "catalog.returnAnalysis.contributors" = "Contributors";
 "catalog.returnAnalysis.issues" = "Coverage issues";
+"catalog.returnAnalysis.missingPaymentFX" = "No %@ exchange rate was available at the time of payment.";
 "catalog.returnAnalysis.otherComponent" = "Other component";
 "catalog.returnAnalysis.component.price_change" = "Price change";
 "catalog.returnAnalysis.component.fx_impact" = "Exchange rate impact";

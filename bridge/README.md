@@ -100,6 +100,12 @@ zero rate. When there is no supported return amount, the amount is absent
 and the cumulative trend has a gap. Periods can retain a linked rate on
 the eligible days when the existing rate-coverage threshold is met.
 
+When a dividend or associated fee lacks a usable exchange rate at payment
+time, the return day has no rate. Its dated `issues` include an optional
+`missingPaymentFxPair` (for example, `USD/CNY`) for each distinct missing
+payment currency pair. The calendar and MCP `returnDays` detail retain
+the same evidence. A later rate cannot fill an earlier payment gap.
+
 ### Wealth reports
 
 The preferences snapshot exposes `autoGenerateReports` and `autoUpdateReports`

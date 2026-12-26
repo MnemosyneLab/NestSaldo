@@ -237,6 +237,8 @@ type ComponentDay struct {
 	Status            Completeness
 	// MissingReason is a stable analytics sentence for a partial component day.
 	MissingReason string
+	// Payment-time FX gaps on the economic owner, including excluded cash legs.
+	MissingPaymentFXPairs []string `json:"-"`
 	// ValuationMissing identifies missing boundary valuations or activity-time
 	// exchange rates needed to price a return component.
 	ValuationMissing              bool

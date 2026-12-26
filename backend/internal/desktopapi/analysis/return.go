@@ -266,7 +266,10 @@ func fromReturnSources(values []application.ReturnSource) []wire.ReturnSourceDTO
 func fromReturnIssues(values []application.ReturnIssue) []wire.ReturnIssueDTO {
 	result := make([]wire.ReturnIssueDTO, 0, len(values))
 	for _, value := range values {
-		result = append(result, wire.ReturnIssueDTO{Date: string(value.Date), Status: string(value.Status), MissingReason: value.MissingReason})
+		result = append(result, wire.ReturnIssueDTO{
+			Date: string(value.Date), Status: string(value.Status), MissingReason: value.MissingReason,
+			MissingPaymentFXPair: value.MissingPaymentFXPair,
+		})
 	}
 	return result
 }

@@ -5,6 +5,7 @@
 - Preserve the household's price and currency gains when moving investments
   between accounts, including partial transfers. Exclude days with missing
   exchange rates for dividends or associated fees from return-rate coverage.
+  Show the missing currency pairs in daily return details and MCP.
   Saved Wealth Reports from earlier policies are marked for verification.
 - Match current prices to the selected provider and symbol revision. Remember
   when a provider is selected again so historical valuations use its prices

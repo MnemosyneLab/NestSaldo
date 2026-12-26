@@ -54,6 +54,10 @@ func TestReturnDividendNeedsFXAtPaymentEvenWhenCashIsExcluded(t *testing.T) {
 					t.Fatalf("calendar with unpriced dividend: %+v", calendar)
 				}
 				day := calendar.Days[0]
+				if len(calendar.Issues) != 1 || len(day.Issues) != 1 || day.Issues[0] != calendar.Issues[0] ||
+					day.Issues[0].Date != query.From || day.Issues[0].MissingPaymentFXPair != "USD/CNY" {
+					t.Fatalf("expected the payment date and USD/CNY gap: %+v", calendar.Issues)
+				}
 				if day.ReturnRate != nil || day.RateMissingReason != "valuation_missing" || day.AmountStatus != ReturnAmountPartial ||
 					day.BeginningInvestedValue == nil || day.EndingInvestedValue == nil || day.EndingInvestedValue.Amount().String() != tc.close {
 					t.Fatalf("priced holding with unpriced dividend: %+v", day)
@@ -199,4 +203,68 @@ func TestCategoryDetailSkipsFeeWithoutPaymentFX(t *testing.T) {
 	if len(detail.ActivityRefs) != 2 || amounts[unpriced] != "-12" || amounts[priced] != "-14" {
 		t.Fatalf("fees after backfill: %v", amounts)
 	}
+}
+
+func TestReturnMixedDividendsNeedFXForPaymentAndReversal(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := newAccountingGainFixture(t, "1", "100")
+	f.now = f.now.AddDate(0, 0, 1)
+	if _, err := f.service.SetFXPreference(ctx, "USD", "CNY", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	pay := func(amount, currency string) domain.ActivityID {
+		t.Helper()
+		f.now = f.now.Add(time.Minute)
+		saved, err := f.service.RecordChange(ctx, domain.CashDividendInput{
+			HouseholdID: f.boot.Household.ID, HoldingID: f.holdings[0].ID,
+			Amount: mustMoney(t, amount, currency), EffectiveAt: f.now,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved.Activity.ID
+	}
+	pay("3", "CNY")
+	foreign := pay("10", "USD")
+	paid := f.now
+	f.now = paid.Add(time.Hour)
+	if _, err := f.service.UndoChange(ctx, foreign); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.AppendManualInstrumentQuote(ctx, f.instrument.ID, "100", "", false); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.AddDate(0, 0, 1)
+	query := domain.AnalysisQuery{Scope: domain.AnalysisScope{Kind: domain.ScopeInstrument, ID: f.instrument.ID.String()},
+		From: "2026-09-26", To: "2026-09-26", Valuation: domain.ValuationBase, Basis: domain.ReturnBasisInvestment}
+	check := func(amount string, partial bool) {
+		t.Helper()
+		day, err := f.service.ReturnDay(ctx, query, query.To)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if day.ReturnAmount == nil || day.ReturnAmount.Amount().String() != amount || day.ValuationMissing != partial {
+			t.Fatalf("expected %s CNY, partial=%t: %+v", amount, partial, day)
+		}
+		if partial {
+			if len(day.Issues) != 1 || day.Issues[0].MissingPaymentFXPair != "USD/CNY" {
+				t.Fatalf("expected a single gap for the payment and reversal: %+v", day.Issues)
+			}
+			if day.Status != domain.CompletenessPartial || day.AmountStatus != ReturnAmountPartial || day.ReturnRate != nil {
+				t.Fatalf("incomplete dividend FX: %+v", day)
+			}
+		} else if len(day.Issues) != 0 || day.Status != domain.CompletenessOK || day.AmountStatus != ReturnAmountComplete || day.ReturnRate == nil || day.ReturnRate.String() != "0.03" {
+			t.Fatalf("priced USD payment and reversal should offset: %+v", day)
+		}
+	}
+	check("3", true)
+	if _, err := f.service.AppendManualFXQuote(ctx, "USD", "CNY", "7", paid.Add(time.Minute).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	check("-67", true) // Only the reversal can use this rate.
+	if _, err := f.service.AppendManualFXQuote(ctx, "USD", "CNY", "7", paid.Add(-time.Minute).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	check("3", false)
 }
