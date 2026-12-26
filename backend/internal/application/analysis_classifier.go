@@ -16,6 +16,7 @@ type classifiedAnalysisEffect struct {
 	amountKnown          bool
 	returnComponent      *domain.ReturnComponent
 	returnAmount         decimal.Decimal
+	paymentFX            *domain.FXQuote
 	returnKnown          bool
 	dietzAmount          decimal.Decimal
 	dietzKnown           bool
@@ -92,7 +93,7 @@ func (u analysisUniverse) classifyActivity(activity domain.Activity, daySnapshot
 		component, ok := componentForEffect(effect, u.accounts, u.holdings, u.instruments)
 		inside := ok && u.componentInUniverse(component)
 		if inside {
-			amount, known, err := u.effectAmount(activity, effect, component, daySnapshot, endItems, startItems, input, query)
+			amount, paymentFX, known, err := u.effectAmount(activity, effect, component, daySnapshot, endItems, startItems, input, query)
 			if err != nil {
 				return nil, err
 			}
@@ -117,9 +118,15 @@ func (u analysisUniverse) classifyActivity(activity domain.Activity, daySnapshot
 			}
 			potentialDietzAmount, potentialDietzKnown := u.potentialDietzCapitalAmount(activity, effect, signedAmount, known, component)
 			classified := classifiedAnalysisEffect{activity: activity, effect: effect, component: component, bucket: bucket, amount: signedAmount, amountKnown: known, neutral: neutral, potentialDietzAmount: potentialDietzAmount, potentialDietzKnown: potentialDietzKnown}
+			// The physical payment and its investment attribution can belong
+			// to different components. Both must use the same FX precision.
+			if bucket != nil && (*bucket == domain.BucketDividendInterest || *bucket == domain.BucketFee) {
+				classified.paymentFX = paymentFX
+			}
 			if returnComponent, relatedHolding, relatedInstrument, associated := u.returnAssociation(activity, effect, component); associated && relatedHolding == nil && relatedInstrument == nil && u.investmentComponentInUniverse(component) {
 				classified.returnComponent = returnComponent
 				classified.returnAmount = signedAmount
+				classified.paymentFX = paymentFX
 				classified.returnKnown = known
 			}
 			if dietzAmount, dietzKnown := u.dietzCapitalAmount(activity, effect, signedAmount, known, component, endpoints); dietzKnown {
@@ -141,7 +148,7 @@ func (u analysisUniverse) classifyActivity(activity domain.Activity, daySnapshot
 		if !ownerOK || !u.investmentComponentInUniverse(owner) || (inside && owner.Key() == component.Key()) {
 			continue
 		}
-		returnAmount, returnKnown, err := u.effectAmountForComponent(activity, effect, owner, input, query)
+		returnAmount, paymentFX, returnKnown, err := u.effectAmount(activity, effect, owner, domain.DailyValuationSnapshot{}, nil, nil, input, query)
 		if err != nil {
 			return nil, err
 		}
@@ -149,7 +156,7 @@ func (u analysisUniverse) classifyActivity(activity domain.Activity, daySnapshot
 		if account, ok := u.accounts[component.AccountID]; ok && account.IsLiability() && effect.Target == domain.EffectTargetAccountValue {
 			returnAmount = returnAmount.Neg()
 		}
-		results = append(results, classifiedAnalysisEffect{activity: activity, effect: effect, component: owner, returnComponent: returnComponent, returnAmount: returnAmount, returnKnown: returnKnown, relatedHolding: relatedHolding, relatedInstrument: relatedInstrument})
+		results = append(results, classifiedAnalysisEffect{activity: activity, effect: effect, component: owner, returnComponent: returnComponent, returnAmount: returnAmount, paymentFX: paymentFX, returnKnown: returnKnown, relatedHolding: relatedHolding, relatedInstrument: relatedInstrument})
 	}
 	// Internal FX transfers are neutral only at a common converted notional.
 	// The executed exchange can differ from reference FX: retain that spread
@@ -333,24 +340,13 @@ func endpointsInInvestmentUniverse(endpoints []domain.ComponentID, universe anal
 }
 
 func (u analysisUniverse) effectAmountForComponent(activity domain.Activity, effect domain.ActivityEffect, component domain.ComponentID, input AnalysisInputs, query domain.AnalysisQuery) (decimal.Decimal, bool, error) {
-	if effect.Money == nil {
-		return u.effectAmount(activity, effect, component, domain.DailyValuationSnapshot{}, nil, nil, input, query)
-	}
-	return u.convertValuationAmount(effect.Money.Amount(), effect.Money.Currency(), activity.EffectiveAt, input, query, component.Currency)
+	value, _, known, err := u.effectAmount(activity, effect, component, domain.DailyValuationSnapshot{}, nil, nil, input, query)
+	return value, known, err
 }
 
-// convertValuationAmount converts a known cash amount into the selected
-// valuation currency. A missing FX rate on a base-valuation foreign amount is
-// treated as unknown so a partial period can still load.
 func (u analysisUniverse) convertValuationAmount(value decimal.Decimal, currency domain.CurrencyCode, at time.Time, input AnalysisInputs, query domain.AnalysisQuery, targetCurrency domain.CurrencyCode) (decimal.Decimal, bool, error) {
-	converted, err := u.convertAmount(value, currency, at, input, query, targetCurrency)
-	if err == nil {
-		return converted, true, nil
-	}
-	if query.Valuation == domain.ValuationBase && input.Portfolio.Household != nil && currency != input.Portfolio.Household.BaseCurrency {
-		return decimal.Zero, false, nil
-	}
-	return decimal.Zero, false, err
+	converted, _, known, err := u.convertAmount(value, currency, at, input, query, targetCurrency)
+	return converted, known, err
 }
 
 func (u analysisUniverse) dietzCapitalAmount(activity domain.Activity, effect domain.ActivityEffect, amount decimal.Decimal, known bool, component domain.ComponentID, endpoints []domain.ComponentID) (decimal.Decimal, bool) {
@@ -530,25 +526,25 @@ func signedDirection(direction domain.EffectDirection, amount decimal.Decimal) d
 	return amount
 }
 
-func (u analysisUniverse) effectAmount(activity domain.Activity, effect domain.ActivityEffect, component domain.ComponentID, daySnapshot domain.DailyValuationSnapshot, endItems, startItems map[string]domain.DailyValuationSnapshotItem, input AnalysisInputs, query domain.AnalysisQuery) (decimal.Decimal, bool, error) {
+func (u analysisUniverse) effectAmount(activity domain.Activity, effect domain.ActivityEffect, component domain.ComponentID, daySnapshot domain.DailyValuationSnapshot, endItems, startItems map[string]domain.DailyValuationSnapshotItem, input AnalysisInputs, query domain.AnalysisQuery) (decimal.Decimal, *domain.FXQuote, bool, error) {
 	if effect.Money != nil {
-		return u.convertValuationAmount(effect.Money.Amount(), effect.Money.Currency(), activity.EffectiveAt, input, query, component.Currency)
+		return u.convertAmount(effect.Money.Amount(), effect.Money.Currency(), activity.EffectiveAt, input, query, component.Currency)
 	}
 	if effect.Quantity == nil {
-		return decimal.Zero, false, nil
+		return decimal.Zero, nil, false, nil
 	}
 	if effect.HoldingID == nil {
-		return decimal.Zero, false, nil
+		return decimal.Zero, nil, false, nil
 	}
 	if activity.TradeDetail != nil && activity.TradeDetail.HoldingID == *effect.HoldingID {
-		return u.convertValuationAmount(activity.TradeDetail.Gross.Amount(), activity.TradeDetail.Gross.Currency(), activity.EffectiveAt, input, query, component.Currency)
+		return u.convertAmount(activity.TradeDetail.Gross.Amount(), activity.TradeDetail.Gross.Currency(), activity.EffectiveAt, input, query, component.Currency)
 	}
 	if effect.CostUnitPrice != nil {
 		value, err := domain.MultiplyQuantityAndUnitPrice(*effect.Quantity, *effect.CostUnitPrice)
 		if err != nil {
-			return decimal.Zero, false, err
+			return decimal.Zero, nil, false, err
 		}
-		return u.convertValuationAmount(value, component.Currency, activity.EffectiveAt, input, query, component.Currency)
+		return u.convertAmount(value, component.Currency, activity.EffectiveAt, input, query, component.Currency)
 	}
 	if activity.Kind == domain.ActivityPositionTransfer {
 		items := endItems
@@ -559,21 +555,21 @@ func (u analysisUniverse) effectAmount(activity domain.Activity, effect domain.A
 		if item, ok := items[component.Key()]; ok {
 			value, available, err := snapshotItemValue(item, u.accounts[component.AccountID], query.Valuation, input.Portfolio.Household.BaseCurrency)
 			if err != nil || !available {
-				return decimal.Zero, available, err
+				return decimal.Zero, nil, available, err
 			}
 			quote := u.quoteForItem(item, input.InstrumentQuotes, cutoff)
 			if quote == nil {
-				return decimal.Zero, false, nil
+				return decimal.Zero, nil, false, nil
 			}
 			endQuantity, err := inferredQuantity(item, quote)
 			if err != nil || endQuantity.IsZero() {
-				return value, true, err
+				return value, nil, true, err
 			}
 			portion := value.Mul(effect.Quantity.Decimal()).Div(endQuantity)
-			return portion, true, nil
+			return portion, nil, true, nil
 		}
 	}
-	return decimal.Zero, false, nil
+	return decimal.Zero, nil, false, nil
 }
 
 func activityLocalDate(activity domain.Activity, timezone string) string {

@@ -679,6 +679,17 @@ func projectReturnCalendarSummary(result domain.PeriodAnalysisResult) ReturnCale
 	return summary
 }
 
+// A nil Amount remains a gap even if a caller supplied an intermediate.
+func dailyReturnAmount(day domain.DailyReturn) (decimal.Decimal, bool) {
+	if day.Amount == nil {
+		return decimal.Zero, false
+	}
+	if day.AmountExact != nil {
+		return *day.AmountExact, true
+	}
+	return day.Amount.Amount(), true
+}
+
 func projectReturnCalendarMonths(dailyReturns []domain.DailyReturn) ([]ReturnCalendarMonthResult, error) {
 	byMonth := make(map[string][]domain.DailyReturn)
 	for _, daily := range dailyReturns {
@@ -702,7 +713,8 @@ func projectReturnCalendarMonths(dailyReturns []domain.DailyReturn) ([]ReturnCal
 		hasAmount := false
 		partialAmount := false
 		for _, day := range daily {
-			if day.Amount == nil {
+			value, known := dailyReturnAmount(day)
+			if !known {
 				partialAmount = true
 				continue
 			}
@@ -711,11 +723,7 @@ func projectReturnCalendarMonths(dailyReturns []domain.DailyReturn) ([]ReturnCal
 			} else if currency != day.Amount.Currency() {
 				return nil, &domain.Error{Code: domain.ErrValidation, Field: "currency", Message: "monthly return amounts must use one valuation currency"}
 			}
-			dayAmount := day.Amount.Amount()
-			if day.AmountExact != nil {
-				dayAmount = *day.AmountExact
-			}
-			amount = amount.Add(dayAmount)
+			amount = amount.Add(value)
 			hasAmount = true
 			if day.Status != domain.CompletenessOK {
 				partialAmount = true
@@ -874,13 +882,11 @@ func projectReturnTrend(result domain.PeriodAnalysisResult, forced string, displ
 	cumulative := decimal.Zero
 	currency := resultCurrency(result)
 	for _, daily := range result.DailyReturns {
-		if daily.Amount != nil {
-			cumulative = cumulative.Add(daily.Amount.Amount())
-		}
 		var value *domain.SignedMoney
 		switch display {
 		case ReturnTrendCumulativeAmount:
-			if daily.Amount != nil {
+			if amount, known := dailyReturnAmount(daily); known {
+				cumulative = cumulative.Add(amount)
 				value = signedPointer(cumulative, currency)
 			}
 		case ReturnTrendPeriodReturnAmount:

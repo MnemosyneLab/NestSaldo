@@ -769,35 +769,25 @@ func foldCategories(result domain.PeriodAnalysisResult, forced string, categoryT
 	var currency domain.CurrencyCode
 	useReturnEffects := categoryType == CategoryDividendInterest && hasReturnComponent(result, domain.ReturnDividendInterest)
 	for _, day := range result.Days {
-		if useReturnEffects {
-			for _, attributed := range day.AttributedEffects {
-				if attributed.ReturnComponent == nil || *attributed.ReturnComponent != domain.ReturnDividendInterest {
-					continue
-				}
-				amount := attributed.Amount.Amount()
-				currency = attributed.Amount.Currency()
-				total = total.Add(amount)
-				rowKey, row := categoryRowForEffect(day.Component, categoryType, attributed)
-				row.Key, row.Label = rowKey, rowKey
-				accumulator := rows[rowKey]
-				accumulator.row = row
-				accumulator.amount = accumulator.amount.Add(amount)
-				accumulator.currency = currency
-				rows[rowKey] = accumulator
-			}
-			continue
-		}
 		amount := decimal.Zero
-		for bucket := range bucketSet {
-			value, valueCurrency, ok := assetBucketAmount(day, bucket)
-			if !ok {
+		if useReturnEffects {
+			value, valueCurrency := dividendCategoryAmount(day)
+			if valueCurrency == "" {
 				continue
 			}
-			amount = amount.Add(value)
-			currency = valueCurrency
-		}
-		if amount.IsZero() {
-			continue
+			amount, currency = value, valueCurrency
+		} else {
+			for bucket := range bucketSet {
+				value, valueCurrency, ok := assetBucketAmount(day, bucket)
+				if !ok {
+					continue
+				}
+				amount = amount.Add(value)
+				currency = valueCurrency
+			}
+			if amount.IsZero() {
+				continue
+			}
 		}
 		total = total.Add(amount)
 		rowKey, row := categoryRowFor(day.Component, categoryType)
@@ -825,23 +815,22 @@ func foldCategoryDetail(result domain.PeriodAnalysisResult, forced string, categ
 	var currency domain.CurrencyCode
 	useReturnEffects := categoryType == CategoryDividendInterest && hasReturnComponent(result, domain.ReturnDividendInterest)
 	for _, day := range result.Days {
-		if useReturnEffects {
-			for _, attributed := range day.AttributedEffects {
-				if attributed.ReturnComponent == nil || *attributed.ReturnComponent != domain.ReturnDividendInterest {
-					continue
-				}
-				key, _ := categoryRowForEffect(day.Component, categoryType, attributed)
-				if key != rowKey {
-					continue
-				}
-				currency = attributed.Amount.Currency()
-				children[day.Component.Key()] = children[day.Component.Key()].Add(attributed.Amount.Amount())
-				refs = append(refs, categoryActivityRef(day, attributed))
-			}
-			continue
-		}
 		key, _ := categoryRowFor(day.Component, categoryType)
 		if key != rowKey {
+			continue
+		}
+		if useReturnEffects {
+			amount, amountCurrency := dividendCategoryAmount(day)
+			if amountCurrency == "" {
+				continue
+			}
+			currency = amountCurrency
+			children[day.Component.Key()] = children[day.Component.Key()].Add(amount)
+			for _, attributed := range day.AttributedEffects {
+				if attributed.ReturnComponent != nil && *attributed.ReturnComponent == domain.ReturnDividendInterest {
+					refs = append(refs, categoryActivityRef(day, attributed))
+				}
+			}
 			continue
 		}
 		for bucket := range bucketSet {
@@ -891,6 +880,9 @@ func categoryChildDimensions(result domain.PeriodAnalysisResult, key string) (st
 
 func hasReturnComponent(result domain.PeriodAnalysisResult, wanted domain.ReturnComponent) bool {
 	for _, day := range result.Days {
+		if _, ok := day.ReturnComponents[wanted]; ok {
+			return true
+		}
 		for _, attributed := range day.AttributedEffects {
 			if attributed.ReturnComponent != nil && *attributed.ReturnComponent == wanted {
 				return true
@@ -900,12 +892,22 @@ func hasReturnComponent(result domain.PeriodAnalysisResult, wanted domain.Return
 	return false
 }
 
-func categoryRowForEffect(component domain.ComponentID, categoryType AnalysisCategoryType, attributed domain.AttributedEffect) (string, CategoryRow) {
-	if categoryType == CategoryDividendInterest && attributed.RelatedInstrumentID != nil {
-		key := attributed.RelatedInstrumentID.String()
-		return key, CategoryRow{InstrumentID: key, AssetClass: component.AssetClass}
+// The classifier assigns dividend and interest legs to the economic owner.
+// Use that owner's daily component once, not the rounded activity references.
+func dividendCategoryAmount(day domain.ComponentDay) (decimal.Decimal, domain.CurrencyCode) {
+	if value, ok := day.ReturnComponents[domain.ReturnDividendInterest]; ok {
+		return value.Amount(), value.Currency()
 	}
-	return categoryRowFor(component, categoryType)
+	// Some callers construct a day with just its attributed effects.
+	var amount decimal.Decimal
+	var currency domain.CurrencyCode
+	for _, effect := range day.AttributedEffects {
+		if effect.ReturnComponent != nil && *effect.ReturnComponent == domain.ReturnDividendInterest {
+			amount = amount.Add(effect.Amount.Amount())
+			currency = effect.Amount.Currency()
+		}
+	}
+	return amount, currency
 }
 
 func categoryActivityRef(day domain.ComponentDay, attributed domain.AttributedEffect) CategoryActivityRef {
