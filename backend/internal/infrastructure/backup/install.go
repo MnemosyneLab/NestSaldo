@@ -26,32 +26,47 @@ type SessionHooks struct {
 }
 
 func InstallRestore(ctx context.Context, liveDBPath string, pkg Package, hooks *SessionHooks, classes RestoreClasses, now time.Time) error {
+	return restoreFiles{syncDir}.installRestore(ctx, liveDBPath, pkg, hooks, classes, now)
+}
+
+func (fs restoreFiles) installRestore(ctx context.Context, liveDBPath string, pkg Package, hooks *SessionHooks, classes RestoreClasses, now time.Time) (result error) {
+	// The host holds the instance lock and reconciles old journals on
+	// startup. A retry must never replace a still-pending journal.
+	if _, err := os.Lstat(JournalPath(liveDBPath)); !os.IsNotExist(err) {
+		return recoveryBlocked("an unfinished restore must be reconciled first")
+	}
 	dir := filepath.Dir(liveDBPath)
-	stagingName := StagingName(liveDBPath)
-	stagingPath := filepath.Join(dir, stagingName)
-	_ = os.Remove(stagingPath)
-	if err := ExtractDatabase(pkg, stagingPath); err != nil {
+	stagingName, err := uniqueGroupName(liveDBPath, now, "restore-staging")
+	if err != nil {
 		return err
 	}
+	stagingPath := filepath.Join(dir, stagingName)
+	if err := fs.extractDatabase(pkg, stagingPath); err != nil {
+		return err
+	}
+	journaled := false
+	defer func() {
+		if !journaled {
+			if err := removeStagingGroup(stagingPath); err != nil {
+				result = errors.Join(result, err)
+			}
+		}
+	}()
 	if err := verifyRestoreCandidate(ctx, stagingPath); err != nil {
-		_ = os.Remove(stagingPath)
 		return err
 	}
 	if hooks != nil && hooks.Quiesce != nil {
 		if err := hooks.Quiesce(ctx); err != nil {
-			_ = os.Remove(stagingPath)
 			return err
 		}
 	}
 	if hooks != nil && hooks.Checkpoint != nil {
 		if err := hooks.Checkpoint(ctx); err != nil {
-			_ = os.Remove(stagingPath)
 			return err
 		}
 	}
 	safetyName, err := UniqueSafetyName(liveDBPath, now)
 	if err != nil {
-		_ = os.Remove(stagingPath)
 		return err
 	}
 	originalPresent := GroupExists(liveDBPath)
@@ -73,37 +88,44 @@ func InstallRestore(ctx context.Context, liveDBPath string, pkg Package, hooks *
 		RestoreRouting:  classes.Routing,
 		SettingsJSON:    string(pkg.Settings),
 	}
-	if err := WriteJournal(liveDBPath, journal); err != nil {
-		_ = os.Remove(stagingPath)
+	if err := fs.writeJournal(liveDBPath, journal); err != nil {
+		// The journal rename may have succeeded before the directory
+		// sync failed. Its staging group now belongs to startup recovery.
+		_, statErr := os.Lstat(JournalPath(liveDBPath))
+		journaled = !os.IsNotExist(statErr)
 		return err
 	}
+	journaled = true
 	if hooks != nil && hooks.Close != nil {
 		if err := hooks.Close(); err != nil {
-			_ = os.Remove(stagingPath)
-			_ = RemoveJournal(liveDBPath)
+			if err := RemoveJournal(liveDBPath); err != nil {
+				return err
+			}
+			journaled = false
 			return &domain.Error{Code: domain.ErrBackupRestoreSwapFailed, Message: "the current database session could not be closed"}
 		}
 	}
 	if GroupExists(liveDBPath) {
-		if err := MoveFileGroup(liveDBPath, filepath.Join(dir, safetyName)); err != nil {
-			_ = os.Remove(stagingPath)
+		if err := fs.moveGroup(liveDBPath, filepath.Join(dir, safetyName)); err != nil {
 			return err
 		}
 	}
 	journal.State = StateOriginalRenamed
-	if err := WriteJournal(liveDBPath, journal); err != nil {
+	if err := fs.writeJournal(liveDBPath, journal); err != nil {
 		return err
 	}
-	if err := MoveFileGroup(stagingPath, liveDBPath); err != nil {
-		if originalPresent {
+	if err := fs.moveGroup(stagingPath, liveDBPath); err != nil {
+		// A sync failure after the rename (or a split group) must stay
+		// in StateOriginalRenamed for the existing recovery state machine.
+		if originalPresent && !GroupExists(liveDBPath) && fileExists(stagingPath) {
 			if rollbackErr := beginSafetyRollback(liveDBPath, journal); rollbackErr != nil {
 				return rollbackErr
 			}
 		}
-		return &domain.Error{Code: domain.ErrBackupRestoreSwapFailed, Message: "the restored database could not be installed"}
+		return err
 	}
 	journal.State = StateReplacementInstalled
-	if err := WriteJournal(liveDBPath, journal); err != nil {
+	if err := fs.writeJournal(liveDBPath, journal); err != nil {
 		return err
 	}
 	return nil
