@@ -405,7 +405,8 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 				potentialDietzFlow = &flow
 			}
 		}
-		if effect.bucket != nil || effect.returnComponent != nil || dietzFlow != nil || potentialDietzFlow != nil {
+		// Category details must reference only amounts included in the bucket.
+		if (effect.bucket != nil && effect.amountKnown) || effect.returnComponent != nil || dietzFlow != nil || potentialDietzFlow != nil {
 			projectionAmount := effect.amount
 			if effect.returnComponent != nil {
 				projectionAmount = effect.returnAmount

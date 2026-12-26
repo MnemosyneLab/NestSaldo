@@ -139,3 +139,64 @@ func TestReturnMissingTaxFXOnlyAffectsAssociatedHoldings(t *testing.T) {
 		}
 	}
 }
+
+func TestCategoryDetailSkipsFeeWithoutPaymentFX(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := newAccountingGainFixture(t, "1", "100")
+	f.now = f.now.AddDate(0, 0, 1)
+	id := f.accounts[0].Account.ID
+	if _, err := f.service.SetFXPreference(ctx, "USD", "CNY", "manual"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.RecordChange(ctx, domain.MoneyAddedInput{
+		HouseholdID: f.boot.Household.ID, AccountID: id, Amount: mustMoney(t, "4", "USD"), Reason: domain.ReasonIncome, EffectiveAt: f.now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fee := func() string {
+		t.Helper()
+		f.now = f.now.Add(time.Minute)
+		saved, err := f.service.RecordChange(ctx, domain.MoneyRemovedInput{
+			HouseholdID: f.boot.Household.ID, AccountID: id, HoldingID: &f.holdings[0].ID,
+			Amount: mustMoney(t, "2", "USD"), Reason: domain.ReasonFee, EffectiveAt: f.now,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved.Activity.ID.String()
+	}
+	unpriced := fee()
+	f.now = f.now.Add(time.Minute)
+	if _, err := f.service.AppendManualFXQuote(ctx, "USD", "CNY", "7", f.now.Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	priced := fee()
+	f.now = f.now.AddDate(0, 0, 1)
+	query := domain.AnalysisQuery{Scope: domain.AnalysisScope{Kind: domain.ScopeHousehold},
+		From: "2026-09-26", To: "2026-09-26", Valuation: domain.ValuationBase, IncludeCash: true, Basis: domain.ReturnBasisInvestment}
+	detail, err := f.service.CategoryDetail(ctx, query, CategoryFees, id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := detail.ActivityRefs
+	if len(refs) != 1 || refs[0].ActivityID != priced || refs[0].Amount == nil || refs[0].Amount.Amount().String() != "-14" {
+		t.Fatalf("expected just the fee with payment FX: %+v", refs)
+	}
+	if _, err := f.service.AppendManualFXQuote(ctx, "USD", "CNY", "6", "2026-09-26T11:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	detail, err = f.service.CategoryDetail(ctx, query, CategoryFees, id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	amounts := make(map[string]string)
+	for _, ref := range detail.ActivityRefs {
+		if ref.Amount != nil {
+			amounts[ref.ActivityID] = ref.Amount.Amount().String()
+		}
+	}
+	if len(detail.ActivityRefs) != 2 || amounts[unpriced] != "-12" || amounts[priced] != "-14" {
+		t.Fatalf("fees after backfill: %v", amounts)
+	}
+}
