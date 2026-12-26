@@ -565,7 +565,7 @@
 "catalog.preferences.fxProvider" = "為替データ提供元";
 "catalog.preferences.groupingSeparator" = "桁区切り記号";
 "catalog.preferences.hide" = "入力を隠す";
-"catalog.preferences.key" = "CoinGecko API キー";
+"catalog.preferences.key" = "CoinGecko Demo API キー";
 "catalog.preferences.keyError" = "キーを更新できませんでした。再試行してください。";
 "catalog.preferences.keyMissing" = "キーは未設定";
 "catalog.preferences.keyPresent" = "キーを設定済み";
@@ -1430,6 +1430,9 @@
 "catalog.maintenance.market.provenance" = "相場のソース";
 "catalog.maintenance.market.provider" = "プロバイダー";
 "catalog.maintenance.market.providerRequired" = "プロバイダーを選択し、そのシンボルを入力してください。";
+"catalog.maintenance.market.coinGeckoID" = "CoinGecko ID";
+"catalog.maintenance.market.coinGeckoIDRequired" = "CoinGecko ID を入力してください。";
+"catalog.maintenance.market.coinGeckoHint" = "ビットコイン（BTC）の ID は bitcoin です。設定で CoinGecko Demo API キーを入力してください。";
 "catalog.maintenance.market.providerSymbol" = "プロバイダーのシンボル";
 "catalog.maintenance.market.quotes" = "相場";
 "catalog.maintenance.market.range" = "日付範囲";

@@ -4,6 +4,39 @@ import XCTest
 @testable import NestSaldo
 
 final class LocalizationTests: XCTestCase {
+    func testCoinGeckoIDIsIndependentOfTickerAndOtherProviderEdits() {
+        var draft = MarketProviderDraft(ticker: "BTC")
+        XCTAssertEqual(draft.symbol, "BTC")
+        draft.key = "coingecko"
+        XCTAssertEqual(draft.symbol, "")
+        XCTAssertEqual(draft.requiredMessageKey, "market.coinGeckoIDRequired")
+        draft.symbol = "bitcoin"
+        draft.key = "yahoo_finance"
+        XCTAssertEqual(draft.symbol, "BTC")
+        draft.symbol = "BTC-USD"
+        draft.key = "coingecko"
+        XCTAssertEqual(draft.symbol, "bitcoin")
+        draft.key = "yahoo_finance"
+        XCTAssertEqual(draft.symbol, "BTC-USD")
+
+        var saved = MarketProviderDraft(key: "coingecko", symbol: "btc", ticker: "BTC")
+        saved.key = "yahoo_finance"
+        saved.key = "coingecko"
+        XCTAssertEqual(saved.symbol, "btc")
+        XCTAssertEqual(MarketProviderDraft(key: "coingecko", ticker: "BTC").symbol, "")
+    }
+
+    func testCoinGeckoHelpNamesTheIDAndDemoKeyInEveryLanguage() {
+        for language in AppLanguage.allCases where language != .system {
+            let strings = AppLocalization(language)
+            XCTAssertEqual(strings.maintenance("market.coinGeckoID"), "CoinGecko ID")
+            let hint = strings.maintenance("market.coinGeckoHint")
+            XCTAssertTrue(hint.contains("bitcoin"))
+            XCTAssertTrue(hint.contains("Demo API"))
+            XCTAssertTrue(strings.catalog("catalog.preferences.key").contains("Demo API"))
+        }
+    }
+
     func testReturnDayShowsMissingPaymentRateAndPreservesGenericIssues() throws {
         let issues = try JSONDecoder().decode([ReturnAnalysisIssue].self, from: Data("""
         [

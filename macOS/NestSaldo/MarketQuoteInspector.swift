@@ -44,8 +44,7 @@ struct MarketQuoteInspector: View {
     @State private var manualBase = ""
     @State private var manualQuote = ""
     @State private var sourceKind = "manual"
-    @State private var providerKey = ""
-    @State private var providerSymbol = ""
+    @State private var providerDraft = MarketProviderDraft()
     @State private var sourceOverride: String?
     @State private var working = false
     @State private var draftError: String?
@@ -595,16 +594,12 @@ struct MarketQuoteInspector: View {
                                        value: MarketPresentation.provider(catalog.fxProvider) ?? catalog.fxProvider)
                     } else {
                         let choices = catalog.instrumentProviders ?? ["yahoo_finance", "coingecko"]
-                        FormPickerRow(title: strings.maintenance("market.provider"), selection: $providerKey,
+                        FormPickerRow(title: strings.maintenance("market.provider"), selection: $providerDraft.key,
                                       options: [""] + choices, accessibilityID: "maintenance-market-source-provider") {
                             $0.isEmpty ? strings.maintenance("market.chooseProvider") : MarketPresentation.provider($0) ?? $0
                         }
-                        let label = strings.maintenance("market.providerSymbol")
-                        LabeledContent(label) {
-                            TextField(label, text: $providerSymbol)
-                                .labelsHidden().focused($symbolFocused)
-                                .accessibilityIdentifier("maintenance-market-source-symbol")
-                        }
+                        MarketProviderSymbolField(draft: $providerDraft, strings: strings, focused: $symbolFocused,
+                                                  accessibilityID: "maintenance-market-source-symbol")
                     }
                 }
             }
@@ -739,8 +734,8 @@ struct MarketQuoteInspector: View {
 
     private func startSource() {
         sourceKind = currentSource ?? "manual"
-        providerKey = instrument?.providerKey ?? ""
-        providerSymbol = instrument?.providerSymbol ?? instrument?.symbol ?? ""
+        providerDraft = MarketProviderDraft(key: instrument?.providerKey, symbol: instrument?.providerSymbol,
+                                            ticker: instrument?.symbol)
         draftError = nil
         surface = .source
     }
@@ -785,10 +780,10 @@ struct MarketQuoteInspector: View {
 
     private func saveSource() {
         guard !working && canManage else { return }
-        let provider = sourceKind == "provider" && !target.isFX ? providerKey : nil
-        let symbol = provider == nil ? nil : providerSymbol.trimmingCharacters(in: .whitespacesAndNewlines)
+        let provider = sourceKind == "provider" && !target.isFX ? providerDraft.key : nil
+        let symbol = provider == nil ? nil : providerDraft.symbol.trimmingCharacters(in: .whitespacesAndNewlines)
         if let provider, provider.isEmpty || symbol == "" {
-            draftError = strings.maintenance("market.providerRequired")
+            draftError = strings.maintenance(providerDraft.requiredMessageKey)
             symbolFocused = true
             return
         }
@@ -819,6 +814,55 @@ struct MarketQuoteInspector: View {
 private extension MarketTarget {
     var isFX: Bool { if case .fx = self { return true }; return false }
     var quoteCurrency: String? { if case let .fx(_, quote) = self { return quote }; return nil }
+}
+
+struct MarketProviderDraft {
+    var key: String
+    private var tickerSymbol: String
+    private var coinGeckoID: String
+
+    init(key: String? = nil, symbol: String? = nil, ticker: String? = nil) {
+        self.key = key ?? ""
+        // A ticker can be a different asset's CoinGecko ID. Keep both edits across provider changes.
+        tickerSymbol = (key == "coingecko" ? nil : symbol) ?? ticker ?? ""
+        coinGeckoID = key == "coingecko" ? (symbol ?? "") : ""
+    }
+
+    var isCoinGecko: Bool { key == "coingecko" }
+
+    var symbol: String {
+        get { isCoinGecko ? coinGeckoID : tickerSymbol }
+        set {
+            if isCoinGecko { coinGeckoID = newValue }
+            else { tickerSymbol = newValue }
+        }
+    }
+
+    var requiredMessageKey: String {
+        isCoinGecko && symbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "market.coinGeckoIDRequired" : "market.providerRequired"
+    }
+}
+
+struct MarketProviderSymbolField: View {
+    @Binding var draft: MarketProviderDraft
+    let strings: AppLocalization
+    let focused: FocusState<Bool>.Binding
+    let accessibilityID: String
+
+    var body: some View {
+        let label = strings.maintenance(draft.isCoinGecko ? "market.coinGeckoID" : "market.providerSymbol")
+        LabeledContent(label) {
+            TextField(label, text: $draft.symbol)
+                .labelsHidden().focused(focused)
+                .accessibilityIdentifier(accessibilityID)
+        }
+        if draft.isCoinGecko {
+            Text(strings.maintenance("market.coinGeckoHint"))
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 }
 
 enum MarketPresentation {

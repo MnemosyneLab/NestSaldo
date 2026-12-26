@@ -565,7 +565,7 @@
 "catalog.preferences.fxProvider" = "匯率提供方";
 "catalog.preferences.groupingSeparator" = "分組分隔符";
 "catalog.preferences.hide" = "隱藏輸入內容";
-"catalog.preferences.key" = "CoinGecko API 金鑰";
+"catalog.preferences.key" = "CoinGecko Demo API 金鑰";
 "catalog.preferences.keyError" = "無法更新金鑰，請再試一次。";
 "catalog.preferences.keyMissing" = "尚未設定金鑰";
 "catalog.preferences.keyPresent" = "已設定金鑰";
@@ -1430,6 +1430,9 @@
 "catalog.maintenance.market.provenance" = "行情來源";
 "catalog.maintenance.market.provider" = "供應商";
 "catalog.maintenance.market.providerRequired" = "請選擇供應商並輸入其代碼。";
+"catalog.maintenance.market.coinGeckoID" = "CoinGecko ID";
+"catalog.maintenance.market.coinGeckoIDRequired" = "請輸入 CoinGecko ID。";
+"catalog.maintenance.market.coinGeckoHint" = "比特幣（BTC）的 ID 是 bitcoin。請在設定中輸入 CoinGecko Demo API 金鑰。";
 "catalog.maintenance.market.providerSymbol" = "供應商代碼";
 "catalog.maintenance.market.quotes" = "行情";
 "catalog.maintenance.market.range" = "日期範圍";

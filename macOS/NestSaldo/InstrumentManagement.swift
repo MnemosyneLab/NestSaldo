@@ -184,7 +184,9 @@ struct InstrumentEditor: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var nameFocused: Bool
     @AccessibilityFocusState private var failureFocused: Bool
+    @FocusState private var symbolFocused: Bool
     @State private var input: InstrumentSetup
+    @State private var providerDraft: MarketProviderDraft
     @State private var saving = false
     @State private var failure: String?
 
@@ -197,6 +199,7 @@ struct InstrumentEditor: View {
         self.strings = strings
         self.saved = saved
         _input = State(initialValue: InstrumentSetup(instrument, defaultCurrency: options.baseCurrency))
+        _providerDraft = State(initialValue: MarketProviderDraft(key: instrument?.providerKey, symbol: instrument?.providerSymbol))
     }
 
     private var title: String { strings.investment(instrument == nil ? "newInstrument" : "instrument.edit") }
@@ -244,8 +247,7 @@ struct InstrumentEditor: View {
             guard instrument == nil else { return }
             input.quantityUnit = template.isEmpty ? "" : "g"
             input.quoteSource = template.isEmpty ? "manual" : "provider"
-            input.providerKey = ""
-            input.providerSymbol = ""
+            providerDraft = MarketProviderDraft()
             input.symbol = ""
             input.marketCode = ""
             input.countryCode = ""
@@ -330,7 +332,7 @@ struct InstrumentEditor: View {
                 strings.investmentLabel("quote", $0)
             }
             if input.quoteSource == "provider" && !metal {
-                choice(strings.catalog("catalog.maintenance.market.provider"), items: providers, value: $input.providerKey,
+                choice(strings.catalog("catalog.maintenance.market.provider"), items: providers, value: $providerDraft.key,
                        accessibilityID: "investment-instrument-provider") {
                     switch $0 {
                     case "yahoo_finance": "Yahoo Finance"
@@ -338,11 +340,8 @@ struct InstrumentEditor: View {
                     default: $0
                     }
                 }
-                let label = strings.catalog("catalog.maintenance.market.providerSymbol")
-                LabeledContent(label) {
-                    TextField(label, text: $input.providerSymbol)
-                        .labelsHidden().accessibilityIdentifier("investment-instrument-provider-symbol")
-                }
+                MarketProviderSymbolField(draft: $providerDraft, strings: strings, focused: $symbolFocused,
+                                          accessibilityID: "investment-instrument-provider-symbol")
             }
         }
     }
@@ -360,9 +359,12 @@ struct InstrumentEditor: View {
         guard !saving else { return }
         failure = nil
         saving = true
+        var payload = input
+        payload.providerKey = providerDraft.key
+        payload.providerSymbol = providerDraft.symbol
         Task {
             defer { saving = false }
-            do { saved(try await InvestmentClient.saveInstrument(paths, instrumentID: instrument?.id, input: input)) }
+            do { saved(try await InvestmentClient.saveInstrument(paths, instrumentID: instrument?.id, input: payload)) }
             catch let error as LedgerFieldFailure {
                 switch error.field {
                 case "name":
@@ -371,7 +373,8 @@ struct InstrumentEditor: View {
                 case "shortName":
                     failure = strings.investment("instrument.shortNameError")
                 case "provider", "providerKey", "providerSymbol":
-                    failure = strings.catalog("catalog.maintenance.market.providerRequired")
+                    failure = strings.maintenance(providerDraft.requiredMessageKey)
+                    symbolFocused = true
                 default:
                     failure = strings.investment("saveError")
                 }

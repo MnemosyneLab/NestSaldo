@@ -565,7 +565,7 @@
 "catalog.preferences.fxProvider" = "FX provider";
 "catalog.preferences.groupingSeparator" = "Grouping separator";
 "catalog.preferences.hide" = "Hide input";
-"catalog.preferences.key" = "CoinGecko API key";
+"catalog.preferences.key" = "CoinGecko Demo API key";
 "catalog.preferences.keyError" = "Could not update the key. Try again.";
 "catalog.preferences.keyMissing" = "No key configured";
 "catalog.preferences.keyPresent" = "Key configured";
@@ -1430,6 +1430,9 @@
 "catalog.maintenance.market.provenance" = "Quote source";
 "catalog.maintenance.market.provider" = "Provider";
 "catalog.maintenance.market.providerRequired" = "Choose a provider and enter its symbol.";
+"catalog.maintenance.market.coinGeckoID" = "CoinGecko ID";
+"catalog.maintenance.market.coinGeckoIDRequired" = "Enter a CoinGecko ID.";
+"catalog.maintenance.market.coinGeckoHint" = "For Bitcoin (BTC), enter bitcoin. Add your CoinGecko Demo API key in Settings.";
 "catalog.maintenance.market.providerSymbol" = "Provider symbol";
 "catalog.maintenance.market.quotes" = "Quotes";
 "catalog.maintenance.market.range" = "Date range";
