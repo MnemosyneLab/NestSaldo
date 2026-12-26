@@ -842,12 +842,8 @@ func (g *GainService) acquisitionFXRatio(ctx context.Context, snapshot domain.Po
 			var rate *big.Rat
 			var ok bool
 			if event.Kind == domain.CostBasisTransferIn && event.SourceHoldingID != nil {
-				cutoff := event.Boundary()
-				starting, sourceEvents, err := replay.preparedEvents(ctx, *event.SourceHoldingID, &cutoff)
-				if err != nil {
-					return nil, false, err
-				}
-				rate, ok, err = g.acquisitionFXRatio(ctx, snapshot, native, starting, sourceEvents, replay, fxQuotes, origin)
+				var err error
+				rate, ok, err = g.transferAcquisitionFX(ctx, snapshot, native, *event.SourceHoldingID, event.Boundary(), replay, fxQuotes, origin)
 				if err != nil {
 					return nil, false, err
 				}
@@ -900,6 +896,49 @@ func (g *GainService) acquisitionFXRatio(ctx context.Context, snapshot domain.Po
 		return zeroCostRate, true, nil
 	}
 	return new(big.Rat).Quo(baseCost, nativeCost), true, nil
+}
+
+// Repeated transfers can reach the same source prefix through many paths.
+// Cache each prefix only within this snapshot, including missing FX (nil).
+// The full boundary distinguishes events with the same effective time.
+func (g *GainService) transferAcquisitionFX(ctx context.Context, snapshot domain.PortfolioSnapshot, native domain.CurrencyCode,
+	source domain.HoldingID, cutoff domain.CostBasisBoundary, replay *costBasisReplayContext, fxQuotes []domain.FXQuote, origin *domain.HistoryOrigin) (*big.Rat, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	key := acquisitionFXKey{source: source, cutoff: cutoff, native: native, base: snapshot.Household.BaseCurrency}
+	if rate, cached := replay.acquisitionFX[key]; cached {
+		if rate == nil {
+			return nil, false, nil
+		}
+		return new(big.Rat).Set(rate), true, nil
+	}
+	if replay.activeFX[key] {
+		return nil, false, &domain.Error{Code: domain.ErrIntegrity, Message: "position transfer acquisition FX cycle detected"}
+	}
+	if replay.acquisitionFX == nil {
+		replay.acquisitionFX = make(map[acquisitionFXKey]*big.Rat)
+		replay.activeFX = make(map[acquisitionFXKey]bool)
+	}
+	replay.activeFX[key] = true
+	defer delete(replay.activeFX, key)
+	starting, events, err := replay.preparedEvents(ctx, source, &cutoff)
+	if err != nil {
+		return nil, false, err
+	}
+	rate, ok, err := g.acquisitionFXRatio(ctx, snapshot, native, starting, events, replay, fxQuotes, origin)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	if ok {
+		replay.acquisitionFX[key] = new(big.Rat).Set(rate)
+	} else {
+		replay.acquisitionFX[key] = nil
+	}
+	return rate, ok, nil
 }
 
 // Reuse the native replay's eight-place averaging and validation, without
@@ -1138,13 +1177,21 @@ type replayMemoKey struct {
 	hasCutoff bool
 }
 
+type acquisitionFXKey struct {
+	source       domain.HoldingID
+	cutoff       domain.CostBasisBoundary
+	native, base domain.CurrencyCode
+}
+
 type costBasisReplayContext struct {
-	repository Repository
-	quantities map[domain.HoldingID]domain.Quantity
-	events     map[domain.HoldingID][]domain.CostBasisEvent
-	starting   map[domain.HoldingID]*domain.UnitPrice
-	results    map[replayMemoKey]domain.CostBasisResult
-	active     map[replayMemoKey]bool
+	repository    Repository
+	quantities    map[domain.HoldingID]domain.Quantity
+	events        map[domain.HoldingID][]domain.CostBasisEvent
+	starting      map[domain.HoldingID]*domain.UnitPrice
+	results       map[replayMemoKey]domain.CostBasisResult
+	active        map[replayMemoKey]bool
+	acquisitionFX map[acquisitionFXKey]*big.Rat
+	activeFX      map[acquisitionFXKey]bool
 }
 
 // historicalCostBasisFilter loads immutable cost facts after a Holding is
