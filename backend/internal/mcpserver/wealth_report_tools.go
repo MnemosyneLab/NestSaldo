@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apierror"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
+	"github.com/google/uuid"
 )
 
 const maxWealthReportBatchSize = 24
@@ -132,6 +135,14 @@ type wealthReportReadSummary struct {
 	SourcesCount        int                                 `json:"sourcesCount"`
 	Highlights          *wealthReportHighlightsHeadline     `json:"highlights,omitempty"`
 	MonthlyHistory      *wealthReportMonthlyHistoryHeadline `json:"monthlyHistory,omitempty"`
+	DebtPages           *wealthReportDebtPages              `json:"debtPages,omitempty"`
+}
+
+type wealthReportDebtPages struct {
+	AccountsSection string `json:"accountsSection"`
+	AccountCount    int    `json:"accountCount"`
+	EventsSection   string `json:"eventsSection"`
+	EventCount      int    `json:"eventCount"`
 }
 
 type wealthReportCurrencyOverview struct {
@@ -385,7 +396,7 @@ func wealthReportDetailCapture(in WealthReportReadInput, detail application.Weal
 
 	capture := readCapture{
 		Kind: "wealth_report", Query: in, AvailableSections: wealthReportSections,
-		Summary: summary, Sections: map[string][]json.RawMessage{},
+		Sections: map[string][]json.RawMessage{},
 	}
 	for _, section := range in.Sections {
 		if _, exists := capture.Sections[section]; exists {
@@ -448,7 +459,11 @@ func wealthReportDetailCapture(in WealthReportReadInput, detail application.Weal
 					filtered = append(filtered, item)
 				}
 			}
-			rows, err = readRows(filtered)
+			summary.DebtPages, err = addWealthDebtSections(capture.Sections, filtered)
+			if err != nil {
+				return readCapture{}, err
+			}
+			continue
 		case "events":
 			if detail.Events == nil {
 				rows = []json.RawMessage{}
@@ -539,7 +554,90 @@ func wealthReportDetailCapture(in WealthReportReadInput, detail application.Weal
 		}
 		capture.Sections[section] = rows
 	}
+	capture.Summary = summary
 	return capture, nil
+}
+
+// A scope can contain a year of events in a single row. Keep the nested
+// representation whenever that row can be delivered on its own continuation.
+func wealthDebtSectionFits(section string, rows []json.RawMessage) (bool, error) {
+	if len(rows) == 0 {
+		return true, nil
+	}
+	// Size the largest row with the full page header and a maximum-length
+	// timestamp. This local projection never issues a cursor to the caller.
+	var sizing boundedReadCache
+	e := readCapture{Kind: "wealth_report", CapturedAt: time.Unix(0, 1)}
+	page := sizing.base(uuid.Nil.String(), e)
+	page.Section = section
+	info := sizing.pageInfoSize(page.CaptureID, section, e, len(rows), 0, 1)
+	page.Page = &info
+	largest := 0
+	for i := range rows {
+		if len(rows[i]) > len(rows[largest]) {
+			largest = i
+		}
+	}
+	page.Items = rows[largest : largest+1]
+	return readFits(page)
+}
+
+func addWealthDebtSections(sections map[string][]json.RawMessage, books []application.WealthReportDebt) (*wealthReportDebtPages, error) {
+	rows, err := readRows(books)
+	if err != nil {
+		return nil, err
+	}
+	if fits, err := wealthDebtSectionFits("debt", rows); err != nil {
+		return nil, err
+	} else if fits {
+		sections["debt"] = rows
+		return nil, nil
+	}
+	// Only the MCP copies are detached. Keep archived totals, order and values
+	// intact, including separate principal, overpayment and fee legs of one activity.
+	type accountRow struct {
+		application.WealthReportDebtAccount
+		EventCount int `json:"eventCount"`
+	}
+	type eventRow struct {
+		AccountID string `json:"accountId"`
+		EventID   string `json:"eventId"`
+		application.WealthReportDebtEvent
+	}
+	var accounts []accountRow
+	var events []eventRow
+	for i, book := range books {
+		for _, account := range book.Accounts {
+			for j, event := range account.Events {
+				events = append(events, eventRow{account.AccountID, account.AccountID + "/" + strconv.Itoa(j+1), event})
+			}
+			count := len(account.Events)
+			account.Events = nil
+			accounts = append(accounts, accountRow{account, count})
+		}
+		books[i].Accounts = nil
+	}
+	pages := &wealthReportDebtPages{
+		AccountsSection: "debtAccounts", AccountCount: len(accounts),
+		EventsSection: "debtEvents", EventCount: len(events),
+	}
+	if sections["debt"], err = readRows(books); err != nil {
+		return nil, err
+	}
+	if sections[pages.AccountsSection], err = readRows(accounts); err != nil {
+		return nil, err
+	}
+	if sections[pages.EventsSection], err = readRows(events); err != nil {
+		return nil, err
+	}
+	for _, section := range []string{"debt", pages.AccountsSection, pages.EventsSection} {
+		if fits, err := wealthDebtSectionFits(section, sections[section]); err != nil {
+			return nil, err
+		} else if !fits {
+			return nil, fail("too_large", "single_item exceeds read wire budget in "+section)
+		}
+	}
+	return pages, nil
 }
 
 func (s *Service) pagedWealthReportComparison(ctx context.Context, g uint64, in WealthReportCompareInput) (ReadEnvelope, error) {
