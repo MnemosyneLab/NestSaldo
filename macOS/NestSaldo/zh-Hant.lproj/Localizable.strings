@@ -628,7 +628,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "本機備份";
-"catalog.localData.backupDetail" = "包含家庭帳本紀錄、行情服務金鑰和 MCP 設定。";
+"catalog.localData.backupDetail" = "備份未加密，包含帳本、行情金鑰和 MCP 紀錄，不含這台 Mac 的 MCP 授權。";
 "catalog.localData.backup" = "建立備份…";
 "catalog.localData.save" = "儲存";
 "catalog.localData.restore" = "從備份還原…";
@@ -1364,6 +1364,7 @@
 "catalog.maintenance.reason.valuation_coverage_pending" = "估值涵蓋尚未驗證。";
 "catalog.maintenance.reason.rate_limited" = "供應商限制了請求頻率。請等待後重試。";
 "catalog.maintenance.reason.provider_authentication" = "供應商拒絕了驗證。請檢查設定。";
+"catalog.maintenance.reason.quote_currency_mismatch" = "報價單位與投資標的幣別不符。請檢查行情來源和代碼。";
 "catalog.maintenance.reason.provider_error" = "供應商回傳錯誤。";
 "catalog.maintenance.reason.transient_retries_exhausted" = "多次重試後供應商仍未回應。";
 "catalog.maintenance.reason.persist_failed" = "回傳的資料未能儲存。";
