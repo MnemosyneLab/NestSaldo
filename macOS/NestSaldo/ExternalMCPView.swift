@@ -621,8 +621,30 @@ struct ExternalMCPChanges: ViewModifier {
     let observingReports: Bool
     let center: LedgerInvalidationCenter
     @Environment(\.scenePhase) private var scenePhase
-    @State private var lastRevision: UInt64 = 0
+    @State private var ledgerObserver = LedgerRevisionObserver()
     @State private var reportObserver = ReportRevisionObserver()
+
+    @MainActor
+    final class LedgerRevisionObserver {
+        private(set) var paths: LedgerPaths?
+        private var lastRevision: UInt64 = 0
+
+        func select(_ paths: LedgerPaths?) {
+            guard self.paths != paths else { return }
+            self.paths = paths
+            lastRevision = 0
+        }
+
+        // The session counter also advances for committed market data, even with MCP off.
+        func poll(_ paths: LedgerPaths,
+                  read: @MainActor (LedgerPaths) async throws -> UInt64 = ExternalMCPClient.revision) async -> LedgerInvalidation? {
+            guard !Task.isCancelled, self.paths == paths,
+                  let revision = try? await read(paths),
+                  !Task.isCancelled, self.paths == paths, revision != lastRevision else { return nil }
+            lastRevision = revision
+            return LedgerInvalidation(paths: paths, revision: revision, scope: .all)
+        }
+    }
 
     struct ReportRevisionObserver {
         private var lastRevision: UInt64?
@@ -643,39 +665,25 @@ struct ExternalMCPChanges: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: paths) {
-                lastRevision = 0
-                reportObserver = ReportRevisionObserver()
-            }
+            .onChange(of: paths) { reportObserver = ReportRevisionObserver() }
             .onChange(of: observingReports) { _, active in
                 if !active { reportObserver = ReportRevisionObserver() }
             }
             .task(id: Observation(paths: paths, active: observing && scenePhase == .active, reports: observingReports)) {
+                guard !Task.isCancelled else { return }
+                ledgerObserver.select(paths)
                 guard let paths, observing, scenePhase == .active else { return }
-                await refreshMCPRevision(paths)
-                if observingReports { await refreshReportRevision(paths) }
                 while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(5)) } catch { return }
-                    guard !Task.isCancelled else { return }
-                    let mcpRunning = (try? await ExternalMCPClient.status(paths))?.running == true
-                    if mcpRunning { await refreshMCPRevision(paths) }
+                    if let event = await ledgerObserver.poll(paths) { center.send(event) }
                     if observingReports { await refreshReportRevision(paths) }
+                    do { try await Task.sleep(for: .seconds(5)) } catch { return }
                 }
             }
     }
 
-    private func refreshMCPRevision(_ paths: LedgerPaths) async {
-        if let revision = try? await ExternalMCPClient.revision(paths), !Task.isCancelled,
-           lastRevision != revision {
-            lastRevision = revision
-            // The external revision API reports a ledger-wide version.
-            center.send(.init(paths: paths, revision: revision, scope: .all))
-        }
-    }
-
     private func refreshReportRevision(_ paths: LedgerPaths) async {
         guard !Task.isCancelled, let revision = try? await WealthReportsClient.revision(paths),
-              !Task.isCancelled else { return }
+              !Task.isCancelled, ledgerObserver.paths == paths else { return }
         if let event = reportObserver.observe(revision, paths: paths) {
             center.send(event)
         }

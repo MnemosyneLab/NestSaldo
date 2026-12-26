@@ -22,19 +22,19 @@ struct ExternalMCPOperation: Decodable, Identifiable {
 
 enum ExternalMCPClient {
     static func status(_ paths: LedgerPaths) async throws -> ExternalMCPStatus {
-        try await BridgeClient.withManagement(paths: paths) { session in
+        try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.read { nestsaldo_mcp_status(session, $0) }
         }
     }
 
     static func revision(_ paths: LedgerPaths) async throws -> UInt64 {
-        try await BridgeClient.withManagement(paths: paths) { session in
+        try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.read { nestsaldo_mcp_revision(session, $0) }
         }
     }
 
     static func recent(_ paths: LedgerPaths) async throws -> [ExternalMCPOperation] {
-        try await BridgeClient.withManagement(paths: paths) { session in
+        try await BridgeClient.withManagementRead(paths: paths) { session in
             try BridgeClient.read { nestsaldo_mcp_recent(session, $0) }
         }
     }
