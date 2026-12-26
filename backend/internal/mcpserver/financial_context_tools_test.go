@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
@@ -327,6 +329,34 @@ func TestFinancialContextInitialPageFitsOrderedPrefix(t *testing.T) {
 	next, err := c.contextSectionResponse(financialFixtureID, entry, g, cursor.Section, cursor.Offset, 25)
 	if err != nil || next.Page.Returned != 1 || next.Page.HasMore || !strings.Contains(string(next.Items[0]), `"ref":"second"`) {
 		t.Fatal("unexpected final row", next.Page, err)
+	}
+}
+
+func TestFinancialContextEnvelopeRejectsUnreadableBodiesBeforeDispatch(t *testing.T) {
+	const endpoint = "http://127.0.0.1:12345/mcp"
+	const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"commit_plan"}}`
+	for _, tc := range []struct {
+		name   string
+		body   io.Reader
+		status int
+	}{
+		{"over limit", strings.NewReader(strings.Repeat("x", (1<<20)+1)), http.StatusRequestEntityTooLarge},
+		{"wrapped limit", iotest.ErrReader(fmt.Errorf("read: %w", &http.MaxBytesError{Limit: 1})), http.StatusRequestEntityTooLarge},
+		{"interrupted", io.MultiReader(strings.NewReader(write), iotest.ErrReader(io.ErrUnexpectedEOF)), http.StatusBadRequest},
+		{"canceled", iotest.ErrReader(context.Canceled), http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := protect(endpoint, "secret", financialContextEnvelope(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				t.Fatal("dispatched a request with an unreadable body")
+			})))
+			r := httptest.NewRequest(http.MethodPost, endpoint, tc.body)
+			r.Header.Set("Authorization", "Bearer secret")
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != tc.status {
+				t.Fatalf("status = %d, want %d", w.Code, tc.status)
+			}
+		})
 	}
 }
 
