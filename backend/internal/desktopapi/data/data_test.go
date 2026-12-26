@@ -8,6 +8,10 @@ import (
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/apitest"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/native"
+	preferences "github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/settings"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/appports"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 )
 
 type memoryDialogs struct {
@@ -64,6 +68,81 @@ func TestCreateBackupNormalizesFileSuffix(t *testing.T) {
 			files, err := os.ReadDir(dir)
 			if err != nil || len(files) != 1 || files[0].Name() != test.expected {
 				t.Fatalf("unexpected destination files: %v, %v", files, err)
+			}
+		})
+	}
+}
+
+func TestCreateBackupRequiresExplicitRepairOfRecoveredPreferences(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ledger.sqlite3")
+	db, err := sqlite.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	app := application.NewService(sqlite.NewRepository(db))
+	appports.Wire(app)
+	app.SetLiveDatabasePath(path)
+	if err := app.CompleteOnboarding(t.Context(), application.OnboardingInput{
+		HouseholdName: "Synthetic recovery", BaseCurrency: "CNY", MemberNames: []string{"Owner"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	store := settings.NewStore(filepath.Join(dir, "preferences.json"))
+	if err := store.Attach(sqlite.NewConfigurationRepository(db)); err != nil {
+		t.Fatal(err)
+	}
+	prefs := preferences.NewService(store, app)
+	if _, err := prefs.SaveCoinGeckoAPIKey("synthetic-key"); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(app, store, nil, nil)
+
+	for _, tc := range []struct {
+		action, broken string
+		appearance     settings.Appearance
+	}{
+		{"save", `{"schema_version":2,"appearance":"dark","accent":"invalid"}`, settings.AppearanceDark},
+		{"reset", "broken", settings.AppearanceSystem},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			if err := os.WriteFile(store.Path, []byte(tc.broken), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			dest := filepath.Join(dir, tc.action+application.BackupFileExt)
+			if _, err := service.CreateAt(dest, nil); err == nil {
+				t.Fatal("backup accepted recovered preferences")
+			}
+			if _, err := os.Stat(dest); !os.IsNotExist(err) {
+				t.Fatalf("unexpected backup destination: %v", err)
+			}
+			value, status, err := store.LoadWithStatus()
+			if err != nil || status != settings.LoadStatusRecovered || value.Appearance != tc.appearance ||
+				value.Accent != settings.Default().Accent || value.CoinGeckoAPIKey != "synthetic-key" {
+				t.Fatalf("unexpected recovered settings: status %v, error %v", status, err)
+			}
+			if raw, err := os.ReadFile(store.Path); err != nil || string(raw) != tc.broken {
+				t.Fatalf("automatic read changed the damaged preferences: %v", err)
+			}
+			if tc.action == "reset" {
+				_, err = prefs.Reset()
+			} else {
+				var draft preferences.SettingsDTO
+				draft, err = prefs.Load()
+				if err == nil {
+					err = prefs.Save(draft)
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			value, status, err = store.LoadWithStatus()
+			if err != nil || status != settings.LoadStatusClean || value.CoinGeckoAPIKey != "synthetic-key" {
+				t.Fatalf("explicit repair did not restore clean preferences: status %v, error %v", status, err)
+			}
+			if backup, err := service.CreateAt(dest, nil); err != nil || backup.VerificationResult != "ok" {
+				t.Fatalf("backup unavailable after explicit repair: %v", err)
 			}
 		})
 	}

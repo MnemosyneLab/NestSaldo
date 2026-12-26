@@ -67,17 +67,26 @@ func TestSQLiteSettingsSurviveMissingCorruptAndStaleJSON(t *testing.T) {
 		if err := reopened.Attach(repo); err != nil {
 			t.Fatal(err)
 		}
-		got, err = reopened.Load()
+		value, status, err := reopened.LoadWithStatus()
 		if err != nil {
 			t.Fatal(err)
 		}
+		got = value
 		expected := want
 		expected.Appearance = settings.Default().Appearance
 		if got != expected {
 			t.Fatal("durable settings changed after JSON loss")
 		}
-		if _, err := os.Stat(path); err != nil {
-			t.Fatal("JSON not rebuilt", err)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if corrupt {
+			if status != settings.LoadStatusRecovered || string(raw) != "broken" {
+				t.Fatalf("corrupt preferences overwritten or marked clean on attach: status %v", status)
+			}
+		} else if status != settings.LoadStatusClean || !strings.Contains(string(raw), "schema_version") {
+			t.Fatalf("missing preferences not rebuilt on attach: status %v", status)
 		}
 	}
 	got.CoinGeckoAPIKey = ""
@@ -94,6 +103,10 @@ func TestSQLiteSettingsSurviveMissingCorruptAndStaleJSON(t *testing.T) {
 	got, err = reopened.Load()
 	if err != nil || got.CoinGeckoAPIKey != "" {
 		t.Fatal("stale JSON resurrected revoked key", err)
+	}
+	raw, err = os.ReadFile(path)
+	if err != nil || strings.Contains(string(raw), "coingecko_api_key") || strings.Contains(string(raw), want.CoinGeckoAPIKey) {
+		t.Fatal("clean legacy preferences were not stripped of durable credentials", err)
 	}
 }
 

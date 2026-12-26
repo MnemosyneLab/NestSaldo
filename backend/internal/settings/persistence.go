@@ -189,9 +189,10 @@ func (s *Store) Attach(repository ConfigurationRepository) error {
 		}
 	}
 	s.repository = repository
-	if status == LoadStatusIncompatible {
+	if status != LoadStatusMissing && status != LoadStatusClean {
 		return nil
 	}
+	// Rebuild missing files and strip durable fields from clean legacy files.
 	// Losing optional presentation preferences must not make durable data unusable.
 	if err := s.writeFile(value); err != nil {
 		slog.Warn("could not rebuild presentation preferences")

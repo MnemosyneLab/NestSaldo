@@ -359,12 +359,21 @@ func TestLoadSalvageLogsOmitPath(t *testing.T) {
 	previous := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	if _, err := NewStore(path).Load(); err != nil {
+	store := NewStore(path)
+	if _, err := store.Load(); err != nil {
 		t.Fatal(err)
 	}
+	for _, invalid := range []string{`{"coingecko_api_key":synthetic-sensitive}`, `{"schema_version":1}`} {
+		if err := os.WriteFile(path, []byte(invalid), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Load(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	logged := buf.String()
-	if strings.Contains(logged, path) || strings.Contains(logged, "secret-dir") {
-		t.Fatalf("settings log leaked path: %s", logged)
+	if strings.Contains(logged, path) || strings.Contains(logged, "secret-dir") || strings.Contains(logged, "synthetic-sensitive") {
+		t.Fatal("settings log exposed a path or file contents")
 	}
 }
 
