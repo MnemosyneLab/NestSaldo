@@ -30,6 +30,16 @@ distribution changes, consult the [first-release checklist](docs/release.md).
   distinct from date and time inputs. See [native date and time fields](docs/native/native-date-time-pickers.md).
 - Use the backend's `internal/jsoncodec` for maintained Go JSON encoding and
   decoding.
+- Share Go build and module caches across local tasks, checkouts and worktrees.
+  Honor `GOCACHE` and `GOMODCACHE` independently. Leave unset values to
+  the selected Go toolchain. Do not create private cache copies in a checkout,
+  temporary directory or home directory. Isolated CI jobs and explicit
+  cache-isolation tests are exceptions.
+- Reuse the fixed QA app, DerivedData path and process lock for each workflow.
+  Put temporary QA runs under the project's designated ignored `.local/` paths,
+  never directly under `$HOME`. After verification, remove only disposable
+  artifacts owned by the run. Preserve required evidence, standard user
+  caches and other runs.
 - Use synthetic ledgers and explicitly isolated settings and database paths
   for development and QA. Keep user data and generated artifacts out of Git.
   Follow the [native QA recipes](docs/native/qa.md) when checking app behavior.

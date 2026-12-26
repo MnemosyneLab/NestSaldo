@@ -172,7 +172,9 @@ jobs:
         run: |
           export GO_EXECUTABLE="$(command -v go)"
           if [[ "${{ needs.changes.outputs.header_cache }}" == false ]]; then
-            time python3 scripts/tests/test-macos-build-cache.py PackagingCacheTests.test_release_and_qa_preserve_independent_cache_overrides
+            time python3 scripts/tests/test-macos-build-cache.py \
+              PackagingCacheTests.test_release_and_qa_preserve_independent_cache_overrides \
+              PackagingCacheTests.test_native_seed_builds_inherit_cache_settings
           else
             time python3 scripts/tests/test-macos-build-cache.py
           fi

@@ -237,9 +237,8 @@ case "${1:-}" in
         [[ -z "$label" || "$label" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || usage
         mkdir -p "$runs"
         run="$(mktemp -d "$runs/run.${label:+$label.}XXXXXX")"
-        mkdir -p "$run/results" "$run/screenshots" "$root/.build/native-accounts/go-cache"
+        mkdir -p "$run/results" "$run/screenshots"
         export SDKROOT="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
-        export GOCACHE="${GOCACHE:-$root/.build/native-accounts/go-cache}"
         (cd "$root/backend" && GOWORK=off "${GO_EXECUTABLE:-go}" build -mod=readonly -o "$run/seed" ./cmd/native-overview-qa-seed)
         for item in "${cases[@]}"; do
             case_config "$item"

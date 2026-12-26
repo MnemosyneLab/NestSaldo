@@ -6,6 +6,18 @@ ledger for each independent case and the shared QA process lock. Keep raw
 captures, logs and ledger readbacks in your local run directory. The release
 candidate has a separate [packaged-app smoke checklist](../release.md#required-smoke).
 
+Follow the [shared Go cache policy](../development.md#shared-go-caches).
+Use the workflow's fixed DerivedData path and keep disposable runs in its
+ignored `.local/` directory. Never create scratch directories directly under
+`$HOME`. After the QA process exits and verification is complete, retain
+required evidence and remove only your run's disposable files. Leave other
+runs, reusable builds and shared caches intact.
+
+For multiple bridge suites on the same source revision and build settings,
+reuse the matching seed and archive via `NESTSALDO_BRIDGE_SEED` and
+`NESTSALDO_BRIDGE_ARCHIVE` (absolute paths). Rebuild when inputs change.
+During edits, run focused regressions and keep the full checks at integration.
+
 ## Native overview QA
 
 Run the following from the repository root. Start each run with a fresh,
@@ -17,7 +29,7 @@ mkdir -p .local/native-overview
 qa_run="$(mktemp -d "$PWD/.local/native-overview/run.XXXXXX")"
 
 for scenario in complete partial empty; do
-  (cd backend && GOWORK=off go run -mod=readonly ./cmd/native-overview-qa-seed \
+  (cd backend && GOWORK=off "${GO_EXECUTABLE:-go}" run -mod=readonly ./cmd/native-overview-qa-seed \
     -dir "$qa_run/$scenario" -scenario "$scenario") > "$qa_run/$scenario.json"
 done
 ```
@@ -392,7 +404,7 @@ and quantity increase from Ledger Activity. It checks the saved quantities,
 quantity-only previews, and the decrease preview without a unit cost field.
 
 ```sh
-qa_run="$(GOCACHE="$(go env GOCACHE)" scripts/qa/native-accounts-qa prepare \
+qa_run="$(scripts/qa/native-accounts-qa prepare \
   record-parity activity-page investment-trades activity-funding)"
 scripts/tests/test-native-overview "$qa_run" "$PWD/.build/native-overview" ledger-entry
 ```
