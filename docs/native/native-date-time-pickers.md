@@ -147,8 +147,7 @@ DerivedData directory and the shared Go build and module caches. For example,
 from the repository root use the same path for every case in this run:
 
 ```sh
-export GOCACHE="$PWD/.build/go-cache" GOMODCACHE="$PWD/.build/go-mod"
-export GO_EXECUTABLE="$(command -v go)"
+export GO_EXECUTABLE="${GO_EXECUTABLE:-$(command -v go)}"
 scripts/qa/native-overview-qa-process.swift lock /bin/bash -c '
   set -euo pipefail
   derived="$PWD/.build/native-accounts"

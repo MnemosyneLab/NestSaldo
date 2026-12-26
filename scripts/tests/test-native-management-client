@@ -125,7 +125,6 @@ PY
 
 run_checks() {
     export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
-    export GOCACHE="${GOCACHE:-$root/.build/go-cache}" GOMODCACHE="${GOMODCACHE:-$root/.build/go-mod}"
     export GOWORK=off
     local seed="${NESTSALDO_BRIDGE_SEED:-$build/seed}"
     if [[ -n "${NESTSALDO_BRIDGE_SEED:-}" ]]; then

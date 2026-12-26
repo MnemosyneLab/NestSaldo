@@ -1,4 +1,4 @@
-"""Check cache forwarding through the local packaging entry point on Linux or macOS."""
+"""Check cache forwarding through the packaging and QA entry points on Linux or macOS."""
 
 import itertools
 import json
@@ -67,6 +67,46 @@ class PackagingCacheTests(unittest.TestCase):
                 self.fail("missing public ABI version")
             header.write_text("".join(lines))
             build_and_open()
+
+    def test_native_seed_builds_inherit_cache_settings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory).resolve()
+            capture = project / "captured.json"
+            # Stop at the seed build, before creating any ledger or running Swift.
+            fake_command(project / "go", """
+                import json, os, sys
+                from pathlib import Path
+                assert sys.argv[1] == "build" and sys.argv[-1] == "./cmd/native-overview-qa-seed"
+                Path(os.environ["CACHE_CAPTURE"]).write_text(json.dumps(
+                    {key: os.environ.get(key) for key in ("GOCACHE", "GOMODCACHE")}
+                ))
+                sys.exit(42)
+            """)
+            fake_command(project / "xcrun", 'print("/mock-sdk")')
+            for script, argument in (("scripts/qa/native-accounts-qa", "prepare"),
+                                     ("scripts/tests/test-native-management-client", "accounts")):
+                entry = project / argument / script
+                (project / argument / "backend").mkdir(parents=True)
+                entry.parent.mkdir(parents=True)
+                shutil.copy2(ROOT / script, entry)
+                for flags in itertools.product((False, True), repeat=2):
+                    with self.subTest(script=script, overrides=flags):
+                        env = os.environ.copy()
+                        env.pop("NESTSALDO_BRIDGE_SEED", None)
+                        env.update(PATH=str(project) + os.pathsep + env["PATH"],
+                                   GO_EXECUTABLE=str(project / "go"), CACHE_CAPTURE=str(capture))
+                        expected = dict.fromkeys(CACHE_NAMES)
+                        for name, enabled in zip(CACHE_NAMES, flags):
+                            env.pop(name, None)
+                            if enabled:
+                                env[name] = expected[name] = str(project / (name + " override"))
+                        capture.unlink(missing_ok=True)
+                        result = subprocess.run([entry, argument], cwd=project, env=env,
+                                                capture_output=True, text=True)
+                        self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
+                        self.assertEqual(json.loads(capture.read_text()), expected)
+                        for path in ("go-cache", "go-mod", "native-accounts/go-cache"):
+                            self.assertFalse((project / argument / ".build" / path).exists())
 
     def test_release_and_qa_preserve_independent_cache_overrides(self):
         with tempfile.TemporaryDirectory() as directory:

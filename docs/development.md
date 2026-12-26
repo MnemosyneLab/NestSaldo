@@ -72,17 +72,44 @@ app and contains no local MCP configuration, credentials, ledger, or cache
 files. Run `python3 scripts/tests/test-macos-build-skill.py` to verify the
 packaging path with synthetic Git commits.
 
+## Shared Go caches
+
+Use the same build and module caches across local tasks, checkouts and
+worktrees. Keep each existing host override independently and let the
+selected toolchain resolve unset values. Standard user caches such as
+`~/Library/Caches/go-build` and `~/go/pkg/mod` are expected on macOS.
+Avoid per-run copies under the checkout, temporary directories or home
+directory. Isolated CI jobs and cache-isolation tests may use private paths.
+
+To investigate growth, run this read-only check before and after each
+normal test or build stage. A missing directory is normal before first use.
+
+```sh
+export GO_EXECUTABLE="${GO_EXECUTABLE:-$(command -v go)}"
+"$GO_EXECUTABLE" version
+"$GO_EXECUTABLE" env GOCACHE GOMODCACHE GOOS GOARCH CGO_ENABLED GOFLAGS
+for cache_dir in "$("$GO_EXECUTABLE" env GOCACHE)" "$("$GO_EXECUTABLE" env GOMODCACHE)" \
+  .build/go-cache .build/go-mod .build/native-accounts/go-cache
+do
+  if [ -d "$cache_dir" ]; then du -sk "$cache_dir"; fi
+done
+df -k .
+```
+
+Record the revision, source edits, command and elapsed time alongside each
+sample. Compare ordinary tests, coverage, race, tagged tests and the native
+bridge separately. They can produce distinct archives. Compare a later
+unchanged run to check reuse. `-count=1` still allows compilation reuse.
+Keep required checks enabled and avoid clearing caches between runs.
+
 ## Build the Debug QA app
 
 Open `macOS/NestSaldo.xcodeproj` for source editing. On a shared Mac, use the
 same fixed DerivedData directory and the QA lock for the build and interactive
-run. Use the shared Go cache locations already assigned on that host. The
-following example uses the repository's default Go caches.
+run. Follow the [shared cache policy](#shared-go-caches) across worktrees.
 
 ```sh
-export GO_EXECUTABLE="$(command -v go)"
-export GOCACHE="${GOCACHE:-$PWD/.build/go-cache}"
-export GOMODCACHE="${GOMODCACHE:-$PWD/.build/go-mod}"
+export GO_EXECUTABLE="${GO_EXECUTABLE:-$(command -v go)}"
 scripts/qa/native-overview-qa-process.swift lock /bin/bash -c '
   set -euo pipefail
   derived="$PWD/.build/native-overview"
