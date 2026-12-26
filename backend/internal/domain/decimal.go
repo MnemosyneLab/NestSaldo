@@ -293,11 +293,24 @@ func ConvertFXAmountExact(value decimal.Decimal, from, to CurrencyCode, quote FX
 	if value.Abs().GreaterThan(maxMoney) {
 		return nil, &Error{Code: ErrDecimalOverflow, Field: "amount", Message: "calculation is outside the supported range"}
 	}
-	converted := RationalFromDecimal(value)
+	return convertCheckedFXAmount(RationalFromDecimal(value), from, to, quote)
+}
+
+// ConvertFXRationalExact converts a fractional share of a trade without
+// rounding it to a decimal first. The caller's amount remains unchanged.
+func ConvertFXRationalExact(value *big.Rat, from, to CurrencyCode, quote FXQuote) (*big.Rat, error) {
+	if value == nil {
+		return nil, &Error{Code: ErrValidation, Field: "amount", Message: "amount is required"}
+	}
+	if err := CheckExactMoneyRange(value); err != nil {
+		return nil, err
+	}
+	return convertCheckedFXAmount(new(big.Rat).Set(value), from, to, quote)
+}
+
+// converted is an owned, range-checked native amount.
+func convertCheckedFXAmount(converted *big.Rat, from, to CurrencyCode, quote FXQuote) (*big.Rat, error) {
 	if from == to {
-		if err := CheckExactMoneyRange(converted); err != nil {
-			return nil, err
-		}
 		return converted, nil
 	}
 	multiplier, divisor, err := fxConversionFactors(from, to, quote)

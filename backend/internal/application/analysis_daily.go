@@ -1094,19 +1094,29 @@ func (m holdingMark) value(quantity decimal.Decimal, fx *domain.FXQuote, native,
 	if m.trade.Quantity.IsZero() {
 		return nil, false, nil
 	}
-	gross, available, err := convertForAnalysis(m.trade.Gross.Amount(), native, base, fx, valuation)
-	if err != nil || !available {
-		return nil, available, err
-	}
+	gross := m.trade.Gross.Amount()
 	units := m.trade.Quantity.Decimal()
-	if !quantity.Equal(units) {
-		gross.Mul(gross, rationalFromDecimal(quantity))
-		gross.Quo(gross, rationalFromDecimal(units))
-		if err := domain.CheckExactMoneyRange(gross); err != nil {
+	if quantity.Abs().Equal(units) {
+		if quantity.IsNegative() {
+			gross = gross.Neg()
+		}
+		return convertForAnalysis(gross, native, base, fx, valuation)
+	}
+	// Only this segment's share was exposed to its entry FX. Converting
+	// the entire closing trade at that rate can overflow before allocation.
+	share := rationalFromDecimal(gross.Mul(quantity))
+	share.Quo(share, rationalFromDecimal(units))
+	if share.Sign() == 0 || valuation == domain.ValuationNative || native == base {
+		if err := domain.CheckExactMoneyRange(share); err != nil {
 			return nil, false, err
 		}
+		return share, true, nil
 	}
-	return gross, true, nil
+	if fx == nil {
+		return nil, false, domain.CheckExactMoneyRange(share)
+	}
+	converted, err := domain.ConvertFXRationalExact(share, native, base, *fx)
+	return converted, err == nil, err
 }
 
 func computeHoldingBridge(component domain.ComponentID, previous, current domain.DailyValuationSnapshotItem, previousCutoff, currentCutoff time.Time, effects []classifiedAnalysisEffect, input AnalysisInputs, query domain.AnalysisQuery, universe analysisUniverse) (holdingBridge, error) {

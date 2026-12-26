@@ -1,10 +1,31 @@
 package domain
 
 import (
+	"math/big"
 	"testing"
 
 	"github.com/shopspring/decimal"
 )
+
+func TestConvertFXRationalExactKeepsOriginalShare(t *testing.T) {
+	rate, err := ParseFxRate("7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx := FXQuote{BaseCurrency: "USD", QuoteCurrency: "CNY", Rate: rate}
+	share := big.NewRat(1, 3)
+	got, err := ConvertFXRationalExact(share, "CNY", "USD", fx)
+	if err != nil || got.Cmp(big.NewRat(1, 21)) != 0 || share.Cmp(big.NewRat(1, 3)) != 0 {
+		t.Fatalf("got %v, original %v, error %v", got, share, err)
+	}
+	got, err = ConvertFXRationalExact(share, "USD", "USD", fx)
+	if err != nil || got == share || got.Cmp(share) != 0 {
+		t.Fatalf("same-currency result %v, error %v", got, err)
+	}
+	if _, err := ConvertFXRationalExact(nil, "CNY", "USD", fx); err == nil {
+		t.Fatal("missing amount converted")
+	}
+}
 
 func TestPortfolioDecimalsRejectNonCanonicalAndHonorBounds(t *testing.T) {
 	for _, input := range []string{"01"} {

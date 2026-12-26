@@ -1,6 +1,7 @@
 package application
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -252,5 +253,65 @@ func TestAnalysisHoldingMissingQuoteCannotEstablishZeroPrice(t *testing.T) {
 		if result.Status != domain.CompletenessPartial || result.ReturnRate != nil || result.Coverage.RatedDays != 0 {
 			t.Errorf("missing quote treated as a known zero: %+v", result.DailyReturns)
 		}
+	}
+}
+
+func TestAnalysisHoldingAppliesHistoricalFXOnlyToTransferredShare(t *testing.T) {
+	t.Parallel()
+	f := newAccountingGainFixtureCurrency(t, "1", "1", "USD")
+	f.now = f.now.AddDate(0, 0, 1)
+	if _, err := f.service.AppendManualFXQuote(t.Context(), "USD", "CNY", "1", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(time.Minute)
+	f.transfer(t, 0, 1, "1", f.now)
+	f.now = f.now.Add(time.Minute)
+	recordAnalysisTrade(t, f, 1, domain.TradeBuy, "2", "2")
+	f.now = f.now.Add(time.Minute)
+	recordAnalysisTrade(t, f, 1, domain.TradeSell, "3", "210000000000")
+	f.now = f.now.AddDate(0, 0, 1)
+	// Only the opening unit uses FX 6. Its share of the closing gross is
+	// 70bn USD, or 420bn CNY at entry FX. Applying 6 to all three units
+	// would overflow even though both the sale and every segment fit.
+	checkAnalysisHoldingValue(t, f, "2026-09-26", "559999999992", "-350000000000")
+}
+
+func TestHoldingMarkConvertsExactSignedShare(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, gross, quantity, rate, want string
+		inverse, overflow                 bool
+	}{
+		{name: "negative third", gross: "210000000000", quantity: "-1", rate: "6", want: "-420000000000"},
+		{name: "inverse repeating", gross: "1", quantity: "1", rate: "7", inverse: true, want: "1/21"},
+		{name: "smallest inverse rate", gross: "0.0003", quantity: "1", rate: "0.000000000001", inverse: true, want: "100000000"},
+		{name: "zero quantity", gross: "1", quantity: "0", want: "0"},
+		{name: "missing FX", gross: "1", quantity: "-1"},
+		{name: "converted share overflows", gross: "600000000000", quantity: "-1", rate: "6", overflow: true},
+		{name: "native share overflows", gross: "600000000000", quantity: "6", rate: "0.1", overflow: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mark := holdingMark{trade: &domain.TradeDetail{Quantity: mustQuantity(t, "3"), Gross: mustMoney(t, tc.gross, "USD")}}
+			var fx *domain.FXQuote
+			if tc.rate != "" {
+				rate, err := domain.ParseFxRate(tc.rate)
+				if err != nil {
+					t.Fatal(err)
+				}
+				fx = &domain.FXQuote{BaseCurrency: "USD", QuoteCurrency: "CNY", Rate: rate}
+				if tc.inverse {
+					fx.BaseCurrency, fx.QuoteCurrency = fx.QuoteCurrency, fx.BaseCurrency
+				}
+			}
+			got, ok, err := mark.value(decimal.RequireFromString(tc.quantity), fx, "USD", "CNY", domain.ValuationBase)
+			if tc.overflow {
+				var problem *domain.Error
+				if !errors.As(err, &problem) || problem.Code != domain.ErrDecimalOverflow || ok || got != nil {
+					t.Fatalf("want overflow, got %v, %t, %v", got, ok, err)
+				}
+			} else if err != nil || ok != (tc.want != "") || (got != nil) != ok || ok && got.RatString() != tc.want {
+				t.Fatalf("want %q, got %v, %t, %v", tc.want, got, ok, err)
+			}
+		})
 	}
 }
