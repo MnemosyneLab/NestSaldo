@@ -111,6 +111,7 @@ type QuoteSeriesPoint struct {
 	Currency CurrencyCode
 	// Local selection metadata; the chart DTO does not expose conversion evidence.
 	ConversionJSON  string
+	BindingRevision int `json:"-"`
 	Revision        int
 	ObservationKind string
 	EffectiveDate   string

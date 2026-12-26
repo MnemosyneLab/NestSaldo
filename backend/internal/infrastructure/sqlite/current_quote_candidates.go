@@ -24,7 +24,7 @@ func currentQuoteCandidateColumns(kind string) string {
 		` + group + ` AS selection_group,
 		CASE WHEN ` + daily + ` THEN q.effective_date WHEN ` + converted + ` THEN '' ELSE q.quoted_at END AS selection_at,
 		CASE WHEN ` + daily + ` THEN q.quoted_at ELSE '' END AS selection_tie_at,
-		CASE WHEN ` + converted + ` THEN COALESCE(q.revision, 1) ELSE 0 END AS selection_revision`
+		CASE WHEN q.source_kind = 'provider' AND NOT (` + daily + `) THEN q.revision ELSE 0 END AS selection_revision`
 }
 
 // CASE protects malformed or empty conversion JSON from json_extract.
