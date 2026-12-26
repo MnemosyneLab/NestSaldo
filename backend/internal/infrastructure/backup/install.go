@@ -35,6 +35,11 @@ func (fs restoreFiles) installRestore(ctx context.Context, liveDBPath string, pk
 	if _, err := os.Lstat(JournalPath(liveDBPath)); !os.IsNotExist(err) {
 		return recoveryBlocked("an unfinished restore must be reconciled first")
 	}
+	// Reject unsupported live entries before quiescing a working session.
+	// The move rechecks the group after SQLite checkpoints and closes it.
+	if _, err := movableGroup(liveDBPath); err != nil {
+		return err
+	}
 	dir := filepath.Dir(liveDBPath)
 	stagingName, err := uniqueGroupName(liveDBPath, now, "restore-staging")
 	if err != nil {

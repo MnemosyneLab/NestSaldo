@@ -309,3 +309,58 @@ func TestRestoreRejectsConflictingStagingCleanup(t *testing.T) {
 		})
 	}
 }
+
+// A leftover entry that cannot travel with the main database would occupy
+// the destination of both the replacement and a safety rollback.
+func TestInstallRestoreRejectsUnmovableLiveGroup(t *testing.T) {
+	original := recoveryDatabase(t, "Original")
+	pkg := syntheticRestorePackage(t, "Replacement")
+	for _, tc := range []struct{ suffix, kind string }{
+		{"-journal", "file"},
+		{"-wal", "directory"},
+		{"-shm", "directory"},
+		{"-wal", "broken-link"},
+		{"-shm", "broken-link"},
+	} {
+		t.Run(tc.suffix+"/"+tc.kind, func(t *testing.T) {
+			dir := t.TempDir()
+			live := filepath.Join(dir, "ledger.db")
+			writeRecoveryFile(t, live, original)
+			path := live + tc.suffix
+			switch tc.kind {
+			case "file":
+				writeRecoveryFile(t, path, []byte("pending rollback"))
+			case "directory":
+				if err := os.Mkdir(path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			case "broken-link":
+				if err := os.Symlink("missing", path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			called := false
+			hooks := &SessionHooks{Quiesce: func(context.Context) error { called = true; return nil }}
+			err = InstallRestore(t.Context(), live, pkg, hooks, RestoreClasses{}, time.Now())
+			if err == nil || called {
+				t.Fatalf("unmovable live group reached quiesce=%v, err=%v", called, err)
+			}
+			if err := MoveFileGroup(live, live+".safety"); err == nil {
+				t.Fatal("move did not recheck source before rename")
+			}
+			assertRecoveryBytes(t, live, original)
+			after, err := os.Lstat(path)
+			if err != nil || !os.SameFile(before, after) {
+				t.Fatalf("conflicting file changed: %v", err)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) != 2 {
+				t.Fatalf("unexpected restore artifacts: %v, %v", entries, err)
+			}
+		})
+	}
+}

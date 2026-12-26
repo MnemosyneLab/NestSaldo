@@ -31,6 +31,23 @@ func requireUnusedGroup(path string, includeMain bool) error {
 	return nil
 }
 
+// movableGroup checks every reserved path before the first rename. Leaving
+// an unsupported sibling behind would block both installation and rollback.
+func movableGroup(path string) ([]string, error) {
+	var suffixes []string
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		info, err := os.Lstat(path + suffix)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || suffix == "-journal" || !info.Mode().IsRegular() {
+			return nil, &domain.Error{Code: domain.ErrConflict, Message: "the database file group cannot be moved safely"}
+		}
+		suffixes = append(suffixes, suffix)
+	}
+	return suffixes, nil
+}
+
 func removeStagingGroup(path string) error {
 	return removeStagingFiles(path, "", "-wal", "-shm")
 }
@@ -92,12 +109,11 @@ func moveFileGroup(src, dest string, rename renameFile) error {
 	if err := requireUnusedGroup(dest, true); err != nil {
 		return err
 	}
-	srcWAL, srcSHM := sidecarPaths(src)
-	destWAL, destSHM := sidecarPaths(dest)
-	hasMain := fileExists(src)
-	hasWAL := fileExists(srcWAL)
-	hasSHM := fileExists(srcSHM)
-	if !hasMain && !hasWAL && !hasSHM {
+	suffixes, err := movableGroup(src)
+	if err != nil {
+		return err
+	}
+	if len(suffixes) == 0 {
 		return &domain.Error{Code: domain.ErrNotFound, Message: "database file group is missing"}
 	}
 	var done []moveStep
@@ -110,24 +126,12 @@ func moveFileGroup(src, dest string, rename renameFile) error {
 		done = nil
 		return nil
 	}
-	moveOne := func(from, to string, present bool) error {
-		if !present {
-			return nil
+	for _, suffix := range suffixes {
+		step := moveStep{from: src + suffix, to: dest + suffix}
+		if err := rename(step.from, step.to); err != nil {
+			return moveFailure(rollback)
 		}
-		if err := rename(from, to); err != nil {
-			return err
-		}
-		done = append(done, moveStep{from: from, to: to})
-		return nil
-	}
-	if err := moveOne(src, dest, hasMain); err != nil {
-		return moveFailure(rollback)
-	}
-	if err := moveOne(srcWAL, destWAL, hasWAL); err != nil {
-		return moveFailure(rollback)
-	}
-	if err := moveOne(srcSHM, destSHM, hasSHM); err != nil {
-		return moveFailure(rollback)
+		done = append(done, step)
 	}
 	return nil
 }
