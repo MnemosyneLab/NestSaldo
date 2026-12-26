@@ -487,6 +487,13 @@ func FoldReturnGroups(result domain.PeriodAnalysisResult, by AnalysisGroupBy) ([
 		}
 		for _, attributed := range day.AttributedEffects {
 			flow := attributed.PotentialDietzCapitalFlow
+			source := attributed.SourceEffect
+			// Matched position legs can cross accounts only. In the shared
+			// instrument, currency or asset class even offsetting flows would
+			// suppress the full outlay rule for a first purchase.
+			if flow != nil && by != GroupByAccount && source.Target == domain.EffectTargetHoldingQuantity && source.Classification == domain.ClassificationInternalTransfer {
+				continue
+			}
 			if flow == nil {
 				flow = attributed.DietzCapitalFlow
 			}
@@ -494,7 +501,6 @@ func FoldReturnGroups(result domain.PeriodAnalysisResult, by AnalysisGroupBy) ([
 				continue
 			}
 			hasFlowMetadata = true
-			source := attributed.SourceEffect
 			if result.Query.IncludeCash && source.ActivityID != "" && source.Target == domain.EffectTargetAccountCash && source.Classification == domain.ClassificationTradePrincipal {
 				if bucket.cashLegs == nil {
 					bucket.cashLegs = make(map[domain.ActivityID]bool)

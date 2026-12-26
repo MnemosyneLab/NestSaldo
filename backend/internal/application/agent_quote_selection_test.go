@@ -18,9 +18,10 @@ func TestAgentCurrentQuoteOverlayUsesObservationTime(t *testing.T) {
 		return parsed
 	}
 	day := time.Date(2026, 9, 20, 0, 0, 0, 0, time.UTC)
-	provider := domain.InstrumentQuote{ID: domain.NewInstrumentQuoteID(), InstrumentID: id, Currency: "USD", UnitPrice: price("100"), SourceKind: domain.QuoteSourceProvider, QuotedAt: day.Add(12 * time.Hour), CreatedAt: day.Add(12 * time.Hour)}
+	provider := domain.InstrumentQuote{ID: domain.NewInstrumentQuoteID(), InstrumentID: id, Currency: "USD", UnitPrice: price("100"), SourceKind: domain.QuoteSourceProvider, SourceKey: domain.YahooFinanceProviderKey, BindingRevision: 1, QuotedAt: day.Add(12 * time.Hour), CreatedAt: day.Add(12 * time.Hour)}
 	agent := domain.InstrumentQuote{ID: domain.NewInstrumentQuoteID(), InstrumentID: id, Currency: "USD", UnitPrice: price("101"), SourceKind: domain.QuoteSourceAgent, QuotedAt: day.Add(11 * time.Hour), CreatedAt: day.Add(20 * time.Hour)}
-	instrument := domain.Instrument{ID: id, QuoteCurrency: "USD", QuoteSource: domain.QuoteSourceProvider}
+	providerKey := domain.YahooFinanceProviderKey
+	instrument := domain.Instrument{ID: id, QuoteCurrency: "USD", QuoteSource: domain.QuoteSourceProvider, ProviderKey: &providerKey, ProviderBindingRevision: 1}
 	if got := selectInstrumentQuote(instrument, []domain.InstrumentQuote{provider, agent}); got == nil || got.ID != provider.ID {
 		t.Fatalf("newer provider observation should win: %+v", got)
 	}
@@ -49,9 +50,10 @@ func TestAgentCurrentDailyCloseWinsSameDateButNewerRealtimeWins(t *testing.T) {
 		return parsed
 	}
 	day := time.Date(2026, 9, 20, 0, 0, 0, 0, time.UTC)
-	providerClose := domain.InstrumentQuote{ID: domain.NewInstrumentQuoteID(), InstrumentID: id, Currency: "USD", UnitPrice: price("11"), SourceKind: domain.QuoteSourceProvider, ObservationKind: string(InstrumentObservationClose), EffectiveDate: "2026-09-20", QuotedAt: day.Add(16 * time.Hour)}
+	providerClose := domain.InstrumentQuote{ID: domain.NewInstrumentQuoteID(), InstrumentID: id, Currency: "USD", UnitPrice: price("11"), SourceKind: domain.QuoteSourceProvider, SourceKey: domain.YahooFinanceProviderKey, BindingRevision: 1, ObservationKind: string(InstrumentObservationClose), EffectiveDate: "2026-09-20", QuotedAt: day.Add(16 * time.Hour)}
 	agentClose := domain.InstrumentQuote{ID: domain.NewInstrumentQuoteID(), InstrumentID: id, Currency: "USD", UnitPrice: price("10"), SourceKind: domain.QuoteSourceAgent, ObservationKind: string(InstrumentObservationClose), EffectiveDate: "2026-09-20", QuotedAt: day}
-	instrument := domain.Instrument{ID: id, QuoteCurrency: "USD", QuoteSource: domain.QuoteSourceProvider}
+	providerKey := domain.YahooFinanceProviderKey
+	instrument := domain.Instrument{ID: id, QuoteCurrency: "USD", QuoteSource: domain.QuoteSourceProvider, ProviderKey: &providerKey, ProviderBindingRevision: 1}
 	if got := selectInstrumentQuote(instrument, []domain.InstrumentQuote{providerClose, agentClose}); got == nil || got.ID != agentClose.ID {
 		t.Fatalf("Agent close should win same source date: %+v", got)
 	}
@@ -192,7 +194,8 @@ func TestAgentMixedDailyAndRealtimeSelectionIsOrderIndependent(t *testing.T) {
 	day := time.Date(2026, 9, 20, 0, 0, 0, 0, time.UTC)
 	id := domain.NewInstrumentID()
 	householdID := domain.NewHouseholdID()
-	instrument := domain.Instrument{ID: id, QuoteCurrency: "USD", QuoteSource: domain.QuoteSourceProvider}
+	providerKey := domain.YahooFinanceProviderKey
+	instrument := domain.Instrument{ID: id, QuoteCurrency: "USD", QuoteSource: domain.QuoteSourceProvider, ProviderKey: &providerKey, ProviderBindingRevision: 1}
 	preference := domain.FXPreference{HouseholdID: householdID, SourceKind: domain.QuoteSourceProvider}
 	points := []domain.QuoteSeriesPoint{
 		{ID: "agent-close", SourceKind: domain.QuoteSourceAgent, ObservationKind: "close", EffectiveDate: "2026-09-20", QuotedAt: day, Value: "10"},
@@ -205,6 +208,9 @@ func TestAgentMixedDailyAndRealtimeSelectionIsOrderIndependent(t *testing.T) {
 		price, _ := domain.ParseUnitPrice(point.Value)
 		rate, _ := domain.ParseFxRate(point.Value)
 		quotes[n] = domain.InstrumentQuote{ID: domain.NewInstrumentQuoteID(), InstrumentID: id, Currency: "USD", UnitPrice: price, SourceKind: point.SourceKind, ObservationKind: point.ObservationKind, EffectiveDate: point.EffectiveDate, QuotedAt: point.QuotedAt}
+		if point.SourceKind == domain.QuoteSourceProvider {
+			quotes[n].SourceKey, quotes[n].BindingRevision = providerKey, instrument.ProviderBindingRevision
+		}
 		kind := string(FXObservationLatest)
 		if point.EffectiveDate != "" {
 			kind = string(FXObservationDailyReference)

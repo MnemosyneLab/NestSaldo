@@ -157,7 +157,7 @@ func (s *Service) requireReviewedInstrumentSource(ctx context.Context, approved 
 		return err
 	}
 	if current.ArchivedAt != nil || current.QuoteSource != domain.QuoteSourceProvider ||
-		current.ProviderBindingRevision != approved.ProviderBindingRevision ||
+		!current.MatchesProviderBinding(pointerText(approved.ProviderKey), approved.ProviderBindingRevision) ||
 		current.QuoteCurrency != approved.QuoteCurrency || current.Type != approved.Type ||
 		instrumentMarket(current) != instrumentMarket(approved) {
 		return staleMarketSyncReview()

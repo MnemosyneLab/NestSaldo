@@ -508,7 +508,7 @@ func (s *Service) accountStateObservation(ctx context.Context, account domain.Ac
 	return observation, nil
 }
 
-func (s *Service) instrumentPreferenceObservation(ctx context.Context, instrument domain.Instrument) (domain.InstrumentPreferenceObservation, error) {
+func (s *Service) instrumentPreferenceObservation(ctx context.Context, instrument domain.Instrument, at time.Time) (domain.InstrumentPreferenceObservation, error) {
 	origin, err := s.HistoryOrigin(ctx)
 	if err != nil {
 		return domain.InstrumentPreferenceObservation{}, err
@@ -516,8 +516,7 @@ func (s *Service) instrumentPreferenceObservation(ctx context.Context, instrumen
 	if origin == nil {
 		return domain.InstrumentPreferenceObservation{}, onboardingRequired()
 	}
-	now := s.clock().UTC()
-	observation := domain.InstrumentPreferenceObservation{ID: domain.NewInstrumentPreferenceObservationID(), InstrumentID: instrument.ID, SourceKind: instrument.QuoteSource, EffectiveAt: now, CreatedAt: now}
+	observation := domain.InstrumentPreferenceObservation{ID: domain.NewInstrumentPreferenceObservationID(), InstrumentID: instrument.ID, SourceKind: instrument.QuoteSource, EffectiveAt: at, CreatedAt: at}
 	observation.EffectiveAt, observation.CreatedAt, err = s.appendObservationTime(origin, observation.EffectiveAt, observation.CreatedAt)
 	return observation, err
 }

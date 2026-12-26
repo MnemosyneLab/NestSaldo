@@ -258,6 +258,15 @@ and return to the interval summary.
 Rate coverage and return amounts are shown separately. Contribution views link
 back to available ledger activity and keep the analysis selection on return.
 
+Moving a holding between two accounts in the selected scope preserves the
+investment's price and currency movements. When only one account is in scope,
+the transfer crosses its boundary and the transferred value is a capital flow.
+Dividends and associated fees follow the holding even when cash is excluded.
+If the payment needs an exchange rate that was missing at the time, the day
+shows the known portion and has no complete return rate. Open the day in
+the return calendar to see which currency pair is missing. Enter an
+applicable rate at or before the payment to fill the gap.
+
 ![Return Calendar showing the monthly summary and daily gains and losses](../assets/screenshots/return-analysis.webp)
 
 Both tabs can scope analysis to the household, an account or an instrument,
@@ -276,6 +285,18 @@ A blocked plan links to manual input for matching gaps. The More menu also
 offers a separately confirmed rebuild of all historical snapshots. Backups
 and restores remain in Settings.
 Provider configuration is in Settings.
+
+After changing a provider or symbol, refresh the price if no matching quote
+is available. Older quotes stay in source history. A legacy live quote with
+no symbol revision can be used only for the matching provider's first
+binding. Selecting a previous provider again records a new effective time
+while keeping earlier prices and their original source.
+
+If the current provider differs from the last one recorded in an older
+ledger, Data Maintenance shows a warning. Check the provider and symbol
+before saving the instrument. Saving the full form confirms that choice
+going forward, even when you only changed the name. Earlier valuations
+keep the last recorded provider because the switch date is unknown.
 
 ![Instrument quotes grouped by type with the latest manual price and date for each holding](../assets/screenshots/data-maintenance.webp)
 

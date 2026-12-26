@@ -9,6 +9,39 @@ import (
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
 
+func TestNativeReturnDayAndCalendarKeepMissingPaymentFX(t *testing.T) {
+	t.Parallel()
+	issue := application.ReturnIssue{
+		Date: "2026-09-26", Status: domain.CompletenessPartial,
+		MissingReason: "exchange rate missing at payment time", MissingPaymentFXPair: "USD/CNY",
+	}
+	day := fromNativeReturnDay(application.ReturnDayResult{
+		Date: issue.Date, Currency: "CNY", ValuationMissing: true, RateMissingReason: "valuation_missing",
+		AmountStatus: application.ReturnAmountPartial, Issues: []application.ReturnIssue{issue},
+	})
+	calendar := NativeReturnCalendarDTO{
+		ReturnCalendarDTO: fromReturnCalendar(application.ReturnCalendarResult{Currency: "CNY", Issues: []application.ReturnIssue{issue}}),
+		Cells:             []NativeReturnDayDTO{day},
+	}
+	payload, err := jsoncodec.Marshal(calendar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded NativeReturnCalendarDTO
+	if err := jsoncodec.Unmarshal(payload, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Cells) != 1 || decoded.Cells[0].ReturnRate != nil || !decoded.Cells[0].ValuationMissing || decoded.Cells[0].RateMissingReason != "valuation_missing" {
+		t.Fatalf("missing payment FX day = %s", payload)
+	}
+	for _, issues := range [][]wire.ReturnIssueDTO{decoded.Issues, decoded.Cells[0].Issues} {
+		if len(issues) != 1 || issues[0].Date != issue.Date || issues[0].Status != "partial" ||
+			issues[0].MissingReason != issue.MissingReason || issues[0].MissingPaymentFXPair != "USD/CNY" {
+			t.Fatalf("missing payment FX issues = %s", payload)
+		}
+	}
+}
+
 func TestNativeReturnCalendarWireTellsZeroFromMissingRate(t *testing.T) {
 	t.Parallel()
 	zero, err := domain.ParseSignedMoney("0", "USD")

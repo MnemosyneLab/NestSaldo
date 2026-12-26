@@ -8,7 +8,49 @@ import (
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
 )
+
+// Schema 2 preference observations identify the source kind, but not which
+// provider was selected. Link an explicit choice to its immutable definition
+// without changing the binding revision shared by quotes and coverage.
+const providerSelectionPrefix = "instrument.provider-selection.v1."
+
+type providerSelection struct {
+	ProviderKey     string `json:"providerKey"`
+	BindingRevision int    `json:"bindingRevision"`
+	Order           int64  `json:"order"`
+}
+
+func appendInstrumentSelectionTx(ctx context.Context, tx *sql.Tx, observation domain.InstrumentPreferenceObservation) error {
+	if err := appendInstrumentPreferenceObservationTx(ctx, tx, observation); err != nil || observation.SourceKind != domain.QuoteSourceProvider {
+		return err
+	}
+	// The preference insert already advanced the household's source revision
+	// in this transaction. It orders edits even at identical ledger timestamps.
+	var choice providerSelection
+	err := tx.QueryRowContext(ctx, `
+		SELECT b.provider_key, b.binding_revision, r.revision
+		FROM instruments i JOIN instrument_provider_bindings b
+		  ON b.instrument_id=i.id AND b.provider_key=i.provider_key AND b.provider_symbol=i.provider_symbol
+		JOIN instrument_provider_binding_revisions d
+		  ON d.instrument_id=b.instrument_id AND d.provider_key=b.provider_key AND d.binding_revision=b.binding_revision
+		  AND d.provider_symbol=b.provider_symbol AND d.enabled=1
+		JOIN financial_source_revision r ON r.household_id=i.household_id
+		WHERE i.id=? AND b.enabled=1`, observation.InstrumentID.String()).Scan(&choice.ProviderKey, &choice.BindingRevision, &choice.Order)
+	if errors.Is(err, sql.ErrNoRows) {
+		return &domain.Error{Code: domain.ErrValidation, Field: "provider", Message: "an enabled provider binding is required"}
+	}
+	if err != nil {
+		return err
+	}
+	raw, err := jsoncodec.Marshal(choice)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO app_configuration(key,value) VALUES(?,?)`, providerSelectionPrefix+observation.ID.String(), string(raw))
+	return err
+}
 
 func syncInstrumentBindingFromInstrumentTx(ctx context.Context, tx *sql.Tx, instrument domain.Instrument) error {
 	if instrument.ProviderKey == nil || instrument.ProviderSymbol == nil {
@@ -91,6 +133,19 @@ func markInstrumentBindingHistoryDirtyTx(ctx context.Context, tx *sql.Tx, instru
 	return markHistoryDirtyTx(ctx, tx, parsedHouseholdID, observationEffectiveDate(at, timezone), timezone, at)
 }
 
+func (r *Repository) ListInstrumentProviderBindingRevisions(ctx context.Context, householdID domain.HouseholdID) ([]domain.InstrumentProviderBindingRevision, error) {
+	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	facts, err := listInstrumentProviderBindingRevisionsQuery(ctx, tx, householdID)
+	if err != nil {
+		return nil, err
+	}
+	return facts, tx.Commit()
+}
+
 func listInstrumentProviderBindingRevisionsQuery(ctx context.Context, query queryer, householdID domain.HouseholdID) ([]domain.InstrumentProviderBindingRevision, error) {
 	rows, err := query.QueryContext(ctx, `
 		SELECT b.instrument_id, b.provider_key, b.provider_symbol, b.market, b.currency,
@@ -140,5 +195,62 @@ func listInstrumentProviderBindingRevisionsQuery(ctx context.Context, query quer
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return result, rows.Close()
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	return appendProviderSelectionsQuery(ctx, query, householdID, result)
+}
+
+func appendProviderSelectionsQuery(ctx context.Context, query queryer, householdID domain.HouseholdID, facts []domain.InstrumentProviderBindingRevision) ([]domain.InstrumentProviderBindingRevision, error) {
+	rows, err := query.QueryContext(ctx, `
+		SELECT p.instrument_id, p.effective_at, p.created_at, c.value
+		FROM app_configuration c
+		JOIN instrument_preference_observations p ON p.id=substr(c.key, ?)
+		JOIN instruments i ON i.id=p.instrument_id
+		WHERE c.key GLOB ? AND i.household_id=? AND p.source_kind='provider'
+		ORDER BY p.instrument_id, p.effective_at, p.created_at, p.id`, len(providerSelectionPrefix)+1, providerSelectionPrefix+"*", householdID.String())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type definitionKey struct {
+		id       domain.InstrumentID
+		key      string
+		revision int
+	}
+	var definitions map[definitionKey]int
+	for rows.Next() {
+		if definitions == nil {
+			definitions = make(map[definitionKey]int, len(facts))
+			for i, b := range facts {
+				definitions[definitionKey{b.InstrumentID, b.ProviderKey, b.BindingRevision}] = i
+			}
+		}
+		var id domain.InstrumentID
+		var effective, created string
+		var raw []byte
+		if err := rows.Scan(&id, &effective, &created, &raw); err != nil {
+			return nil, err
+		}
+		var choice providerSelection
+		if err := jsoncodec.Unmarshal(raw, &choice); err != nil || choice.Order <= 0 {
+			return nil, storedIntegrity("provider", "stored provider selection is invalid")
+		}
+		index, ok := definitions[definitionKey{id, choice.ProviderKey, choice.BindingRevision}]
+		if !ok {
+			return nil, storedIntegrity("provider", "stored provider selection has no matching definition")
+		}
+		binding := facts[index]
+		binding.SelectionOrder = choice.Order
+		binding.EffectiveFrom, err = time.Parse(time.RFC3339Nano, effective)
+		if err != nil {
+			return nil, storedIntegrity("effectiveAt", "stored provider selection timestamp is invalid")
+		}
+		binding.CreatedAt, err = time.Parse(time.RFC3339Nano, created)
+		if err != nil {
+			return nil, storedIntegrity("createdAt", "stored provider selection timestamp is invalid")
+		}
+		facts = append(facts, binding)
+	}
+	return facts, rows.Err()
 }

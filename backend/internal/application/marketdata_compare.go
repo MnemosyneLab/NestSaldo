@@ -173,6 +173,18 @@ func comparisonBasis(kind, basis string) string {
 	return "unknown"
 }
 
+// PublicObservationKind gives comparison evidence and Agent audit filters
+// the same vocabulary as the market data import.
+func PublicObservationKind(kind, priceBasis string) string {
+	if priceBasis == "agent_unit_nav_v1" {
+		return "nav"
+	}
+	if kind == "realtime" || kind == "manual" {
+		return "latest"
+	}
+	return kind
+}
+
 // CompareMarketData is exclusively a local snapshot read. It creates no import
 // plan, write receipt, snapshot refresh, provider request or write authorization.
 func (s *Service) CompareMarketData(ctx context.Context, in MarketComparisonRequest) (MarketComparisonResult, error) {
@@ -292,20 +304,11 @@ func (s *Service) CompareMarketData(ctx context.Context, in MarketComparisonRequ
 	out.Audits = append(out.Audits, snap.Audits...)
 	for _, q := range snap.InstrumentQuotes {
 		basis := comparisonBasis(q.ObservationKind, q.PriceBasis)
-		kind := q.ObservationKind
-		if basis == "unit_nav" {
-			kind = "nav"
-		}
-		if kind == "realtime" || kind == "manual" {
-			kind = "latest"
-		}
+		kind := PublicObservationKind(q.ObservationKind, q.PriceBasis)
 		out.Evidence = append(out.Evidence, MarketComparisonEvidence{ID: q.ID.String(), Target: domain.MarketReadTarget{InstrumentID: q.InstrumentID.String()}, Currency: q.Currency.String(), Value: q.UnitPrice.Canonical(), Kind: kind, Basis: basis, PriceBasis: q.PriceBasis, Date: q.EffectiveDate, QuotedAt: q.QuotedAt, CreatedAt: q.CreatedAt, TimestampBasis: q.TimestampBasis, SourceKind: q.SourceKind, SourceKey: q.SourceKey, Revision: q.Revision, SupersedesQuoteID: q.SupersedesQuoteID, ConversionJSON: q.ConversionJSON})
 	}
 	for _, q := range snap.FXQuotes {
-		kind := q.ObservationKind
-		if kind == "manual" || kind == "realtime" {
-			kind = "latest"
-		}
+		kind := PublicObservationKind(q.ObservationKind, "")
 		out.Evidence = append(out.Evidence, MarketComparisonEvidence{ID: q.ID.String(), Target: domain.MarketReadTarget{BaseCurrency: q.BaseCurrency.String(), QuoteCurrency: q.QuoteCurrency.String()}, Value: q.Rate.Canonical(), Kind: kind, Basis: comparisonBasis(q.ObservationKind, ""), Date: q.EffectiveDate, QuotedAt: q.QuotedAt, CreatedAt: q.CreatedAt, TimestampBasis: q.TimestampBasis, SourceKind: q.SourceKind, SourceKey: q.SourceKey, Revision: q.Revision, SupersedesQuoteID: q.SupersedesQuoteID})
 	}
 	for j := range out.Evidence {

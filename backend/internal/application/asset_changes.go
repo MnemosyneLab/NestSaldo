@@ -250,7 +250,10 @@ func assetWaterfallTotals(result AssetChangeResult, changeComplete bool) (attrib
 		total = total.Add(row.Amount.Amount())
 	}
 	change := result.Summary.Change
-	if currency == "" && complete && change != nil && change.Amount().IsZero() {
+	// A fully valued change may have no attributed rows, for example when
+	// the two legs of an internal cash transfer have different base values.
+	// Its entire signed change then remains outside the waterfall.
+	if currency == "" && complete && change != nil {
 		currency = change.Currency()
 	}
 	if currency == "" {

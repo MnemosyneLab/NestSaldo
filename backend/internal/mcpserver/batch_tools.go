@@ -89,12 +89,19 @@ func (s *Service) previewBatch(ctx context.Context, in BatchChangeInput) (any, e
 	}
 	id := uuid.New()
 	plan := batchPlan{Link: in.Link, Type: "batch", ID: id.String(), MutationID: ledgerBatchMutationID(id, "batch"), Commands: commands, Version: version, ExpiresAt: time.Now().UTC().Add(planLifetime)}
-	if err := s.writePrivate(filepath.Join(s.dir, "plans", plan.ID+".json"), plan); err != nil {
-		return nil, err
-	}
 	result := BatchPlanPreview{Link: in.Link, PlanID: plan.ID, ExpiresAt: plan.ExpiresAt.Format(time.RFC3339Nano), Commands: commands, Previews: make([]wire.ChangePreviewDTO, len(previews))}
 	for i, preview := range previews {
 		result.Previews[i] = wire.FromChangePreview(preview)
+	}
+	// Check the same complete response the tool will send before persisting
+	// a plan. A partial preview cannot authorize an atomic batch.
+	if fits, err := readFits(result); err != nil {
+		return nil, err
+	} else if !fits {
+		return nil, fail("too_large", "batch preview exceeds 64 KiB. No plan was saved. Split the batch only if separate commits are acceptable.")
+	}
+	if err := s.writePrivate(filepath.Join(s.dir, "plans", plan.ID+".json"), plan); err != nil {
+		return nil, err
 	}
 	return result, nil
 }

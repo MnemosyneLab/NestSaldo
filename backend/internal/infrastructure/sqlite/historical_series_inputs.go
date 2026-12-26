@@ -42,15 +42,15 @@ func seriesFXQuotes(ctx context.Context, q queryer, id domain.HouseholdID, cutof
 }
 
 func checkHistoricalSeriesFacts(ctx context.Context, q *seriesQueryCounter, household domain.HouseholdID, cutoff time.Time, marketDate string, limits domain.HistoricalSeriesLimits) error {
-	// Charge the source tables read by the historical projection. Configuration,
-	// snapshots, request receipts and product operation payloads are not inputs.
+	// Only the provider-selection namespace of app_configuration contributes
+	// historical facts. Exclude unrelated settings, credentials and receipts.
 	tables := strings.Fields(`households members institutions account_groups accounts account_ownership account_values
  instruments holdings account_cash_values instrument_quotes fx_quotes fx_preferences history_origins history_origin_components
  history_origin_account_states history_origin_ownership history_origin_instrument_preferences history_origin_fx_preferences
  activities activity_effects activity_trade_details activity_dividend_details activity_correction_groups holding_quantity_values
  account_state_observations account_state_ownership instrument_preference_observations fx_preference_observations history_snapshot_state
  instrument_state_observations holding_state_observations instrument_provider_bindings instrument_provider_binding_revisions
- instrument_observation_slots fx_observation_slots market_data_day_status product_contracts product_operation_activities agent_instrument_closures`)
+ instrument_observation_slots fx_observation_slots market_data_day_status product_contracts product_operation_activities agent_instrument_closures app_configuration`)
 	marks, args := sqlInArgs(tables)
 	metadata, err := q.QueryContext(ctx, `SELECT t.name,c.name FROM sqlite_schema t,pragma_table_info(t.name) c WHERE t.type='table' AND t.name IN (`+marks+`) ORDER BY t.name,c.cid`, args...)
 	if err != nil {
@@ -106,6 +106,8 @@ func checkHistoricalSeriesFacts(ctx context.Context, q *seriesQueryCounter, hous
 
 func seriesBudgetWhere(table string, scopeActivities bool) string {
 	switch table {
+	case "app_configuration":
+		return " WHERE q.key GLOB '" + providerSelectionPrefix + "*'"
 	case "instrument_quotes":
 		return " WHERE " + seriesInstrumentQuoteScope
 	case "fx_quotes":

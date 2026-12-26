@@ -226,7 +226,7 @@ func (r *Repository) UpdateInstrumentWithObservation(ctx context.Context, instru
 		if observation.InstrumentID != instrument.ID || observation.SourceKind != instrument.QuoteSource {
 			return &domain.Error{Code: domain.ErrIntegrity, Message: "instrument preference observation does not match the updated Instrument"}
 		}
-		return appendInstrumentPreferenceObservationTx(ctx, tx, observation)
+		return appendInstrumentSelectionTx(ctx, tx, observation)
 	})
 }
 
@@ -246,7 +246,10 @@ func (r *Repository) updateInstrumentAndRead(ctx context.Context, instrument dom
 	return saved, nil
 }
 
-const instrumentSelect = `SELECT i.id, i.household_id, i.name, i.short_name, i.instrument_type, i.quote_currency, i.symbol, i.market_code, i.country_code, i.isin, i.note, i.icon_key, i.sort_order, i.quote_source, i.provider_key, i.provider_symbol, i.metal_template, i.quantity_unit, i.created_at, i.updated_at, i.archived_at, COALESCE(b.binding_revision, 0), b.effective_from FROM instruments i LEFT JOIN instrument_provider_bindings b ON b.instrument_id = i.id AND b.provider_key = i.provider_key AND b.enabled = 1`
+const instrumentBindingJoin = ` LEFT JOIN instrument_provider_bindings b ON b.instrument_id = i.id
+ AND b.provider_key = i.provider_key AND b.provider_symbol = i.provider_symbol AND b.enabled = 1`
+
+const instrumentSelect = `SELECT i.id, i.household_id, i.name, i.short_name, i.instrument_type, i.quote_currency, i.symbol, i.market_code, i.country_code, i.isin, i.note, i.icon_key, i.sort_order, i.quote_source, i.provider_key, i.provider_symbol, i.metal_template, i.quantity_unit, i.created_at, i.updated_at, i.archived_at, COALESCE(b.binding_revision, 0), b.effective_from FROM instruments i` + instrumentBindingJoin
 
 func instrumentQuery(ctx context.Context, query queryer, householdID domain.HouseholdID, id string) (domain.Instrument, error) {
 	row := query.QueryRowContext(ctx, instrumentSelect+` WHERE i.id = ? AND i.household_id = ?`, id, householdID.String())
@@ -364,7 +367,7 @@ func (r *Repository) SetInstrumentQuoteSourceWithObservation(ctx context.Context
 		if observation.InstrumentID != id || observation.SourceKind != parsedSource {
 			return &domain.Error{Code: domain.ErrIntegrity, Message: "instrument preference observation does not match the updated Instrument"}
 		}
-		return appendInstrumentPreferenceObservationTx(ctx, tx, observation)
+		return appendInstrumentSelectionTx(ctx, tx, observation)
 	})
 }
 
@@ -579,59 +582,27 @@ func (r *Repository) AppendInstrumentQuote(ctx context.Context, quote domain.Ins
 func (r *Repository) AppendProviderInstrumentQuoteIfChanged(ctx context.Context, quote domain.InstrumentQuote) (bool, error) {
 	inserted := false
 	err := r.database.WithTx(ctx, func(tx *sql.Tx) error {
-		var instrumentCurrency string
-		var archived sql.NullString
-		if err := tx.QueryRowContext(ctx, `SELECT quote_currency, archived_at FROM instruments WHERE id = ?`, quote.InstrumentID.String()).Scan(&instrumentCurrency, &archived); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return &domain.Error{Code: domain.ErrNotFound, Message: "instrument was not found"}
-			}
+		instrument, err := scanInstrumentColumns(tx.QueryRowContext(ctx, instrumentSelect+` WHERE i.id = ?`, quote.InstrumentID.String()))
+		if err != nil {
 			return err
 		}
-		if archived.Valid {
+		if instrument.ArchivedAt != nil {
 			return &domain.Error{Code: domain.ErrValidation, Field: "instrumentId", Message: "instrument is archived"}
 		}
-		if instrumentCurrency != quote.Currency.String() {
+		if instrument.QuoteCurrency != quote.Currency {
 			return &domain.Error{Code: domain.ErrValidation, Field: "currency", Message: "quote currency does not match instrument"}
 		}
-		if rawAt, converted := domain.MetalConversionRawQuotedAt(quote.ConversionJSON); converted {
-			var err error
-			inserted, err = appendConvertedInstrumentQuoteTx(ctx, tx, quote, rawAt)
-			if err != nil {
-				return err
-			}
-			if inserted {
-				return markQuoteHistoryDirtyTx(ctx, tx, quote.InstrumentID, quote.QuotedAt, quote.CreatedAt)
-			}
-			return nil
+		// A request may finish after the user changes the provider or symbol.
+		// Never assign an in-flight response the binding current at commit time.
+		if instrument.QuoteSource != domain.QuoteSourceProvider || quote.SourceKind != domain.QuoteSourceProvider || !instrument.MatchesProviderBinding(quote.SourceKey, quote.BindingRevision) {
+			return &domain.Error{Code: domain.ErrConflict, Field: "provider", Message: "instrument provider binding changed"}
 		}
-		result, err := tx.ExecContext(ctx, `INSERT INTO instrument_quotes(id, instrument_id, unit_price, currency, source_kind, source_key, quoted_at, created_at, delayed, observation_kind, fetched_at, revision, conversion_json)
-			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?
-			WHERE NOT EXISTS (
-				SELECT 1 FROM instrument_quotes
-				WHERE instrument_id = ? AND unit_price = ? AND currency = ? AND source_kind = ? AND source_key = ? AND quoted_at = ? AND delayed = ? AND COALESCE(conversion_json, '') = ?
-			)`,
-			quote.ID.String(), quote.InstrumentID.String(), quote.UnitPrice.Canonical(), quote.Currency.String(), string(quote.SourceKind), quote.SourceKey, formatTimestamp(quote.QuotedAt), formatTimestamp(quote.CreatedAt), boolValue(quote.Delayed), latestInstrumentObservationKind(quote.SourceKind), formatTimestamp(quote.CreatedAt), nullableEmpty(quote.ConversionJSON),
-			quote.InstrumentID.String(), quote.UnitPrice.Canonical(), quote.Currency.String(), string(quote.SourceKind), quote.SourceKey, formatTimestamp(quote.QuotedAt), boolValue(quote.Delayed), quote.ConversionJSON)
-		if err != nil {
-			return mapPortfolioWriteError(err, "instrument quote")
-		}
-		count, err := result.RowsAffected()
-		if err != nil {
+		quote.SourceKey = *instrument.ProviderKey
+		inserted, err = appendRealtimeInstrumentQuoteTx(ctx, tx, quote)
+		if err != nil || !inserted {
 			return err
 		}
-		inserted = count == 1
-		if !inserted {
-			_, err := tx.ExecContext(ctx, `UPDATE instrument_quotes SET fetched_at = ? WHERE instrument_id = ? AND source_kind = ? AND source_key = ? AND quoted_at = ? AND unit_price = ? AND currency = ? AND observation_kind = ?`, formatTimestamp(quote.CreatedAt), quote.InstrumentID.String(), string(quote.SourceKind), quote.SourceKey, formatTimestamp(quote.QuotedAt), quote.UnitPrice.Canonical(), quote.Currency.String(), latestInstrumentObservationKind(quote.SourceKind))
-			if err != nil {
-				return err
-			}
-		}
-		if inserted {
-			if err := markQuoteHistoryDirtyTx(ctx, tx, quote.InstrumentID, quote.QuotedAt, quote.CreatedAt); err != nil {
-				return err
-			}
-		}
-		return nil
+		return markQuoteHistoryDirtyTx(ctx, tx, quote.InstrumentID, quote.QuotedAt, quote.CreatedAt)
 	})
 	return inserted, err
 }
@@ -687,34 +658,12 @@ func (r *Repository) AppendProviderFXQuoteIfChanged(ctx context.Context, quote d
 		if quote.BaseCurrency == quote.QuoteCurrency {
 			return &domain.Error{Code: domain.ErrValidation, Field: "currencyPair", Message: "currencies must differ"}
 		}
-		result, err := tx.ExecContext(ctx, `INSERT INTO fx_quotes(id, household_id, base_currency, quote_currency, rate, source_kind, source_key, quoted_at, created_at, delayed, observation_kind, fetched_at, revision)
-			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1
-			WHERE NOT EXISTS (
-				SELECT 1 FROM fx_quotes
-				WHERE household_id = ? AND base_currency = ? AND quote_currency = ? AND rate = ? AND source_kind = ? AND source_key = ? AND quoted_at = ? AND delayed = ?
-			)`,
-			quote.ID.String(), quote.HouseholdID.String(), quote.BaseCurrency.String(), quote.QuoteCurrency.String(), quote.Rate.Canonical(), string(quote.SourceKind), quote.SourceKey, formatTimestamp(quote.QuotedAt), formatTimestamp(quote.CreatedAt), boolValue(quote.Delayed), latestFXObservationKind(quote.SourceKind), formatTimestamp(quote.CreatedAt),
-			quote.HouseholdID.String(), quote.BaseCurrency.String(), quote.QuoteCurrency.String(), quote.Rate.Canonical(), string(quote.SourceKind), quote.SourceKey, formatTimestamp(quote.QuotedAt), boolValue(quote.Delayed))
-		if err != nil {
-			return mapPortfolioWriteError(err, "FX quote")
-		}
-		count, err := result.RowsAffected()
-		if err != nil {
+		var err error
+		inserted, err = appendLatestFXQuoteTx(ctx, tx, quote)
+		if err != nil || !inserted {
 			return err
 		}
-		inserted = count == 1
-		if !inserted {
-			_, err := tx.ExecContext(ctx, `UPDATE fx_quotes SET fetched_at = ? WHERE household_id = ? AND base_currency = ? AND quote_currency = ? AND source_kind = ? AND source_key = ? AND quoted_at = ? AND rate = ? AND observation_kind = ?`, formatTimestamp(quote.CreatedAt), quote.HouseholdID.String(), quote.BaseCurrency.String(), quote.QuoteCurrency.String(), string(quote.SourceKind), quote.SourceKey, formatTimestamp(quote.QuotedAt), quote.Rate.Canonical(), latestFXObservationKind(quote.SourceKind))
-			if err != nil {
-				return err
-			}
-		}
-		if inserted {
-			if err := markFXQuoteHistoryDirtyTx(ctx, tx, quote.HouseholdID, quote.QuotedAt, quote.CreatedAt); err != nil {
-				return err
-			}
-		}
-		return nil
+		return markFXQuoteHistoryDirtyTx(ctx, tx, quote.HouseholdID, quote.QuotedAt, quote.CreatedAt)
 	})
 	return inserted, err
 }
@@ -935,11 +884,22 @@ func listCashValuesQuery(ctx context.Context, query queryer, householdID domain.
 	return scanCashValues(rows)
 }
 
+// Mirror currentProviderBindingMatches before ranking current candidates.
+// The fallback applies only to old realtime rows, never to daily closes.
+const currentQuoteBindingRevision = `CASE
+ WHEN COALESCE(q.binding_revision, 0) = 0 AND q.observation_kind IN ('', 'realtime') THEN 1
+ ELSE q.binding_revision END`
+
 func listInstrumentQuotesQuery(ctx context.Context, query queryer, householdID domain.HouseholdID) ([]domain.InstrumentQuote, error) {
 	statement := `WITH candidates AS (
  SELECT q.id, q.instrument_id, q.source_kind, q.currency, q.created_at, ` + currentQuoteCandidateColumns("instrument") + `
- FROM instrument_quotes q JOIN instruments i ON i.id = q.instrument_id
- WHERE i.household_id = ? AND NOT EXISTS (SELECT 1 FROM agent_quote_records withdrawn WHERE withdrawn.target_type = 'instrument' AND withdrawn.target_quote_id = q.id)
+ FROM instrument_quotes q JOIN instruments i ON i.id = q.instrument_id` + instrumentBindingJoin + `
+ WHERE i.household_id = ?
+ AND (i.quote_source <> 'provider' OR q.source_kind <> 'provider' OR (
+     lower(trim(q.source_key)) = i.provider_key AND b.binding_revision > 0
+     AND b.binding_revision = ` + currentQuoteBindingRevision + `
+ ))
+ AND NOT EXISTS (SELECT 1 FROM agent_quote_records withdrawn WHERE withdrawn.target_type = 'instrument' AND withdrawn.target_quote_id = q.id)
  ), ranked AS (
  SELECT id, ROW_NUMBER() OVER (PARTITION BY instrument_id, source_kind, currency, selection_kind, selection_group
  ORDER BY ` + currentQuoteCandidateOrder + `) AS position FROM candidates
@@ -1693,7 +1653,15 @@ func appendInstrumentQuoteTx(ctx context.Context, tx *sql.Tx, quote domain.Instr
 	if instrumentCurrency != quote.Currency.String() {
 		return &domain.Error{Code: domain.ErrValidation, Field: "currency", Message: "quote currency does not match instrument"}
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO instrument_quotes(id, instrument_id, unit_price, currency, source_kind, source_key, quoted_at, created_at, delayed, observation_kind, fetched_at, revision, conversion_json) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`, quote.ID.String(), quote.InstrumentID.String(), quote.UnitPrice.Canonical(), quote.Currency.String(), string(quote.SourceKind), quote.SourceKey, formatTimestamp(quote.QuotedAt), formatTimestamp(quote.CreatedAt), boolValue(quote.Delayed), latestInstrumentObservationKind(quote.SourceKind), formatTimestamp(quote.CreatedAt), nullableEmpty(quote.ConversionJSON))
+	return insertLatestInstrumentQuoteTx(ctx, tx, quote, 1, "")
+}
+
+func insertLatestInstrumentQuoteTx(ctx context.Context, tx *sql.Tx, quote domain.InstrumentQuote, revision int, supersedes string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO instrument_quotes(id, instrument_id, unit_price, currency, source_kind, source_key, quoted_at, created_at, delayed, observation_kind, fetched_at, binding_revision, revision, supersedes_quote_id, conversion_json)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		quote.ID.String(), quote.InstrumentID.String(), quote.UnitPrice.Canonical(), quote.Currency.String(), string(quote.SourceKind), quote.SourceKey,
+		formatTimestamp(quote.QuotedAt), formatTimestamp(quote.CreatedAt), boolValue(quote.Delayed), latestInstrumentObservationKind(quote.SourceKind),
+		formatTimestamp(quote.CreatedAt), nullablePositiveInt(quote.BindingRevision), revision, nullableEmpty(supersedes), nullableEmpty(quote.ConversionJSON))
 	return mapPortfolioWriteError(err, "instrument quote")
 }
 
@@ -1704,7 +1672,15 @@ func appendFXQuoteTx(ctx context.Context, tx *sql.Tx, quote domain.FXQuote) erro
 	if quote.BaseCurrency == quote.QuoteCurrency {
 		return &domain.Error{Code: domain.ErrValidation, Field: "currencyPair", Message: "currencies must differ"}
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO fx_quotes(id, household_id, base_currency, quote_currency, rate, source_kind, source_key, quoted_at, created_at, delayed, observation_kind, fetched_at, revision) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`, quote.ID.String(), quote.HouseholdID.String(), quote.BaseCurrency.String(), quote.QuoteCurrency.String(), quote.Rate.Canonical(), string(quote.SourceKind), quote.SourceKey, formatTimestamp(quote.QuotedAt), formatTimestamp(quote.CreatedAt), boolValue(quote.Delayed), latestFXObservationKind(quote.SourceKind), formatTimestamp(quote.CreatedAt))
+	return insertLatestFXQuoteTx(ctx, tx, quote, 1, "")
+}
+
+func insertLatestFXQuoteTx(ctx context.Context, tx *sql.Tx, quote domain.FXQuote, revision int, supersedes string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO fx_quotes(id, household_id, base_currency, quote_currency, rate, source_kind, source_key, quoted_at, created_at, delayed, observation_kind, fetched_at, revision, supersedes_quote_id)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		quote.ID.String(), quote.HouseholdID.String(), quote.BaseCurrency.String(), quote.QuoteCurrency.String(), quote.Rate.Canonical(),
+		string(quote.SourceKind), quote.SourceKey, formatTimestamp(quote.QuotedAt), formatTimestamp(quote.CreatedAt), boolValue(quote.Delayed),
+		latestFXObservationKind(quote.SourceKind), formatTimestamp(quote.CreatedAt), revision, nullableEmpty(supersedes))
 	return mapPortfolioWriteError(err, "FX quote")
 }
 

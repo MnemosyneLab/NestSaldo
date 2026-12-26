@@ -14,7 +14,7 @@ import (
 
 // Bump for changes in the meaning of published facts. The list can then
 // signal old reports without having to deserialize their daily series.
-const wealthReportPolicy = "household-closed-days/5"
+const wealthReportPolicy = "household-closed-days/6"
 
 type wealthReportArchive interface {
 	WealthReportSource(context.Context) (domain.WealthReportSource, error)
@@ -188,8 +188,14 @@ func (s *Service) ReadWealthReport(ctx context.Context, id string, version int) 
 		if err != nil {
 			return err
 		}
-		if _, err = c.resolve(id); err != nil {
+		period, err := c.resolve(id)
+		if err != nil {
 			return err
+		}
+		// Match the list after a clock rollback. Even an explicitly pinned
+		// archive can contain a closing day that has not yet ended locally.
+		if period.Preview {
+			return &domain.Error{Code: domain.ErrNotFound, Field: "report", Message: "no saved report is available until the period closes"}
 		}
 		record, err := repo.ReadWealthReport(ctx, id, version)
 		if err != nil {

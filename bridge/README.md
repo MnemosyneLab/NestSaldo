@@ -100,6 +100,12 @@ zero rate. When there is no supported return amount, the amount is absent
 and the cumulative trend has a gap. Periods can retain a linked rate on
 the eligible days when the existing rate-coverage threshold is met.
 
+When a dividend or associated fee lacks a usable exchange rate at payment
+time, the return day has no rate. Its dated `issues` include an optional
+`missingPaymentFxPair` (for example, `USD/CNY`) for each distinct missing
+payment currency pair. The calendar and MCP `returnDays` detail retain
+the same evidence. A later rate cannot fill an earlier payment gap.
+
 ### Wealth reports
 
 The preferences snapshot exposes `autoGenerateReports` and `autoUpdateReports`
@@ -188,10 +194,16 @@ are unavailable for the affected scope, even when omitted transactions
 would cancel. Verified balances and unaffected currencies remain available.
 Reference periods are checked independently.
 
+Policy `household-closed-days/6` preserves price and currency movements
+when both legs of a position transfer are in scope. Returns with missing
+exchange rates for associated income or fees have partial coverage. Reports
+saved under an earlier policy are marked for verification. Their stored
+values remain available, and analysis differences require matching policies.
+
 Reference values come from the ledger at generation time and are saved
 with that version. No prior report needs to exist. A backfill that changes
 only a reference can produce a new version. The version comparison endpoint
-can compare compatible balance sheets across policies 2 through 5.
+can compare compatible balance sheets across policies 2 through 6.
 
 A pending row and its latest detail have `stale: true`. The optional
 `staleReason` is `activity`, `valuation`, `price`, `fx` or `multiple` when the

@@ -24,6 +24,7 @@ type classifiedAnalysisEffect struct {
 	neutral              bool
 	relatedHolding       *domain.HoldingID
 	relatedInstrument    *domain.InstrumentID
+	transferMark         *holdingMark
 }
 
 // classifyActivity is the single classification pass shared by Asset Changes
@@ -57,11 +58,6 @@ func (u analysisUniverse) classifyActivity(activity domain.Activity, daySnapshot
 		}
 	}
 	activity = u.productReversalTrade(activity)
-	endItems := snapshotItemsByComponent(daySnapshot, u.accounts, u.instruments)
-	startItems := make(map[string]domain.DailyValuationSnapshotItem)
-	if previousSnapshot != nil {
-		startItems = snapshotItemsByComponent(*previousSnapshot, u.accounts, u.instruments)
-	}
 	endpoints := make([]domain.ComponentID, 0, len(activity.Effects))
 	for _, effect := range activity.Effects {
 		if effect.Target == domain.EffectTargetHoldingCost {
@@ -77,6 +73,16 @@ func (u analysisUniverse) classifyActivity(activity domain.Activity, daySnapshot
 		if u.componentInUniverse(endpoint) {
 			insideCount++
 		}
+	}
+	// A paired position transfer has one notional in this universe. At an
+	// account boundary keep the selected leg's own snapshot and capital flow.
+	if insideCount == 2 && isPairedPositionTransfer(activity, endpoints) && endpointsInInvestmentUniverse(endpoints, u) {
+		return u.classifyPositionTransfer(activity, endpoints, daySnapshot, input, query)
+	}
+	endItems := snapshotItemsByComponent(daySnapshot, u.accounts, u.instruments)
+	startItems := make(map[string]domain.DailyValuationSnapshotItem)
+	if previousSnapshot != nil {
+		startItems = snapshotItemsByComponent(*previousSnapshot, u.accounts, u.instruments)
 	}
 	results := make([]classifiedAnalysisEffect, 0, len(activity.Effects))
 	for _, effect := range activity.Effects {

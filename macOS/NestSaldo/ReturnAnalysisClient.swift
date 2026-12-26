@@ -47,7 +47,7 @@ struct ReturnAnalysisSource: Decodable, Identifiable, Sendable {
 
 struct ReturnAnalysisIssue: Decodable, Sendable {
     let date, status: String
-    let missingReason: String?
+    let missingReason, missingPaymentFxPair: String?
 }
 
 protocol ReturnAnalysisObservation: Sendable {

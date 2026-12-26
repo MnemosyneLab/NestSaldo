@@ -26,9 +26,10 @@ type ReturnSourceDTO struct {
 }
 
 type ReturnIssueDTO struct {
-	Date          string `json:"date"`
-	Status        string `json:"status"`
-	MissingReason string `json:"missingReason,omitempty"`
+	Date                 string `json:"date"`
+	Status               string `json:"status"`
+	MissingReason        string `json:"missingReason,omitempty"`
+	MissingPaymentFXPair string `json:"missingPaymentFxPair,omitempty"`
 }
 
 type ReturnDayDTO struct {

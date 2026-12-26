@@ -24,7 +24,7 @@ func refreshConflict(targets []refreshTarget) RefreshResult {
 func (s *Service) admitLatestRefresh(targets []refreshTarget) (*latestRefreshRun, bool, bool) {
 	var keys []string
 	for _, t := range targets {
-		keys = append(keys, fmt.Sprintf("%s:%t:%t:%s:%s:%s", t.key, t.skip, t.cached, t.providerKey, t.baseCurrency, t.quoteCurrency))
+		keys = append(keys, fmt.Sprintf("%s:%t:%t:%s:%d:%s:%s", t.key, t.skip, t.cached, t.providerKey, t.instrument.ProviderBindingRevision, t.baseCurrency, t.quoteCurrency))
 	}
 	key := strings.Join(keys, "\n")
 	s.syncMu.Lock()

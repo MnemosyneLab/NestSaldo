@@ -33,14 +33,13 @@ func (r *Repository) ImportAgentQuoteBatch(ctx context.Context, batch domain.Age
 		hash = batch.RequestHash
 	}
 	err = r.database.WithTx(ctx, func(tx *sql.Tx) error {
-		var existingHousehold, existingHash string
-		err := tx.QueryRowContext(ctx, `SELECT household_id, payload_hash FROM agent_quote_batches WHERE request_key = ?`, batch.RequestKey).Scan(&existingHousehold, &existingHash)
+		key, owner, existingHash, err := agentQuoteReceiptKey(ctx, tx, batch.RequestKey)
 		if err == nil {
-			if existingHousehold != batch.HouseholdID.String() || existingHash != hash {
+			if owner != batch.HouseholdID.String() || existingHash != hash {
 				return agentQuoteError(domain.ErrConflict, "requestKey", "request key was used for different Agent quote data")
 			}
 			result.Replayed = true
-			return loadAgentBatchResultTx(ctx, tx, &result)
+			return loadAgentBatchResultTx(ctx, tx, key, &result)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -61,12 +60,54 @@ func (r *Repository) ImportAgentQuoteBatch(ctx context.Context, batch domain.Age
 	return result, err
 }
 
+// Older imports persisted the UUID as supplied. Match its supported spellings
+// without rewriting the foreign keys of the immutable audit records. A ledger
+// that already contains duplicate receipts cannot choose one unambiguously.
+func agentQuoteReceiptKey(ctx context.Context, tx *sql.Tx, requestKey string) (key, owner, hash string, err error) {
+	id, parseErr := uuid.Parse(requestKey)
+	if parseErr != nil {
+		err = tx.QueryRowContext(ctx, `SELECT household_id, payload_hash FROM agent_quote_batches WHERE request_key = ?`, requestKey).Scan(&owner, &hash)
+		return requestKey, owner, hash, err
+	}
+	canonical := id.String()
+	// The legacy UUID parser examined only the middle 36 bytes of any
+	// 38-byte key. Include those receipts even for non-brace delimiters.
+	rows, err := tx.QueryContext(ctx, `SELECT request_key, household_id, payload_hash FROM agent_quote_batches
+		WHERE request_key COLLATE NOCASE IN (?, ?, ?)
+		   OR (length(CAST(request_key AS BLOB)) = 38
+		       AND CAST(substr(CAST(request_key AS BLOB), 2, 36) AS TEXT) COLLATE NOCASE = ?)
+		LIMIT 2`, canonical, strings.ReplaceAll(canonical, "-", ""), "urn:uuid:"+canonical, canonical)
+	if err != nil {
+		return "", "", "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if key != "" {
+			return "", "", "", agentQuoteError(domain.ErrConflict, "requestKey", "multiple Agent quote receipts match this operation")
+		}
+		if err := rows.Scan(&key, &owner, &hash); err != nil {
+			return "", "", "", err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", "", "", err
+	}
+	if key == "" {
+		return "", "", "", sql.ErrNoRows
+	}
+	return key, owner, hash, nil
+}
+
 // AgentQuoteBatchReceipt reads a committed receipt before the caller
 // reconstructs mutable target state for a retry.
 func (r *Repository) AgentQuoteBatchReceipt(ctx context.Context, householdID domain.HouseholdID, requestKey string) (domain.AgentQuoteBatchResult, string, bool, error) {
 	result := domain.AgentQuoteBatchResult{RequestKey: requestKey, RecordIDs: []string{}, QuoteIDs: []string{}}
-	var owner, hash string
-	err := r.database.SQL.QueryRowContext(ctx, `SELECT household_id, payload_hash FROM agent_quote_batches WHERE request_key = ?`, requestKey).Scan(&owner, &hash)
+	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return result, "", false, err
+	}
+	defer tx.Rollback()
+	key, owner, hash, err := agentQuoteReceiptKey(ctx, tx, requestKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, "", false, nil
 	}
@@ -76,12 +117,7 @@ func (r *Repository) AgentQuoteBatchReceipt(ctx context.Context, householdID dom
 	if owner != householdID.String() {
 		return result, "", false, agentQuoteError(domain.ErrConflict, "requestKey", "request key belongs to another household")
 	}
-	tx, err := r.database.SQL.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return result, "", false, err
-	}
-	defer tx.Rollback()
-	if err := loadAgentBatchResultTx(ctx, tx, &result); err != nil {
+	if err := loadAgentBatchResultTx(ctx, tx, key, &result); err != nil {
 		return result, "", false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -191,8 +227,8 @@ func agentQuotePayloadHash(records []domain.AgentQuoteRecord) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func loadAgentBatchResultTx(ctx context.Context, tx *sql.Tx, result *domain.AgentQuoteBatchResult) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id, quote_id FROM agent_quote_records WHERE request_key = ? ORDER BY rowid`, result.RequestKey)
+func loadAgentBatchResultTx(ctx context.Context, tx *sql.Tx, key string, result *domain.AgentQuoteBatchResult) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, quote_id FROM agent_quote_records WHERE request_key = ? ORDER BY rowid`, key)
 	if err != nil {
 		return err
 	}

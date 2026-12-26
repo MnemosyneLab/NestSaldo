@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"math/big"
-	"strings"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
@@ -155,9 +154,12 @@ func (s *Service) entryTradeQuote(ctx context.Context, input EntryQuoteRequest, 
 	if instrument.ArchivedAt != nil || input.CurrencyB != instrument.QuoteCurrency.String() || input.QuantityUnit != instrument.QuantityUnit {
 		return EntryQuoteResult{Status: "unit_mismatch"}, nil
 	}
-	quote, err := s.CurrentInstrumentQuote(ctx, id)
+	quote, mismatch, err := s.currentInstrumentQuote(ctx, instrument)
 	if err != nil {
 		return EntryQuoteResult{}, err
+	}
+	if mismatch {
+		return EntryQuoteResult{Status: "reference_mismatch"}, nil
 	}
 	if quote == nil {
 		return EntryQuoteResult{Status: "missing"}, nil
@@ -168,7 +170,7 @@ func (s *Service) entryTradeQuote(ctx context.Context, input EntryQuoteRequest, 
 	if quote.Currency != instrument.QuoteCurrency || quote.InstrumentID != id {
 		return EntryQuoteResult{Status: "unit_mismatch", Quote: evidence}, nil
 	}
-	if !entryQuoteMatchesBinding(instrument, *quote) {
+	if quote.BindingRevision > 0 && instrument.ProviderBindingRevision > 0 && quote.BindingRevision != instrument.ProviderBindingRevision {
 		return EntryQuoteResult{Status: "reference_mismatch", Quote: evidence}, nil
 	}
 	unit := rationalFromDecimal(quote.UnitPrice.Decimal())
@@ -223,25 +225,6 @@ func (s *Service) entryTradeQuote(ctx context.Context, input EntryQuoteRequest, 
 	}
 	result.FilledSide, result.Value = side, value.Canonical()
 	return result, nil
-}
-
-func entryQuoteMatchesBinding(instrument domain.Instrument, quote domain.InstrumentQuote) bool {
-	revision := instrument.ProviderBindingRevision
-	if quote.BindingRevision > 0 && revision > 0 && quote.BindingRevision != revision {
-		return false
-	}
-	if quote.SourceKind != domain.QuoteSourceProvider {
-		return true
-	}
-	if instrument.ProviderKey == nil || !strings.EqualFold(strings.TrimSpace(*instrument.ProviderKey), strings.TrimSpace(quote.SourceKey)) {
-		return false
-	}
-	// Older realtime observations lack a binding revision. Once the symbol
-	// changes, only observations captured after the new binding can be used.
-	return quote.BindingRevision > 0 || revision <= 1 ||
-		(!instrument.ProviderBindingEffectiveFrom.IsZero() &&
-			!quote.CreatedAt.Before(instrument.ProviderBindingEffectiveFrom) &&
-			!quote.QuotedAt.Before(instrument.ProviderBindingEffectiveFrom))
 }
 
 func newEntryQuoteEvidence(id, value string, currency domain.CurrencyCode, source domain.QuoteSourceKind, key, date string,

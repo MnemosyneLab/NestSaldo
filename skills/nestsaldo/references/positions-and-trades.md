@@ -86,8 +86,11 @@ already exist; directory creation is not part of this atomic batch.
 
 Inspect the normalized `commands` and corresponding `previews`, then use
 `commit_plan` with the returned `planId` within the authorized scope.
-Groups over 100 require separate chronological batches and are not globally
-atomic; report committed batches and stop on unresolved failure. Use actual
+The complete preview must fit in 64 KiB even for fewer than 100 records.
+A `too_large` response leaves no plan to commit. Split oversized groups
+into chronological batches only if separate commits are acceptable. Each
+batch is atomic on its own. Report committed batches and stop on unresolved
+failure. Use actual
 RFC3339 `effectiveAt` or both `effectiveLocalDate`/`effectiveLocalTime` in the
 history timezone. Omitted times share the preview's frozen current instant;
 use omission only when that is what the user means.

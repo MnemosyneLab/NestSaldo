@@ -59,9 +59,20 @@ func agentDataValidation(field, message string) error {
 	return &domain.Error{Code: domain.ErrValidation, Field: field, Message: message}
 }
 
+// AgentOperationID keeps the outer operation and the durable quote batch
+// on the same key even when a retry uses another spelling of the UUID.
+func AgentOperationID(raw string) (string, error) {
+	key, err := uuid.Parse(raw)
+	if err != nil {
+		return "", agentDataValidation("operationId", "must be a UUID")
+	}
+	return key.String(), nil
+}
+
 func (s *Service) ImportAgentMarketData(ctx context.Context, requestKey string, input AgentMarketDataInput) (AgentMarketDataResult, error) {
-	if _, err := uuid.Parse(requestKey); err != nil {
-		return AgentMarketDataResult{}, agentDataValidation("operationId", "must be a UUID")
+	requestKey, err := AgentOperationID(requestKey)
+	if err != nil {
+		return AgentMarketDataResult{}, err
 	}
 	var result AgentMarketDataResult
 	if len(input.Items) == 0 || len(input.Items) > 100 {

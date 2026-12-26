@@ -1,6 +1,7 @@
 package application
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -55,6 +56,18 @@ func TestWealthReportsClockRollbackKeepsFormalVersionsOutOfPreviews(t *testing.T
 	if _, ok := rows[sunday]; ok {
 		t.Fatal("an open week from another week-start preference was listed")
 	}
+	for _, id := range []string{freshnessOctober, sunday} {
+		for _, version := range []int{0, 1} {
+			_, err := s.ReadWealthReport(ctx, id, version)
+			var problem *domain.Error
+			if !errors.As(err, &problem) || problem.Code != domain.ErrNotFound {
+				t.Errorf("open period %q exposed archived version %d: %v", id, version, err)
+			}
+		}
+		if _, err := s.CompareWealthReports(ctx, id, 1, 0); err == nil {
+			t.Errorf("compared a reopened report %s", id)
+		}
+	}
 	preview, err := s.GenerateWealthReport(ctx, freshnessOctober, true)
 	if err != nil || preview.Version != 0 || preview.Balances.Household.Closing.NetWorth.Amount != "1000" {
 		t.Fatal("preview must exclude the final day's income", err)
@@ -65,6 +78,9 @@ func TestWealthReportsClockRollbackKeepsFormalVersionsOutOfPreviews(t *testing.T
 	for _, id := range []string{freshnessOctober, sunday} {
 		if _, ok := rows[id]; ok {
 			t.Fatal("future report visible", id)
+		}
+		if _, err := s.ReadWealthReport(ctx, id, 0); err == nil {
+			t.Fatal("future report readable", id)
 		}
 	}
 
@@ -85,5 +101,8 @@ func TestWealthReportsClockRollbackKeepsFormalVersionsOutOfPreviews(t *testing.T
 	restored, err := s.ReadWealthReport(ctx, freshnessOctober, 0)
 	if err != nil || restored.GeneratedAt != original.GeneratedAt || !reflect.DeepEqual(restored.WealthReportContent, original.WealthReportContent) {
 		t.Fatal("preview changed the original version", err)
+	}
+	if _, err := s.ReadWealthReport(ctx, sunday, 1); err != nil {
+		t.Fatal("explicit version did not reappear at the local midnight", err)
 	}
 }

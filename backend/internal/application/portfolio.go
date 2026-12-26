@@ -107,21 +107,27 @@ func (s *Service) CurrentInstrumentQuote(ctx context.Context, id domain.Instrume
 	if err != nil {
 		return nil, err
 	}
-	quotes, err := s.repository.ListInstrumentQuotes(ctx, id)
+	quote, _, err := s.currentInstrumentQuote(ctx, instrument)
+	return quote, err
+}
+
+// Entry drafts distinguish an obsolete provider reference from no price.
+func (s *Service) currentInstrumentQuote(ctx context.Context, instrument domain.Instrument) (*domain.InstrumentQuote, bool, error) {
+	quotes, err := s.repository.ListInstrumentQuotes(ctx, instrument.ID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	quote := selectInstrumentQuote(instrument, quotes)
+	quote, mismatch := selectInstrumentQuoteWithMismatch(instrument, quotes)
 	if convertedMetalRequiresFX(instrument, quote) {
 		fx, err := s.CurrentFXQuote(ctx, "USD", instrument.QuoteCurrency)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if fx == nil {
-			return nil, nil
+			return nil, false, nil
 		}
 	}
-	return quote, nil
+	return quote, mismatch, nil
 }
 
 // InstrumentQuoteHistory returns the locally persisted quote facts for one
@@ -275,7 +281,8 @@ func (s *Service) CurrentFXQuote(ctx context.Context, currencyA, currencyB domai
 }
 
 func (s *Service) UpdateInstrument(ctx context.Context, id domain.InstrumentID, input InstrumentInput) (domain.Instrument, error) {
-	return s.editInstrument(ctx, id, func(current domain.Instrument) (InstrumentInput, error) {
+	confirmProvider := input.ProviderKey != "" || input.ProviderSymbol != "" || input.QuoteSource != ""
+	return s.editInstrument(ctx, id, confirmProvider, func(current domain.Instrument) (InstrumentInput, error) {
 		// Omission remains compatible with older complete-form callers. Clearing is explicit.
 		if input.ShortName == nil {
 			value := current.ShortName
@@ -292,7 +299,8 @@ func (s *Service) UpdateInstrument(ctx context.Context, id domain.InstrumentID, 
 // Omitted fields keep the stored value. FieldClear clears a clearable field.
 // The GUI complete-form path stays on UpdateInstrument and its replace flag.
 func (s *Service) PatchInstrument(ctx context.Context, id domain.InstrumentID, patch InstrumentPatch) (domain.Instrument, error) {
-	return s.editInstrument(ctx, id, func(current domain.Instrument) (InstrumentInput, error) {
+	confirmProvider := patch.ProviderKey.Op == FieldSet || patch.ProviderSymbol.Op == FieldSet || patch.QuoteSource.Op == FieldSet
+	return s.editInstrument(ctx, id, confirmProvider, func(current domain.Instrument) (InstrumentInput, error) {
 		next := instrumentInputFromCurrent(current)
 		if err := applyInstrumentPatch(&next, patch); err != nil {
 			return InstrumentInput{}, err
@@ -310,7 +318,7 @@ func (s *Service) PatchInstrument(ctx context.Context, id domain.InstrumentID, p
 	})
 }
 
-func (s *Service) editInstrument(ctx context.Context, id domain.InstrumentID, merge func(domain.Instrument) (InstrumentInput, error)) (domain.Instrument, error) {
+func (s *Service) editInstrument(ctx context.Context, id domain.InstrumentID, confirmProvider bool, merge func(domain.Instrument) (InstrumentInput, error)) (domain.Instrument, error) {
 	ctx, unlock, err := s.beginLedgerWrite(ctx)
 	if err != nil {
 		return domain.Instrument{}, err
@@ -344,12 +352,26 @@ func (s *Service) editInstrument(ctx context.Context, id domain.InstrumentID, me
 	updated.ID = current.ID
 	updated.CreatedAt = current.CreatedAt
 	updated.ArchivedAt = current.ArchivedAt
-	preferenceObservation, observationErr := s.instrumentPreferenceObservation(ctx, updated)
+	// Bindings and their activation must share a household day, even if
+	// validation crosses midnight.
+	preferenceObservation, observationErr := s.instrumentPreferenceObservation(ctx, updated, updated.UpdatedAt)
 	if observationErr != nil {
 		return domain.Instrument{}, observationErr
 	}
+	providerChanged := pointerText(current.ProviderKey) != pointerText(updated.ProviderKey) ||
+		pointerText(current.ProviderSymbol) != pointerText(updated.ProviderSymbol)
+	observe := updated.QuoteSource != current.QuoteSource || (updated.QuoteSource == domain.QuoteSourceProvider && providerChanged)
+	if !observe && confirmProvider && updated.QuoteSource == domain.QuoteSourceProvider {
+		// Older ledgers did not record A → B → A. An explicit confirmation
+		// can establish the provider going forward, never retroactively.
+		bindings, err := s.repository.ListInstrumentProviderBindingRevisions(ctx, household.ID)
+		if err != nil {
+			return domain.Instrument{}, err
+		}
+		observe = providerSelectionConflict(current, bindings, preferenceObservation.EffectiveAt)
+	}
 	var saved domain.Instrument
-	if updated.QuoteSource != current.QuoteSource {
+	if observe {
 		saved, err = s.repository.UpdateInstrumentWithObservation(ctx, updated, preferenceObservation)
 	} else {
 		saved, err = s.repository.UpdateInstrument(ctx, updated)
@@ -403,7 +425,7 @@ func (s *Service) SetInstrumentQuoteSource(ctx context.Context, id domain.Instru
 		return instrumentErr
 	}
 	instrument.QuoteSource = parsed
-	observation, observationErr := s.instrumentPreferenceObservation(ctx, instrument)
+	observation, observationErr := s.instrumentPreferenceObservation(ctx, instrument, s.clock())
 	if observationErr != nil {
 		return observationErr
 	}
