@@ -9,7 +9,7 @@ import (
 )
 
 func TestWealthReportOlderPolicyAndBalanceComparison(t *testing.T) {
-	for _, policy := range []string{"household-closed-days/2", "household-closed-days/3", "household-closed-days/4"} {
+	for _, policy := range []string{"household-closed-days/2", "household-closed-days/3", "household-closed-days/4", "household-closed-days/5"} {
 		t.Run(policy, func(t *testing.T) { checkWealthReportUpgrade(t, policy) })
 	}
 }
@@ -77,4 +77,30 @@ func checkWealthReportUpgrade(t *testing.T, prior string) {
 	}
 	requireWealthDifference(t, diff.Household.Closing, "comparable", "0")
 	requireWealthDifference(t, diff.Currencies[0].Change, "comparable", "0")
+	if len(diff.Household.AnalysisChanges) != 0 {
+		t.Fatalf("compared different analysis policies: %+v", diff.Household.AnalysisChanges)
+	}
+}
+
+func TestWealthReportRetainsPriceChangeAcrossInternalTransfer(t *testing.T) {
+	t.Parallel()
+	f := newAccountingGainFixture(t, "1", "100")
+	f.now = f.now.AddDate(0, 0, 1)
+	f.transfer(t, 0, 1, "1", f.now)
+	f.now = f.now.Add(time.Hour)
+	if _, err := f.service.AppendManualInstrumentQuote(t.Context(), f.instrument.ID, "110", "", false); err != nil {
+		t.Fatal(err)
+	}
+	f.now = time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	report := publishFreshnessReport(t, f.service, freshnessSeptember, 1, "3000000110")
+	saved, err := f.service.ReadWealthReport(t.Context(), report.Period.ID, report.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []WealthReportAnalysis{report.Analysis, saved.Analysis} {
+		if a.InvestmentReturn == nil || a.InvestmentReturn.Amount != "10" || a.InvestmentReturn.Currency != "CNY" ||
+			a.AttributedTotal == nil || a.AttributedTotal.Amount != "10" || a.AttributionGap == nil || a.AttributionGap.Amount != "0" {
+			t.Fatalf("internal transfer lost the household gain: %+v", a)
+		}
+	}
 }
