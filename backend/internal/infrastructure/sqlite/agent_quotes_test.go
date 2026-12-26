@@ -12,9 +12,18 @@ import (
 
 func TestAgentQuoteBatchLegacyUUIDAfterReopen(t *testing.T) {
 	t.Parallel()
+	const key = "a6b7e1d4-78d1-43b6-9987-966d53c99499"
+	for _, stored := range []string{strings.ToUpper(key), "[" + key + "]", " " + key + " ", "URN:UUID:" + key, strings.ReplaceAll(key, "-", "")} {
+		t.Run(stored, func(t *testing.T) {
+			checkAgentQuoteBatchLegacyUUID(t, key, stored)
+		})
+	}
+}
+
+func checkAgentQuoteBatchLegacyUUID(t *testing.T, key, stored string) {
+	t.Helper()
 	db, repo, household, _, _ := seedPortfolioRepository(t)
 	ctx := t.Context()
-	key := "a6b7e1d4-78d1-43b6-9987-966d53c99499"
 	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
 	rate, err := domain.ParseFxRate("7")
 	if err != nil {
@@ -26,7 +35,7 @@ func TestAgentQuoteBatchLegacyUUIDAfterReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	quote.ObservationKind = "latest"
-	batch := domain.AgentQuoteBatch{HouseholdID: household.ID, RequestKey: strings.ToUpper(key), CreatedAt: now,
+	batch := domain.AgentQuoteBatch{HouseholdID: household.ID, RequestKey: stored, CreatedAt: now,
 		Records: []domain.AgentQuoteRecord{{Operation: domain.AgentQuoteAppend, FXQuote: &quote, SourceTitle: "Synthetic FX"}}}
 	first, err := repo.ImportAgentQuoteBatch(ctx, batch)
 	if err != nil {
@@ -58,7 +67,7 @@ func TestAgentQuoteBatchLegacyUUIDAfterReopen(t *testing.T) {
 	if _, err = repo.ImportAgentQuoteBatch(ctx, batch); !errors.As(err, &problem) || problem.Code != domain.ErrConflict {
 		t.Fatalf("different payload bypassed legacy receipt: %v", err)
 	}
-	if _, err := reopened.SQL.ExecContext(ctx, `INSERT INTO agent_quote_batches SELECT ?, household_id, payload_hash, created_at FROM agent_quote_batches WHERE request_key=?`, key, strings.ToUpper(key)); err != nil {
+	if _, err := reopened.SQL.ExecContext(ctx, `INSERT INTO agent_quote_batches SELECT ?, household_id, payload_hash, created_at FROM agent_quote_batches WHERE request_key=?`, key, stored); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, err := repo.AgentQuoteBatchReceipt(ctx, household.ID, key); !errors.As(err, &problem) || problem.Code != domain.ErrConflict {

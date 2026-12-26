@@ -70,9 +70,13 @@ func agentQuoteReceiptKey(ctx context.Context, tx *sql.Tx, requestKey string) (k
 		return requestKey, owner, hash, err
 	}
 	canonical := id.String()
+	// The legacy UUID parser examined only the middle 36 bytes of any
+	// 38-byte key. Include those receipts even for non-brace delimiters.
 	rows, err := tx.QueryContext(ctx, `SELECT request_key, household_id, payload_hash FROM agent_quote_batches
-		WHERE request_key COLLATE NOCASE IN (?, ?, ?, ?) LIMIT 2`,
-		canonical, strings.ReplaceAll(canonical, "-", ""), "{"+canonical+"}", "urn:uuid:"+canonical)
+		WHERE request_key COLLATE NOCASE IN (?, ?, ?)
+		   OR (length(CAST(request_key AS BLOB)) = 38
+		       AND CAST(substr(CAST(request_key AS BLOB), 2, 36) AS TEXT) COLLATE NOCASE = ?)
+		LIMIT 2`, canonical, strings.ReplaceAll(canonical, "-", ""), "urn:uuid:"+canonical, canonical)
 	if err != nil {
 		return "", "", "", err
 	}
