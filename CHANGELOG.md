@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Preserve the household's price and currency gains when moving investments
+  between accounts, including partial transfers. Exclude days with missing
+  exchange rates for dividends or associated fees from return-rate coverage.
+  Saved Wealth Reports from earlier policies are marked for verification.
+- Match current prices to the selected provider and symbol revision. Remember
+  when a provider is selected again so historical valuations use its prices
+  from that point forward.
 - Add Wealth Reports to External MCP and NestSaldo Skill 3.0.29. Clients can
   list periods, read reports, compare versions and, with write access, generate
   or refresh closed periods.
