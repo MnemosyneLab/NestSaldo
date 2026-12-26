@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"path/filepath"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/history"
@@ -100,7 +99,7 @@ func (s *Service) previewBatch(ctx context.Context, in BatchChangeInput) (any, e
 	} else if !fits {
 		return nil, fail("too_large", "batch preview exceeds 64 KiB. No plan was saved. Split the batch only if separate commits are acceptable.")
 	}
-	if err := s.writePrivate(filepath.Join(s.dir, "plans", plan.ID+".json"), plan); err != nil {
+	if err := s.savePreviewPlan(ctx, plan.ID, plan); err != nil {
 		return nil, err
 	}
 	return result, nil

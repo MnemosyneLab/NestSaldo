@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"path/filepath"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/desktopapi/history"
@@ -95,7 +94,7 @@ func (s *Service) previewCorrection(ctx context.Context, in CorrectionInput) (an
 		return nil, err
 	}
 	plan := correctionPlan{Type: "correction", ID: uuid.NewString(), Input: in, EffectiveAt: preview.Activity.EffectiveAt, Version: version, ExpiresAt: time.Now().UTC().Add(planLifetime)}
-	if err := s.writePrivate(filepath.Join(s.dir, "plans", plan.ID+".json"), plan); err != nil {
+	if err := s.savePreviewPlan(ctx, plan.ID, plan); err != nil {
 		return nil, err
 	}
 	return CorrectionPlanPreview{PlanID: plan.ID, ExpiresAt: plan.ExpiresAt.Format(time.RFC3339Nano), Action: in.Action, ActivityID: in.ActivityID, Replacement: in.Replacement, Preview: wire.FromChangePreview(preview)}, nil

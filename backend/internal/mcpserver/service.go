@@ -233,6 +233,17 @@ func credentials(next Config, mode string) (Config, error) {
 }
 
 func (s *Service) saveLocked(next Config) error {
+	if s.app == nil {
+		return fmt.Errorf("database unavailable")
+	}
+	// The host holds mu. Release the app permit before draining operationMu
+	// or closing the listener, since an admitted request may need the permit.
+	return s.app.WithPrivateConfiguration(context.Background(), func(context.Context) error {
+		return s.persistConnectionLocked(next)
+	})
+}
+
+func (s *Service) persistConnectionLocked(next Config) error {
 	newAuthorization := next.Token != "" && next.Token != s.config.Token
 	if s.restoreRevoked.Load() && next.Token != "" && !newAuthorization {
 		return fmt.Errorf("agent authorization was revoked for restore")

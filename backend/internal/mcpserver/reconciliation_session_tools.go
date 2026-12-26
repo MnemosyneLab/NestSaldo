@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -218,7 +217,7 @@ func (s *Service) reconciliationSessionTools(server *toolSet, mode string) {
 		if e != nil {
 			return nil, e
 		}
-		if e = s.saveReconciliationSessionPlan(p); e != nil {
+		if e = s.saveReconciliationSessionPlan(ctx, p); e != nil {
 			return nil, e
 		}
 		var checked *domain.ReconciliationItem
@@ -245,8 +244,8 @@ func (s *Service) reconciliationSessionTools(server *toolSet, mode string) {
 		"Preview 1–20 explicitly reviewed confirmations with a shared session revision and civil asOfDate on or before the ledger date, plus each accountId, itemId and current financialRevision. List scope only if reviewed separately. Optional referenceValue is compared exactly for current-day balance, cash or quantity. Any item error prevents a plan. With user approval commit_plan once, then verify its compact attestations. Writes check evidence only. Use preview_reconciliation for financial adjustments.",
 		s.previewReconciliationAttestations, reconciliationAttestationsSchema())
 }
-func (s *Service) saveReconciliationSessionPlan(plan application.ReconciliationSessionPlan) error {
-	return s.writePrivate(filepath.Join(s.dir, "plans", plan.ID+".json"), struct {
+func (s *Service) saveReconciliationSessionPlan(ctx context.Context, plan application.ReconciliationSessionPlan) error {
+	return s.savePreviewPlan(ctx, plan.ID, struct {
 		ID   string                                `json:"id"`
 		Type string                                `json:"type"`
 		Plan application.ReconciliationSessionPlan `json:"plan"`
@@ -275,7 +274,7 @@ func (s *Service) previewReconciliationAttestations(ctx context.Context, in appl
 		}
 		return map[string]any{"sessionId": in.SessionID, "ready": false, "items": rows}, nil
 	}
-	if err := s.saveReconciliationSessionPlan(p); err != nil {
+	if err := s.saveReconciliationSessionPlan(ctx, p); err != nil {
 		return nil, err
 	}
 	return map[string]any{

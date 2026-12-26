@@ -142,13 +142,15 @@ func (s *Service) executeWithRecovery(ctx context.Context, id, tool string, inpu
 	if err != nil {
 		return nil, err
 	}
+	var changed bool
 	s.operationMu.Lock()
-	defer s.operationMu.Unlock()
-	if generation, ok := ctx.Value(requestGenerationKey{}).(uint64); ok &&
-		(s.restoreRevoked.Load() || !s.contexts.active(generation)) {
-		return nil, fail("unauthorized", "connection authorization changed")
-	}
-	if err = ctx.Err(); err != nil {
+	defer func() {
+		s.operationMu.Unlock()
+		if changed {
+			s.notifyChanged(tool)
+		}
+	}()
+	if err = s.checkWriteRequest(ctx); err != nil {
 		return nil, err
 	}
 	createdAt := time.Now().UTC().Format(time.RFC3339Nano)
@@ -173,30 +175,41 @@ func (s *Service) executeWithRecovery(ctx context.Context, id, tool string, inpu
 		}
 	}
 	op := Operation{ID: id, Tool: tool, Hash: hash, Status: "pending", CreatedAt: createdAt}
-	if err = s.writePrivate(path, op); err != nil {
+	// Replays above are read-only. Admit a new attempt before consuming its
+	// UUID. Backup and restore drain the entire attempt, including the final
+	// receipt. Nested application writes must use this same context. Network
+	// repair jobs only submit here and run independently of this permit.
+	err = s.app.WithPrivateConfiguration(ctx, func(ctx context.Context) error {
+		if err := s.checkWriteRequest(ctx); err != nil {
+			return err
+		}
+		if err := s.writePrivate(path, op); err != nil {
+			return err
+		}
+		value, callErr := fn(context.WithValue(ctx, operationIDContextKey{}, id))
+		if callErr != nil {
+			op.Error = safeError(callErr)
+			op.Status = "failed"
+			if op.Error.Code == "internal" || op.Error.Code == "operation_outcome_unknown" {
+				op.Status = "unknown"
+			}
+		} else {
+			changed = true
+			result, err := jsoncodec.Marshal(value)
+			if err != nil {
+				return fail("operation_outcome_unknown", "Write completed but its result could not be saved; inspect current data")
+			}
+			op.Result, op.Status = result, "succeeded"
+		}
+		if err := s.writePrivate(path, op); err != nil {
+			return fail("operation_outcome_unknown", "Write outcome could not be saved; inspect current data before retrying")
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
-	value, callErr := fn(context.WithValue(ctx, operationIDContextKey{}, id))
-	if callErr != nil {
-		op.Error = safeError(callErr)
-		op.Status = "failed"
-		if op.Error.Code == "internal" || op.Error.Code == "operation_outcome_unknown" {
-			op.Status = "unknown"
-		}
-	} else {
-		op.Result, err = jsoncodec.Marshal(value)
-		if err != nil {
-			return nil, fail("operation_outcome_unknown", "Write completed but its result could not be saved; inspect current data")
-		}
-		op.Status = "succeeded"
-	}
-	if callErr == nil {
-		s.notifyChanged(tool)
-	}
-	if err = s.writePrivate(path, op); err != nil {
-		return nil, fail("operation_outcome_unknown", "Write outcome could not be saved; inspect current data before retrying")
-	}
-	if callErr != nil {
+	if op.Error != nil {
 		return nil, op.Error
 	}
 	return op, nil
