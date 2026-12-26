@@ -20,7 +20,7 @@ writes such as `create_member`.
 | Situation | Action |
 | --- | --- |
 | Uncommitted plan expired, App restarted, or state became stale | Read required current data and obtain a fresh preview; commit it with `commit_plan` |
-| Single/batch/reconciliation/correction/product lifecycle/terms/value commit may already have posted | Retry the exact original operation/input/plan; atomic ledger mutation recovery prevents duplicate posting even after expiry/restart |
+| A commit may have posted | Check the original operation and current facts. For recovery use only the original operation UUID and exact plan ID. Check the limits below before retrying. |
 | A successful receipt exists | Read the affected current state; do not repost merely because today's state differs |
 | A `commit_plan` receipt or `get_operation` shows a per-kind `tool` label (for example a name ending in change, batch or product_terms) | The label names the plan kind, not a tool to call; always commit with `commit_plan` |
 | Agent quote import was interrupted | Reuse the same operation UUID and exact input; durable import batch identity returns original quote IDs; then inspect derived statuses/current quotes/health |
@@ -31,8 +31,19 @@ writes such as `create_member`.
 | Same operation UUID with changed input while its receipt is retained | Conflict; do not modify the old request to repurpose its UUID |
 | Known terminal validation failure | Correct the input/intent and preview again where applicable; never retry unchanged failure in a loop |
 
-Plans expire after ten minutes; some App reads materialize snapshots and stale
-them. Check prerequisite balances/definitions/analysis before preview. Preview
+Plans expire after ten minutes. Expiry and removal are separate. While the
+plan is stored, the server knows which business receipt to check. A retained
+successful operation receipt can replay the result even after plan removal.
+
+If neither the stored plan nor the matching operation receipt is available,
+only batch, reconciliation and reconciliation session commits can be identified
+from business receipts by plan ID alone. Single changes, corrections and
+managed product operations, terms or valuations may return
+`operation_outcome_unknown` even when already posted. Keep the original IDs,
+inspect the actual ledger and stop automatic retries. Changing the UUID or
+creating a replacement preview cannot resolve an unknown outcome.
+
+Some App reads materialize snapshots and stale the plan. Check prerequisite balances/definitions/analysis before preview. Preview
 activity and holding IDs are provisional. The server's stored normalized command
 is the committed command; the commit accepts only `input.planId`, not a revised
 command. Do not mix single, batch, reconciliation, correction and product-operation, product-terms or product-valuation plan types.
@@ -54,11 +65,10 @@ restored facts before deciding whether to reapply an operation.
 
 Managed product and history reads do not create plans or receipts.
 Re-query actual contracts, operations and cash after GUI
-writes or restore; maturity is not receipt. Product lifecycle commits use the
-same plan-key recovery: identical retries or the same plan/new operation UUID
-return original committed product/activity IDs, not a fresh product query.
-Terms/value commits likewise return their original revision/value/IDs/times;
-get_products reads current terms and facts. Business receipts, plans
+writes or restore. Maturity alone does not confirm receipt. When the server
+can identify a committed plan as described above, product recovery returns
+the recorded product or activity IDs, terms revision, values and timestamps.
+Use `get_products` to check current terms and facts. Business receipts, plans
 and outer execution receipts share the SQLite backup authority. A restored older
 ledger cannot recover absent facts from external cached success; a missing fact
 requires fresh intent and preview after inspecting restored data. See [product lifecycle](product-lifecycle.md).

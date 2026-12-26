@@ -7,6 +7,8 @@ description: Use the native NestSaldo app through its local MCP to manage accoun
 
 Use the native NestSaldo app’s local MCP. Successful results arrive in `structuredContent`. Answer in the user’s language using available tools. For missing connection, household or history setup, see [connection.md](references/connection.md). Installing this skill neither enables MCP nor grants write permission.
 
+For clients that support [prompts and read-only resources](references/connection.md#standardized-prompts-and-resources), check discovery for the current permission mode.
+
 ## Intent → first step → reference
 
 Read only the reference for the request.
