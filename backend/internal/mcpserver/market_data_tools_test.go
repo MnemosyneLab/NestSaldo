@@ -2,13 +2,14 @@ package mcpserver
 
 import (
 	"context"
-	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -145,6 +146,88 @@ func TestAgentMarketDataImportCorrectWithdrawAndRetry(t *testing.T) {
 	}
 	if active != 1 {
 		t.Fatalf("only FX should remain active: %v", records)
+	}
+}
+
+func TestAgentLatestFilterIncludesInstrumentAndRetraction(t *testing.T) {
+	t.Parallel()
+	fx := newLedgerFixture(t)
+	c := ledgerSession(t, fx)
+	saved := mutate(t, c, "import_market_data", map[string]any{"items": []any{
+		map[string]any{"instrumentId": fx.instrument, "currency": "USD", "value": "2", "kind": "latest", "quotedAt": "2026-09-29T11:00:00Z", "sourceTitle": "Synthetic quote"},
+		map[string]any{"baseCurrency": "USD", "quoteCurrency": "SGD", "value": "1.28", "kind": "latest", "quotedAt": "2026-09-29T11:00:00Z", "sourceTitle": "Synthetic FX"},
+		map[string]any{"instrumentId": fx.instrument, "currency": "USD", "value": "1.99", "kind": "close", "date": "2026-09-28", "sourceTitle": "Synthetic close"},
+	}})
+	id := saved["quoteIds"].([]any)[0]
+	check := func(want int, active bool) {
+		t.Helper()
+		data := call(t, c, "list_agent_market_data", map[string]any{
+			"filter": map[string]any{"observationKinds": []string{"latest"}}, "limit": 1,
+		}, false)["data"].(map[string]any)
+		rows := scaleSection(t, c, data, "records")
+		if len(rows) != want || data["summary"].(map[string]any)["matchedRecordCount"] != float64(want) {
+			t.Fatalf("expected %d latest records: %+v", want, rows)
+		}
+		var quote, rate, withdrawal bool
+		for _, v := range rows {
+			r := v.(map[string]any)
+			if r["kind"] != "latest" {
+				t.Fatalf("internal kind in audit: %+v", r)
+			}
+			quote = quote || r["quoteId"] == id && r["active"] == active
+			rate = rate || r["baseCurrency"] == "USD" && r["quoteCurrency"] == "SGD"
+			withdrawal = withdrawal || r["targetQuoteId"] == id && r["instrumentId"] == fx.instrument
+		}
+		if !quote || !rate || withdrawal == active {
+			t.Fatalf("wrong latest lineage: %+v", rows)
+		}
+	}
+	check(2, true)
+	mutate(t, c, "import_market_data", map[string]any{"items": []any{
+		map[string]any{"operation": "retract", "targetQuoteId": id, "sourceTitle": "Withdraw quote"},
+	}})
+	check(3, false)
+	if code := ledgerErrorCode(t, c, "list_agent_market_data", map[string]any{"filter": map[string]any{"observationKinds": []string{"realtime"}}}); code != "validation" {
+		t.Fatalf("internal filter accepted: %s", code)
+	}
+}
+
+func TestAgentImportRecoversSameUUIDAfterReceiptInterruption(t *testing.T) {
+	t.Parallel()
+	fx := newLedgerFixture(t)
+	c := ledgerSession(t, fx)
+	key := "a6b7e1d4-78d1-43b6-9987-966d53c99499"
+	item := map[string]any{"instrumentId": fx.instrument, "currency": "USD", "value": "2", "kind": "latest", "quotedAt": "2026-09-29T11:00:00Z", "sourceTitle": "Synthetic"}
+	args := map[string]any{"operationId": key, "input": map[string]any{"items": []any{item}}}
+	first := call(t, c, "import_market_data", args, false)["data"].(map[string]any)["result"].(map[string]any)
+	op, err := fx.service.GetOperation(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op.Status, op.Result = "pending", nil
+	path, err := fx.service.operationPath(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.service.writePrivate(path, op); err != nil {
+		t.Fatal(err)
+	}
+	for _, spelling := range []string{strings.ToUpper(key), key} {
+		args["operationId"] = spelling
+		receipt := call(t, c, "import_market_data", args, false)["data"].(map[string]any)
+		result := receipt["result"].(map[string]any)
+		if receipt["id"] != key || result["requestKey"] != key || result["replayed"] != true ||
+			!reflect.DeepEqual(result["quoteIds"], first["quoteIds"]) || !reflect.DeepEqual(result["recordIds"], first["recordIds"]) {
+			t.Errorf("unexpected replay: %+v", receipt)
+		}
+	}
+	item["value"] = "3"
+	if code := ledgerErrorCode(t, c, "import_market_data", args); code != "conflict" {
+		t.Fatalf("changed input reused a key: %s", code)
+	}
+	records, err := fx.app.AgentMarketDataRecords(t.Context())
+	if err != nil || len(records) != 1 {
+		t.Fatalf("retry duplicated records: %d, %v", len(records), err)
 	}
 }
 

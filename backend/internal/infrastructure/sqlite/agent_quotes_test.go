@@ -3,11 +3,68 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
+
+func TestAgentQuoteBatchLegacyUUIDAfterReopen(t *testing.T) {
+	t.Parallel()
+	db, repo, household, _, _ := seedPortfolioRepository(t)
+	ctx := t.Context()
+	key := "a6b7e1d4-78d1-43b6-9987-966d53c99499"
+	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
+	rate, err := domain.ParseFxRate("7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote, err := domain.NewFXQuote(domain.FXQuoteInput{HouseholdID: household.ID, BaseCurrency: "USD", QuoteCurrency: "CNY",
+		Rate: rate, SourceKind: domain.QuoteSourceAgent, SourceKey: "agent", QuotedAt: now}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote.ObservationKind = "latest"
+	batch := domain.AgentQuoteBatch{HouseholdID: household.ID, RequestKey: strings.ToUpper(key), CreatedAt: now,
+		Records: []domain.AgentQuoteRecord{{Operation: domain.AgentQuoteAppend, FXQuote: &quote, SourceTitle: "Synthetic FX"}}}
+	first, err := repo.ImportAgentQuoteBatch(ctx, batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := repo.Path()
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenExisting(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	repo = NewRepository(reopened)
+	for _, id := range []string{key, "urn:uuid:" + key, "{" + key + "}", strings.ReplaceAll(key, "-", "")} {
+		replay, _, found, err := repo.AgentQuoteBatchReceipt(ctx, household.ID, id)
+		if err != nil || !found || !replay.Replayed || len(replay.RecordIDs) != 1 || replay.RecordIDs[0] != first.RecordIDs[0] {
+			t.Fatalf("read receipt for %q: %+v, %v", id, replay, err)
+		}
+	}
+	batch.RequestKey = key
+	replay, err := repo.ImportAgentQuoteBatch(ctx, batch)
+	if err != nil || !replay.Replayed || len(replay.QuoteIDs) != 1 || replay.QuoteIDs[0] != first.QuoteIDs[0] {
+		t.Fatalf("write retry: %+v, %v", replay, err)
+	}
+	batch.RequestHash = strings.Repeat("a", 64)
+	var problem *domain.Error
+	if _, err = repo.ImportAgentQuoteBatch(ctx, batch); !errors.As(err, &problem) || problem.Code != domain.ErrConflict {
+		t.Fatalf("different payload bypassed legacy receipt: %v", err)
+	}
+	if _, err := reopened.SQL.ExecContext(ctx, `INSERT INTO agent_quote_batches SELECT ?, household_id, payload_hash, created_at FROM agent_quote_batches WHERE request_key=?`, key, strings.ToUpper(key)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := repo.AgentQuoteBatchReceipt(ctx, household.ID, key); !errors.As(err, &problem) || problem.Code != domain.ErrConflict {
+		t.Fatalf("ambiguous legacy receipts should conflict: %v", err)
+	}
+}
 
 func TestAgentQuoteBatchReplayCorrectionAndRetraction(t *testing.T) {
 	_, repository, household, _, instrument := seedPortfolioRepository(t)

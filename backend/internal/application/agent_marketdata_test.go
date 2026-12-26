@@ -1,6 +1,7 @@
 package application
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -197,9 +198,12 @@ func TestAgentMarketDataReplaySurvivesInstrumentArchive(t *testing.T) {
 	ctx := t.Context()
 	input := AgentMarketDataInput{Items: []AgentMarketDataItem{agentNAV(instrument, "1.0197", "2026-09-28")}}
 	key := uuid.NewString()
-	first, err := service.ImportAgentMarketData(ctx, key, input)
+	first, err := service.ImportAgentMarketData(ctx, strings.ToUpper(key), input)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if first.RequestKey != key {
+		t.Fatalf("noncanonical request key %q", first.RequestKey)
 	}
 	if err := service.ArchiveInstrument(ctx, instrument.ID, true); err != nil {
 		t.Fatal(err)

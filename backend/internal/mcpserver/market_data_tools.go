@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/agentcapability"
@@ -126,8 +125,12 @@ func (s *Service) marketDataTools(server *toolSet, mode string) {
 		InputSchema: workflowSchema[Mutation[application.AgentMarketDataInput]]("import_market_data"),
 		Effect:      agentcapability.Write, Annotations: &agentcapability.Annotations{IdempotentHint: true, OpenWorldHint: &closed},
 	}, func(ctx context.Context, in Mutation[application.AgentMarketDataInput]) (Response, error) {
-		value, err := s.executeWithRecovery(ctx, in.OperationID, "import_market_data", in.Input, true, func(ctx context.Context) (any, error) {
-			return s.app.ImportAgentMarketData(ctx, in.OperationID, in.Input)
+		key, err := application.AgentOperationID(in.OperationID)
+		if err != nil {
+			return Response{}, safeError(err)
+		}
+		value, err := s.executeWithRecovery(ctx, key, "import_market_data", in.Input, true, func(ctx context.Context) (any, error) {
+			return s.app.ImportAgentMarketData(ctx, key, in.Input)
 		})
 		if err != nil {
 			return Response{}, safeError(err)
@@ -159,18 +162,17 @@ func agentRecordDTO(r domain.AgentQuoteRecord, inactive map[string]bool) AgentDa
 	dto := AgentDataRecordDTO{RecordID: r.RecordID, Operation: string(r.Operation), TargetQuoteID: r.TargetQuoteID, SourceTitle: r.SourceTitle, SourceURL: r.SourceURL, CreatedAt: r.CreatedAt.UTC().Format(time.RFC3339Nano)}
 	if q := r.InstrumentQuote; q != nil {
 		dto.QuoteID, dto.InstrumentID, dto.Currency, dto.Value = q.ID.String(), q.InstrumentID.String(), q.Currency.String(), q.UnitPrice.Canonical()
-		dto.Kind, dto.Date, dto.QuotedAt, dto.PriceBasis = q.ObservationKind, q.EffectiveDate, q.QuotedAt.UTC().Format(time.RFC3339Nano), q.PriceBasis
+		dto.Kind = application.PublicObservationKind(q.ObservationKind, q.PriceBasis)
+		dto.Date, dto.QuotedAt, dto.PriceBasis = q.EffectiveDate, q.QuotedAt.UTC().Format(time.RFC3339Nano), q.PriceBasis
 		dto.Delayed = q.Delayed
 		dto.TimestampBasis, dto.SplitFactor, dto.DividendCash = q.TimestampBasis, q.SplitFactor, q.DividendCash
-		if strings.Contains(q.PriceBasis, "unit_nav") {
-			dto.Kind = "nav"
-		}
 	}
 	if q := r.FXQuote; q != nil {
 		dto.QuoteID, dto.BaseCurrency, dto.QuoteCurrency, dto.Value = q.ID.String(), q.BaseCurrency.String(), q.QuoteCurrency.String(), q.Rate.Canonical()
 		dto.Delayed = q.Delayed
 		dto.TimestampBasis = q.TimestampBasis
-		dto.Kind, dto.Date, dto.QuotedAt = q.ObservationKind, q.EffectiveDate, q.QuotedAt.UTC().Format(time.RFC3339Nano)
+		dto.Kind = application.PublicObservationKind(q.ObservationKind, "")
+		dto.Date, dto.QuotedAt = q.EffectiveDate, q.QuotedAt.UTC().Format(time.RFC3339Nano)
 	}
 	if c := r.Closure; c != nil {
 		dto.QuoteID = c.ID
