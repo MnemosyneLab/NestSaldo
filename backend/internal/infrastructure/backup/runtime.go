@@ -20,6 +20,10 @@ func (Runtime) MaxPackageBytes() int64 { return MaxMemberBytes }
 
 func (Runtime) DefaultFileName(now time.Time) string { return DefaultBackupFileName(now) }
 
+func (Runtime) PrepareSnapshot(ctx context.Context, snapshotPath string) (string, error) {
+	return sqlite.PrepareBackupSnapshot(ctx, snapshotPath)
+}
+
 func (Runtime) WritePackage(path string, pkg application.BackupPackage, replace os.FileInfo) error {
 	return writePackage(path, toPackage(pkg), replace)
 }

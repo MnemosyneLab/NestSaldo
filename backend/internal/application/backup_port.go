@@ -75,6 +75,9 @@ type BackupRuntime interface {
 	FileExt() string
 	MaxPackageBytes() int64
 	DefaultFileName(now time.Time) string
+	// PrepareSnapshot removes host-only state from a private snapshot and
+	// returns the file to verify and export within the same scratch directory.
+	PrepareSnapshot(ctx context.Context, snapshotPath string) (string, error)
 	WritePackage(path string, pkg BackupPackage, replace os.FileInfo) error
 	ReadPackage(path string) (BackupPackage, error)
 	WriteStatus(liveDBPath string, status BackupStatus) error

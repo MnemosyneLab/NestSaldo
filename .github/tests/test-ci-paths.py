@@ -24,7 +24,7 @@ class Paths(unittest.TestCase):
         self.git('checkout', '-qb', 'feature')
 
     def git(self, *args):
-        return subprocess.check_output(['git', *args], cwd=self.root, text=True)
+        return subprocess.check_output(['git', '-c', 'commit.gpgsign=false', *args], cwd=self.root, text=True)
 
     def write(self, path):
         file = self.root / path

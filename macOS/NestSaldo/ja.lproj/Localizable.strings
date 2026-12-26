@@ -565,7 +565,7 @@
 "catalog.preferences.fxProvider" = "為替データ提供元";
 "catalog.preferences.groupingSeparator" = "桁区切り記号";
 "catalog.preferences.hide" = "入力を隠す";
-"catalog.preferences.key" = "CoinGecko API キー";
+"catalog.preferences.key" = "CoinGecko Demo API キー";
 "catalog.preferences.keyError" = "キーを更新できませんでした。再試行してください。";
 "catalog.preferences.keyMissing" = "キーは未設定";
 "catalog.preferences.keyPresent" = "キーを設定済み";
@@ -628,7 +628,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "ローカルバックアップ";
-"catalog.localData.backupDetail" = "世帯の台帳データ、相場APIキー、MCP設定を含みます。";
+"catalog.localData.backupDetail" = "バックアップは暗号化されません。台帳、相場 API キー、MCP の記録を含みます。この Mac の MCP 認証情報は除外されます。";
 "catalog.localData.backup" = "バックアップを作成…";
 "catalog.localData.save" = "保存";
 "catalog.localData.restore" = "バックアップから復元…";
@@ -1364,6 +1364,7 @@
 "catalog.maintenance.reason.valuation_coverage_pending" = "評価対象範囲はまだ確認されていません。";
 "catalog.maintenance.reason.rate_limited" = "プロバイダのリクエスト制限に達しました。時間をおいて再試行してください。";
 "catalog.maintenance.reason.provider_authentication" = "プロバイダが認証を拒否しました。設定を確認してください。";
+"catalog.maintenance.reason.quote_currency_mismatch" = "価格の単位が銘柄の通貨と異なります。データの取得元とシンボルを確認してください。";
 "catalog.maintenance.reason.provider_error" = "プロバイダでエラーが発生しました。";
 "catalog.maintenance.reason.transient_retries_exhausted" = "再試行してもプロバイダから応答がありませんでした。";
 "catalog.maintenance.reason.persist_failed" = "取得したデータを保存できませんでした。";
@@ -1429,6 +1430,9 @@
 "catalog.maintenance.market.provenance" = "相場のソース";
 "catalog.maintenance.market.provider" = "プロバイダー";
 "catalog.maintenance.market.providerRequired" = "プロバイダーを選択し、そのシンボルを入力してください。";
+"catalog.maintenance.market.coinGeckoID" = "CoinGecko ID";
+"catalog.maintenance.market.coinGeckoIDRequired" = "CoinGecko ID を入力してください。";
+"catalog.maintenance.market.coinGeckoHint" = "ビットコイン（BTC）の ID は bitcoin です。設定で CoinGecko Demo API キーを入力してください。";
 "catalog.maintenance.market.providerSymbol" = "プロバイダーのシンボル";
 "catalog.maintenance.market.quotes" = "相場";
 "catalog.maintenance.market.range" = "日付範囲";

@@ -565,7 +565,7 @@
 "catalog.preferences.fxProvider" = "FX provider";
 "catalog.preferences.groupingSeparator" = "Grouping separator";
 "catalog.preferences.hide" = "Hide input";
-"catalog.preferences.key" = "CoinGecko API key";
+"catalog.preferences.key" = "CoinGecko Demo API key";
 "catalog.preferences.keyError" = "Could not update the key. Try again.";
 "catalog.preferences.keyMissing" = "No key configured";
 "catalog.preferences.keyPresent" = "Key configured";
@@ -628,7 +628,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "Local backups";
-"catalog.localData.backupDetail" = "Includes ledger records, saved provider keys, and MCP settings.";
+"catalog.localData.backupDetail" = "Unencrypted. Includes ledger data, provider keys and MCP records. This Mac’s MCP authorization is excluded.";
 "catalog.localData.backup" = "Create Backup…";
 "catalog.localData.save" = "Save";
 "catalog.localData.restore" = "Restore from Backup…";
@@ -1364,6 +1364,7 @@
 "catalog.maintenance.reason.valuation_coverage_pending" = "Valuation coverage has not been verified.";
 "catalog.maintenance.reason.rate_limited" = "The provider limited requests. Try again after the waiting period.";
 "catalog.maintenance.reason.provider_authentication" = "The provider rejected authentication. Check its settings.";
+"catalog.maintenance.reason.quote_currency_mismatch" = "The quote unit differs from the instrument currency. Check the source and symbol.";
 "catalog.maintenance.reason.provider_error" = "The provider returned an error.";
 "catalog.maintenance.reason.transient_retries_exhausted" = "The provider did not respond after retries.";
 "catalog.maintenance.reason.persist_failed" = "The returned data could not be saved.";
@@ -1429,6 +1430,9 @@
 "catalog.maintenance.market.provenance" = "Quote source";
 "catalog.maintenance.market.provider" = "Provider";
 "catalog.maintenance.market.providerRequired" = "Choose a provider and enter its symbol.";
+"catalog.maintenance.market.coinGeckoID" = "CoinGecko ID";
+"catalog.maintenance.market.coinGeckoIDRequired" = "Enter a CoinGecko ID.";
+"catalog.maintenance.market.coinGeckoHint" = "For Bitcoin (BTC), enter bitcoin. Add your CoinGecko Demo API key in Settings.";
 "catalog.maintenance.market.providerSymbol" = "Provider symbol";
 "catalog.maintenance.market.quotes" = "Quotes";
 "catalog.maintenance.market.range" = "Date range";
@@ -2365,7 +2369,7 @@
 "catalog.account.composition.type" = "By type";
 "catalog.account.composition.detail" = "By holding or cash";
 "catalog.account.composition.unknown" = "Unknown asset type";
-"catalog.account.composition.missing" = "%@ items need a price or exchange rate.";
+"catalog.account.composition.missing" = "Items missing a price or exchange rate (%@)";
 "catalog.account.composition.basis" = "Shares use valued holdings and cash in this account.";
 "catalog.account.composition.state.invalid" = "A negative balance prevents a meaningful composition chart. See the signed amounts in the data table.";
 "catalog.account.composition.state.unavailable" = "No holdings or cash have a usable valuation.";
@@ -2426,8 +2430,8 @@
 "catalog.returnAnalysis.analysisRange" = "Analysis period";
 "catalog.returnAnalysis.calendarAnalyzeMonth" = "Analyze this month";
 "catalog.returnAnalysis.calendarAnalyzeYear" = "Analyze this year";
-"catalog.returnAnalysis.calendarWinLoss" = "%@ gain days · %@ loss days";
-"catalog.returnAnalysis.calendarWinLossMonths" = "%@ gain months · %@ loss months";
+"catalog.returnAnalysis.calendarWinLoss" = "Days with gains %1$@ · Days with losses %2$@";
+"catalog.returnAnalysis.calendarWinLossMonths" = "Months with gains %1$@ · Months with losses %2$@";
 "catalog.assetChanges.metricGroup.balance" = "Balance";
 "catalog.assetChanges.metricGroup.cashflow" = "Cash Flows";
 "catalog.assetChanges.metricGroup.investment" = "Market & Investment";
@@ -2674,7 +2678,7 @@
 "catalog.account.edit.referenceLoadError" = "Unable to load directory options. Please try again.";
 
 /* Reconciliation and data maintenance */
-"catalog.tasks.selectedAccounts" = "%1$@ accounts selected";
+"catalog.tasks.selectedAccounts" = "Selected accounts (%1$@)";
 "catalog.tasks.noCompletedSessions" = "No completed reconciliations yet.";
 "catalog.tasks.noMatchingSessions" = "No reconciliations match this filter.";
 "catalog.maintenance.enterFor" = "Enter data for %1$@";

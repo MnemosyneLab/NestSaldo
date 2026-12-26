@@ -3,7 +3,6 @@ package domain
 import (
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -1756,7 +1755,9 @@ func ResolveLocalDateTime(date, clock, timezone string) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, changeError(ErrInvalidChangeTime, "timezone", "timezone must be a valid IANA timezone")
 	}
-	parsedDate, err := time.ParseInLocation(dateLayout, strings.TrimSpace(date), location)
+	// Treat the requested fields as civil time until checking each possible
+	// offset. Local midnight can normalize to the previous day in a DST gap.
+	parsedDate, err := time.Parse(dateLayout, strings.TrimSpace(date))
 	if err != nil {
 		return time.Time{}, changeError(ErrInvalidChangeTime, "date", "date must use YYYY-MM-DD")
 	}
@@ -1769,23 +1770,21 @@ func ResolveLocalDateTime(date, clock, timezone string) (time.Time, error) {
 	if err != nil || parsedClock.Format(clockLayout) != clock {
 		return time.Time{}, changeError(ErrInvalidChangeTime, "time", "time must use HH:MM or HH:MM:SS")
 	}
-	wall := time.Date(parsedDate.Year(), parsedDate.Month(), parsedDate.Day(), parsedClock.Hour(), parsedClock.Minute(), parsedClock.Second(), 0, location)
+	wall := time.Date(parsedDate.Year(), parsedDate.Month(), parsedDate.Day(), parsedClock.Hour(), parsedClock.Minute(), parsedClock.Second(), 0, time.UTC)
 	wallParts := func(value time.Time) string { return value.In(location).Format(dateLayout + " " + clockLayout) }
 	wallText := strings.TrimSpace(date) + " " + clock
 	offsets := map[int]struct{}{}
 	for delta := -36 * time.Hour; delta <= 36*time.Hour; delta += 15 * time.Minute {
-		candidate := wall.Add(delta)
-		_, offset := candidate.Zone()
+		_, offset := wall.Add(delta).In(location).Zone()
 		offsets[offset] = struct{}{}
 	}
 	candidates := make([]time.Time, 0, len(offsets))
 	for offset := range offsets {
-		candidate := time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(), wall.Minute(), wall.Second(), 0, time.UTC).Add(-time.Duration(offset) * time.Second)
+		candidate := wall.Add(-time.Duration(offset) * time.Second)
 		if wallParts(candidate) == wallText {
 			candidates = append(candidates, candidate)
 		}
 	}
-	sort.Slice(candidates, func(i, j int) bool { return candidates[i].Before(candidates[j]) })
 	if len(candidates) == 0 {
 		return time.Time{}, changeError(ErrInvalidChangeTime, "time", "local time does not exist in the selected timezone")
 	}

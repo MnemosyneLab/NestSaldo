@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"path/filepath"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
@@ -68,7 +67,7 @@ func (s *Service) previewProductTerms(ctx context.Context, in liquidity.UpdatePr
 		return nil, err
 	}
 	plan := productTermsPlan{Type: "product_terms", ID: domain.NewProductOperationID().String(), Input: input, ReviewedStateHash: preview.ReviewedStateHash, Version: version, ExpiresAt: time.Now().UTC().Add(planLifetime)}
-	if err := s.writePrivate(filepath.Join(s.dir, "plans", plan.ID+".json"), plan); err != nil {
+	if err := s.savePreviewPlan(ctx, plan.ID, plan); err != nil {
 		return nil, err
 	}
 	zero, err := domain.ParseSignedMoney("0", preview.After.Contract.Currency)
@@ -113,7 +112,7 @@ func (s *Service) previewProductValuation(ctx context.Context, in ProductValuati
 		return nil, err
 	}
 	plan := productValuationPlan{Type: "product_valuation", ID: domain.NewProductOperationID().String(), Command: preview.Command, ReviewedStateHash: preview.ReviewedStateHash, Version: version, ExpiresAt: time.Now().UTC().Add(planLifetime)}
-	if err := s.writePrivate(filepath.Join(s.dir, "plans", plan.ID+".json"), plan); err != nil {
+	if err := s.savePreviewPlan(ctx, plan.ID, plan); err != nil {
 		return nil, err
 	}
 	return ProductValuationPlanPreview{PlanID: plan.ID, ExpiresAt: plan.ExpiresAt.Format(time.RFC3339Nano), Preview: liquidity.FromProductValuationPreview(preview)}, nil

@@ -12,6 +12,8 @@ struct ReviewConfirmationSheet: View {
     @State private var issue: String?
     @State private var needsRefresh = false
 
+    var confirmationShortcut: KeyboardShortcut? { destructive ? nil : .defaultAction }
+
     var body: some View {
         EditorSheet(title: title, issueField: Optional<String>.none, busy: working, dismissLocked: working,
                     preferredWidth: 390, scrollHeight: 200, maxWidth: 440) {
@@ -26,7 +28,7 @@ struct ReviewConfirmationSheet: View {
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
                 Button(title, role: destructive ? .destructive : nil) { submit() }
-                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent).keyboardShortcut(confirmationShortcut)
                     .disabled(needsRefresh)
                     .accessibilityIdentifier("review-confirm-command")
             }
@@ -352,10 +354,7 @@ struct ReviewManagementSheet: View {
                                 Text(rule.name).font(.headline)
                                 Spacer(minLength: 4)
                                 let state = rule.archivedAt != nil ? "archived" : (rule.enabled ? "enabled" : "paused")
-                                let severityTone: ProductTone = rule.severity == "P0" ? .loss : (rule.severity == "P1" ? .warning : .neutral)
-                                StatusBadge(label: strings.review("priority." + rule.severity),
-                                            symbol: rule.severity == "P0" ? "exclamationmark.triangle" : "flag",
-                                            tone: severityTone).font(.caption)
+                                StatusBadge.reviewPriority(rule.severity, strings: strings).font(.caption)
                                 StatusBadge(label: strings.review(state),
                                             symbol: rule.archivedAt != nil ? "archivebox" : (rule.enabled ? "checkmark.circle" : "pause.circle"),
                                             tone: rule.archivedAt != nil ? .neutral : (rule.enabled ? .success : .warning)).font(.caption)
@@ -460,10 +459,8 @@ struct ReviewManagementSheet: View {
             }
             if ruleID != nil {
                 ChecksReadPanel(read: history, strings: strings, retry: { version += 1 }, scrolls: false) { page in
-                    let rows = (page.items ?? []).filter {
-                        (historyInstrument == nil || historyInstrument == $0.instrumentId) &&
-                        (historyStatus == "all" || historyStatus == $0.status)
-                    }
+                    let filtered = page.filtered(instrumentID: historyInstrument, status: historyStatus)
+                    let rows = filtered.items ?? []
                     if rows.isEmpty {
                         ProductStateView(title: strings.review("historyEmptyPage"), symbol: "clock.arrow.circlepath", detail: "") {}
                     }
@@ -497,7 +494,7 @@ struct ReviewManagementSheet: View {
                             }.buttonStyle(.plain)
                         }
                     }
-                    pager(page.nextCursor)
+                    pager(filtered.nextCursor)
                 }
             } else if case .failed = rules {
                 Button(strings.text(.retry)) { version += 1 }

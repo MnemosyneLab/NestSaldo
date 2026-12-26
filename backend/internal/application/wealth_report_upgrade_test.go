@@ -9,7 +9,7 @@ import (
 )
 
 func TestWealthReportOlderPolicyAndBalanceComparison(t *testing.T) {
-	for _, policy := range []string{"household-closed-days/2", "household-closed-days/3", "household-closed-days/4", "household-closed-days/5"} {
+	for _, policy := range []string{"household-closed-days/2", "household-closed-days/3", "household-closed-days/4", "household-closed-days/5", "household-closed-days/6"} {
 		t.Run(policy, func(t *testing.T) { checkWealthReportUpgrade(t, policy) })
 	}
 }
@@ -53,9 +53,14 @@ func checkWealthReportUpgrade(t *testing.T, prior string) {
 		}
 		return raw
 	}
+	old := WealthReportContent{Policy: prior, Period: p, HouseholdName: input.Portfolio.Household.Name, Timezone: c.Timezone, Balances: b}
+	if prior == "household-closed-days/6" {
+		old.Analysis.ReturnStatus = domain.CompletenessOK
+		old.Analysis.InvestmentReturn = &domain.MoneyView{Amount: "0.0066", Currency: "CNY"}
+	}
 	_, err = archive.PublishWealthReport(ctx, domain.WealthReportCandidate{Source: source, Key: p.ID, GeneratedAt: *now,
 		Summary: encode(wealthReportSummary{Policy: prior, Closing: b.Household.Closing.NetWorth, Change: b.Household.Change.NetWorth}),
-		Content: encode(WealthReportContent{Policy: prior, Period: p, HouseholdName: input.Portfolio.Household.Name, Timezone: c.Timezone, Balances: b})})
+		Content: encode(old)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +75,9 @@ func checkWealthReportUpgrade(t *testing.T, prior string) {
 	original, err := s.ReadWealthReport(ctx, p.ID, 1)
 	if err != nil || original.Highlights != nil || original.Allocations != nil || original.Policy != prior || len(original.Analysis.Summary) > 0 || original.StaleReason != "history" {
 		t.Fatal("prior report content changed", err)
+	}
+	if old.Analysis.InvestmentReturn != nil && (original.Analysis.InvestmentReturn == nil || *original.Analysis.InvestmentReturn != *old.Analysis.InvestmentReturn) {
+		t.Fatal("prior return was rewritten")
 	}
 	diff, err := s.CompareWealthReports(ctx, p.ID, 1, 2)
 	if err != nil {

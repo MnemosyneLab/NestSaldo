@@ -328,6 +328,11 @@ func NewInstrument(input InstrumentInput, now time.Time) (Instrument, error) {
 	}
 	if providerSymbol != nil {
 		value := strings.ToUpper(*providerSymbol)
+		if quoteSource == QuoteSourceProvider && providerKey != nil && *providerKey == YahooFinanceProviderKey {
+			if err := ValidateYahooProviderSymbol(value); err != nil {
+				return Instrument{}, err
+			}
+		}
 		if providerKey != nil && *providerKey == CoinGeckoProviderKey {
 			if instrumentType != InstrumentCrypto {
 				return Instrument{}, validation("providerKey", "CoinGecko only supports cryptocurrencies")
@@ -624,6 +629,17 @@ func normalizeQuoteSource(source QuoteSourceKind, sourceKey string) (QuoteSource
 		return "", "", validation("sourceKey", "must be 64 characters or fewer")
 	}
 	return parsed, sourceKey, nil
+}
+
+// ValidateYahooProviderSymbol checks one unescaped symbol. The Yahoo client
+// interpolates it directly into a chart URL and treats commas as a list for
+// latest prices. Keep ticker punctuation such as ^, =, dots and hyphens.
+func ValidateYahooProviderSymbol(symbol string) error {
+	if symbol == "" || symbol == "." || symbol == ".." || strings.ContainsAny(symbol, "/\\%?#,") ||
+		strings.IndexFunc(symbol, unicode.IsControl) >= 0 || strings.IndexFunc(symbol, unicode.IsSpace) >= 0 {
+		return validation("providerSymbol", "must be a single valid Yahoo symbol")
+	}
+	return nil
 }
 
 func normalizePortfolioText(field string, value *string, maxRunes int, upper bool) (*string, error) {

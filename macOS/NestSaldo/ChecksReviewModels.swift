@@ -78,6 +78,15 @@ struct ReviewEvidencePage: Decodable, Sendable {
 struct ReviewEpisodeHistoryPage: Decodable, Sendable {
     let items: [Item]?
     let nextCursor: String?
+
+    func filtered(instrumentID: String?, status: String) -> Self {
+        let matching = items?.filter {
+            (instrumentID == nil || instrumentID == $0.instrumentId) && (status == "all" || status == $0.status)
+        }
+        // Even a page with no matches can lead to matching episodes on the next page.
+        return Self(items: matching, nextCursor: nextCursor)
+    }
+
     struct Item: Decodable, Sendable, Identifiable {
         let episodeId, ruleName, instrumentId, instrumentName, firstHitOn, triggeredOn, latestClosedOn: String
         private let displayName: String?

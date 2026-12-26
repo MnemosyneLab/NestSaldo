@@ -51,17 +51,28 @@ final class OverviewNavigation: ObservableObject {
     private var retainedTrend: OverviewTrendResult?
     private var cachedTrends: [(range: ClosedRange<String>, result: OverviewTrendResult)] = []
     private let readOverview: (LedgerPaths) async throws -> Overview
+    private let readOperating: (LedgerPaths) async throws -> OverviewOperatingSummary
     private let readTrend: (LedgerPaths, Overview, ClosedRange<String>?, String) async throws -> NetWorthTrend
     private var loadedPaths: LedgerPaths?
     private var overviewRequest: UUID?
     private var read: Task<Void, Never>?
     private(set) var trendRead: Task<Void, Never>?
-    private var operatingRead: Task<Void, Never>?
+    private(set) var operatingRead: Task<Void, Never>?
 
     init(readOverview: @escaping (LedgerPaths) async throws -> Overview = BridgeClient.loadOverview,
-         readTrend: @escaping (LedgerPaths, Overview, ClosedRange<String>?, String) async throws -> NetWorthTrend = BridgeClient.loadOverviewTrend) {
+         readTrend: @escaping (LedgerPaths, Overview, ClosedRange<String>?, String) async throws -> NetWorthTrend = BridgeClient.loadOverviewTrend,
+         readOperating: @escaping (LedgerPaths) async throws -> OverviewOperatingSummary = BridgeClient.loadOverviewOperatingSummary) {
         self.readOverview = readOverview
         self.readTrend = readTrend
+        self.readOperating = readOperating
+    }
+
+    @discardableResult
+    func refresh(_ paths: LedgerPaths?) -> Task<Void, Never>? {
+        let task = load(paths)
+        // A newly mounted dashboard starts its own summary read.
+        if let paths, case .loaded = state { loadOperating(paths) }
+        return task
     }
 
     @discardableResult
@@ -176,7 +187,7 @@ final class OverviewNavigation: ObservableObject {
         operatingFailed = false
         operatingRead = Task {
             do {
-                let value = try await BridgeClient.loadOverviewOperatingSummary(paths: paths)
+                let value = try await readOperating(paths)
                 guard !Task.isCancelled else { return }
                 operating = value
             } catch {

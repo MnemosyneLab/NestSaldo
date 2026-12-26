@@ -221,6 +221,15 @@ func TestReturnCalendarMonthlyAmountPreservesExactDailyAggregates(t *testing.T) 
 	if month.ReturnAmount == nil || !month.ReturnAmount.Amount().Equal(periodAmount.Amount()) || month.ReturnAmount.CanonicalAmount() != "0.0001" {
 		t.Fatalf("month rounded displayed days instead of their exact aggregates: month=%v period=%v", month.ReturnAmount, periodAmount.CanonicalAmount())
 	}
+	trend, err := projectReturnTrend(result, "", ReturnTrendCumulativeAmount)
+	if err != nil || len(trend.Points) != 2 || trend.Points[1].Value == nil || !trend.Points[1].Value.Amount().Equal(month.ReturnAmount.Amount()) {
+		t.Fatalf("cumulative trend vs calendar: %+v, %v", trend, err)
+	}
+	result.DailyReturns[0].Amount = nil
+	trend, err = projectReturnTrend(result, "", ReturnTrendCumulativeAmount)
+	if err != nil || len(trend.Points) != 2 || trend.Points[0].Value != nil || trend.Points[1].Value == nil || !trend.Points[1].Value.IsZero() {
+		t.Fatalf("missing amount contributed to trend: %+v, %v", trend, err)
+	}
 }
 
 func TestReturnCalendarMonthlySummariesRespectBoundaryMonthsAndNoPosition(t *testing.T) {

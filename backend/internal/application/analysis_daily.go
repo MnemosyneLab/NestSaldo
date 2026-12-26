@@ -358,6 +358,9 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 	var capital dailyReturnCapital
 	capital.addBeginning(day.BeginningValue.Amount())
 	var capitalStart, capitalEnd, marketStart, marketEnd time.Time
+	currency := valueCurrency(current, query.Valuation, baseCurrency)
+	buckets := make(map[domain.AttributionBucket]dailyPaymentSum)
+	payments := make(map[domain.ReturnComponent]dailyPaymentSum)
 	for _, effect := range effects {
 		if effect.returnComponent != nil && !effect.returnKnown {
 			// A priced holding can still have an unpriced dividend or fee.
@@ -369,20 +372,25 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 			continue
 		}
 		if effect.amountKnown {
-			if effect.bucket != nil {
-				if err := addBucket(day.AssetBuckets, *effect.bucket, effect.amount, valueCurrency(current, query.Valuation, baseCurrency)); err != nil {
+			if effect.bucket != nil && !effect.amount.IsZero() {
+				key := *effect.bucket
+				sum := buckets[key]
+				if err := sum.add(effect.amount, &effect, currency); err != nil {
 					return domain.ComponentDay{}, err
 				}
-				addExactBucket(day.AssetBucketExact, *effect.bucket, effect.amount)
+				buckets[key] = sum
 				directTotal = directTotal.Add(effect.amount)
 			} else if effect.neutral {
 				neutralTotal = neutralTotal.Add(effect.amount)
 			}
 		}
-		if effect.returnComponent != nil {
-			if err := addReturn(day.ReturnComponents, *effect.returnComponent, effect.returnAmount, valueCurrency(current, query.Valuation, baseCurrency)); err != nil {
+		if effect.returnComponent != nil && !effect.returnAmount.IsZero() {
+			key := *effect.returnComponent
+			sum := payments[key]
+			if err := sum.add(effect.returnAmount, &effect, currency); err != nil {
 				return domain.ComponentDay{}, err
 			}
+			payments[key] = sum
 		}
 		var dietzFlow, potentialDietzFlow *domain.DietzCapitalFlow
 		if effect.dietzKnown || effect.potentialDietzKnown {
@@ -394,7 +402,7 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 			if effect.dietzKnown {
 				amount = effect.dietzAmount
 			}
-			money, flowErr := newSigned(amount, valueCurrency(current, query.Valuation, baseCurrency))
+			money, flowErr := newSigned(amount, currency)
 			if flowErr != nil {
 				return domain.ComponentDay{}, flowErr
 			}
@@ -422,7 +430,7 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 			if effect.returnComponent != nil {
 				projectionAmount = effect.returnAmount
 			}
-			attributedAmount, amountErr := newSigned(projectionAmount, valueCurrency(current, query.Valuation, baseCurrency))
+			attributedAmount, amountErr := newSigned(projectionAmount, currency)
 			if amountErr != nil {
 				return domain.ComponentDay{}, amountErr
 			}
@@ -432,6 +440,20 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 				Amount: attributedAmount, SourceEffect: effect.effect, Component: effect.component,
 				RelatedHoldingID: effect.relatedHolding, RelatedInstrumentID: effect.relatedInstrument,
 			})
+		}
+	}
+	// Each event keeps its own display amount above. Project one Money value
+	// per component and bucket only after all of this day's payments are in.
+	for bucket, sum := range buckets {
+		day.AssetBuckets[bucket], day.AssetBucketExact[bucket], err = sum.project(currency)
+		if err != nil {
+			return domain.ComponentDay{}, err
+		}
+	}
+	for key, sum := range payments {
+		day.ReturnComponents[key], _, err = sum.project(currency)
+		if err != nil {
+			return domain.ComponentDay{}, err
 		}
 	}
 	bridge := holdingBridge{}
@@ -444,26 +466,19 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 		return domain.ComponentDay{}, err
 	}
 	if bridge.price.Sign() != 0 {
-		priceAmount := bridge.price
-		var attributedAmount domain.SignedMoney
-		if bridge.exactPrice != nil {
-			priceAmount = decimalAtMoneyBoundary(bridge.exactPrice)
-			attributedAmount, err = newSignedRational(bridge.exactPrice, valueCurrency(current, query.Valuation, baseCurrency))
-		} else {
-			bridgePriceExact := rationalFromDecimal(bridge.price)
-			priceAmount = decimalAtMoneyBoundary(bridgePriceExact)
-			attributedAmount, err = newSignedRational(bridgePriceExact, valueCurrency(current, query.Valuation, baseCurrency))
+		exact := bridge.exactPrice
+		if exact == nil {
+			exact = rationalFromDecimal(bridge.price)
 		}
+		attributedAmount, err := newSignedRational(exact, currency)
 		if err != nil {
 			return domain.ComponentDay{}, err
 		}
-		if err := addBucket(day.AssetBuckets, domain.BucketPriceChange, priceAmount, valueCurrency(current, query.Valuation, baseCurrency)); err != nil {
-			return domain.ComponentDay{}, err
-		}
 		addExactBucket(day.AssetBucketExact, domain.BucketPriceChange, bridge.price)
-		if universe.investmentComponentInUniverse(component) {
-			if err := addReturn(day.ReturnComponents, domain.ReturnPriceChange, priceAmount, valueCurrency(current, query.Valuation, baseCurrency)); err != nil {
-				return domain.ComponentDay{}, err
+		if !attributedAmount.IsZero() {
+			day.AssetBuckets[domain.BucketPriceChange] = attributedAmount
+			if universe.investmentComponentInUniverse(component) {
+				day.ReturnComponents[domain.ReturnPriceChange] = attributedAmount
 			}
 		}
 		priceBucket := domain.BucketPriceChange
@@ -475,26 +490,19 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 		day.AttributedEffects = append(day.AttributedEffects, domain.AttributedEffect{AssetBucket: &priceBucket, ReturnComponent: priceReturn, Amount: attributedAmount, Component: component})
 	}
 	if bridge.fx.Sign() != 0 {
-		fxAmount := bridge.fx
-		var attributedAmount domain.SignedMoney
-		if bridge.exactFX != nil {
-			fxAmount = decimalAtMoneyBoundary(bridge.exactFX)
-			attributedAmount, err = newSignedRational(bridge.exactFX, valueCurrency(current, query.Valuation, baseCurrency))
-		} else {
-			bridgeFXExact := rationalFromDecimal(bridge.fx)
-			fxAmount = decimalAtMoneyBoundary(bridgeFXExact)
-			attributedAmount, err = newSignedRational(bridgeFXExact, valueCurrency(current, query.Valuation, baseCurrency))
+		exact := bridge.exactFX
+		if exact == nil {
+			exact = rationalFromDecimal(bridge.fx)
 		}
+		attributedAmount, err := newSignedRational(exact, currency)
 		if err != nil {
 			return domain.ComponentDay{}, err
 		}
-		if err := addBucket(day.AssetBuckets, domain.BucketFXImpact, fxAmount, valueCurrency(current, query.Valuation, baseCurrency)); err != nil {
-			return domain.ComponentDay{}, err
-		}
 		addExactBucket(day.AssetBucketExact, domain.BucketFXImpact, bridge.fx)
-		if universe.investmentComponentInUniverse(component) {
-			if err := addReturn(day.ReturnComponents, domain.ReturnFXImpact, fxAmount, valueCurrency(current, query.Valuation, baseCurrency)); err != nil {
-				return domain.ComponentDay{}, err
+		if !attributedAmount.IsZero() {
+			day.AssetBuckets[domain.BucketFXImpact] = attributedAmount
+			if universe.investmentComponentInUniverse(component) {
+				day.ReturnComponents[domain.ReturnFXImpact] = attributedAmount
 			}
 		}
 		fxBucket := domain.BucketFXImpact
@@ -506,7 +514,6 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 		day.AttributedEffects = append(day.AttributedEffects, domain.AttributedEffect{AssetBucket: &fxBucket, ReturnComponent: fxReturn, Amount: attributedAmount, Component: component})
 	}
 	knownInternal := neutralTotal
-	currency := valueCurrency(current, query.Valuation, baseCurrency)
 	tolerance := residualTolerance(currency, begin)
 	var unexplained decimal.Decimal
 	var residualMoney domain.SignedMoney
@@ -550,9 +557,7 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 	if hasResidual {
 		day.Status = domain.CompletenessPartial
 		bucket := domain.BucketResidual
-		if err := addBucket(day.AssetBuckets, bucket, residualMoney.Amount(), valueCurrency(current, query.Valuation, baseCurrency)); err != nil {
-			return domain.ComponentDay{}, err
-		}
+		day.AssetBuckets[bucket] = residualMoney
 		addExactBucket(day.AssetBucketExact, bucket, unexplained)
 		day.Residual = &domain.Residual{Amount: residualMoney, Tolerance: tolerance, Visible: true}
 	} else if bridge.partial {
@@ -569,7 +574,7 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 	if sumErr != nil {
 		return domain.ComponentDay{}, sumErr
 	}
-	returnMoney, returnErr := newSigned(total.Amount(), valueCurrency(current, query.Valuation, baseCurrency))
+	returnMoney, returnErr := newSigned(total.Amount(), currency)
 	if returnErr != nil {
 		return domain.ComponentDay{}, returnErr
 	}
@@ -765,20 +770,49 @@ func analysisRationalDecimal(value *big.Rat) (decimal.Decimal, error) {
 	return domain.ExactFXIntermediateDecimal(value)
 }
 
-func addBucket(buckets map[domain.AttributionBucket]domain.SignedMoney, bucket domain.AttributionBucket, amount decimal.Decimal, currency domain.CurrencyCode) error {
-	if amount.IsZero() {
+// Direct and native payments are finite decimals. Only a reciprocal FX
+// quote can leave a repeating quotient, so keep that part rational until
+// the same component's half-even Money boundary.
+type dailyPaymentSum struct {
+	finite  decimal.Decimal
+	inverse *big.Rat
+}
+
+func (s *dailyPaymentSum) add(value decimal.Decimal, effect *classifiedAnalysisEffect, currency domain.CurrencyCode) error {
+	quote, money := effect.paymentFX, effect.effect.Money
+	if quote == nil || quote.BaseCurrency != currency || money == nil {
+		s.finite = s.finite.Add(value)
 		return nil
 	}
-	current := decimal.Zero
-	if existing, ok := buckets[bucket]; ok {
-		current = existing.Amount()
-	}
-	value, err := newSigned(current.Add(amount), currency)
+	amount, err := domain.ConvertFXAmountExact(money.Amount(), money.Currency(), currency, *quote)
 	if err != nil {
 		return err
 	}
-	buckets[bucket] = value
+	if value.IsNegative() {
+		amount.Neg(amount)
+	}
+	if s.inverse == nil {
+		s.inverse = amount
+	} else {
+		s.inverse.Add(s.inverse, amount)
+	}
 	return nil
+}
+
+func (s dailyPaymentSum) project(currency domain.CurrencyCode) (domain.SignedMoney, decimal.Decimal, error) {
+	if s.inverse == nil {
+		money, err := newSigned(s.finite, currency)
+		return money, s.finite, err
+	}
+	total := new(big.Rat).Add(s.inverse, rationalFromDecimal(s.finite))
+	exact, err := analysisRationalDecimal(total)
+	if err != nil {
+		return domain.SignedMoney{}, decimal.Zero, err
+	}
+	// Round directly from the ratio. The bounded decimal is retained for
+	// higher-period asset projections and must not determine a Money tie.
+	money, err := newSigned(decimalAtMoneyBoundary(total), currency)
+	return money, exact, err
 }
 
 func addExactBucket(buckets map[domain.AttributionBucket]decimal.Decimal, bucket domain.AttributionBucket, amount decimal.Decimal) {
@@ -786,22 +820,6 @@ func addExactBucket(buckets map[domain.AttributionBucket]decimal.Decimal, bucket
 		return
 	}
 	buckets[bucket] = buckets[bucket].Add(amount)
-}
-
-func addReturn(components map[domain.ReturnComponent]domain.SignedMoney, component domain.ReturnComponent, amount decimal.Decimal, currency domain.CurrencyCode) error {
-	if amount.IsZero() {
-		return nil
-	}
-	current := decimal.Zero
-	if existing, ok := components[component]; ok {
-		current = existing.Amount()
-	}
-	value, err := newSigned(current.Add(amount), currency)
-	if err != nil {
-		return err
-	}
-	components[component] = value
-	return nil
 }
 
 func sumReturnComponents(components map[domain.ReturnComponent]domain.SignedMoney) (domain.SignedMoney, error) {
@@ -827,22 +845,28 @@ func residualTolerance(currency domain.CurrencyCode, beginning decimal.Decimal) 
 	return floor
 }
 
-func (u analysisUniverse) convertAmount(value decimal.Decimal, currency domain.CurrencyCode, at time.Time, input AnalysisInputs, query domain.AnalysisQuery, targetCurrency domain.CurrencyCode) (decimal.Decimal, error) {
+// Keep the selected payment-time quote for exact aggregation of inverse
+// amounts. An unavailable foreign valuation still leaves a partial day.
+func (u analysisUniverse) convertAmount(value decimal.Decimal, currency domain.CurrencyCode, at time.Time, input AnalysisInputs, query domain.AnalysisQuery, targetCurrency domain.CurrencyCode) (decimal.Decimal, *domain.FXQuote, bool, error) {
 	if query.Valuation == domain.ValuationNative {
 		if currency != targetCurrency {
-			return decimal.Zero, &domain.Error{Code: domain.ErrValidation, Field: "valuation", Message: "native amount currency does not match the selected universe"}
+			return decimal.Zero, nil, false, &domain.Error{Code: domain.ErrValidation, Field: "valuation", Message: "native amount currency does not match the selected universe"}
 		}
-		return value, nil
+		return value, nil, true, nil
 	}
 	base := input.Portfolio.Household.BaseCurrency
 	if currency == base {
-		return value, nil
+		return value, nil, true, nil
 	}
 	quote := fxQuoteAt(input.FXQuotes, input.Portfolio.FXPreferences, input.Portfolio.Household.ID, currency, base, at)
 	if quote == nil {
-		return decimal.Zero, &domain.Error{Code: domain.ErrUnavailable, Field: "fxRate", Message: "an FX rate is unavailable for the activity"}
+		return decimal.Zero, nil, false, nil
 	}
-	return domain.ConvertFXAmount(value, currency, base, *quote)
+	converted, err := domain.ConvertFXAmount(value, currency, base, *quote)
+	if err != nil {
+		return decimal.Zero, nil, false, nil
+	}
+	return converted, quote, true, nil
 }
 
 func analysisFXPreference(preferences []domain.FXPreference, householdID domain.HouseholdID, native, base domain.CurrencyCode) domain.QuoteSourceKind {

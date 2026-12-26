@@ -147,6 +147,8 @@ The server also advertises standard MCP prompts (`prompts/list`, `prompts/get`) 
 - **Resources**: `nestsaldo://context`, `nestsaldo://catalog`, `nestsaldo://overview/current`, `nestsaldo://data-health/summary`, and `nestsaldo://wealth-reports/index`.
 - **Resource templates**: `nestsaldo://wealth-reports/{+id}` (latest saved report summary; accepts raw or percent-encoded period IDs) and `nestsaldo://accounts/{id}` (single account valuation summary).
 
+Weekly report previews default to Monday. Use the report tool with an explicit Sunday start for Sunday-based weeks.
+
 Resources contain no credentials, preserve exact decimal strings and point to the corresponding paged tools when full lists or evidence rows are needed.
 
 ## Result representation

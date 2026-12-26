@@ -90,17 +90,12 @@ struct OverviewScreen: View {
             }
         }
         .task(id: paths) { navigation.load(paths) }
-        .onLedgerInvalidation(paths, scope: [.reports, .checks]) { refresh() }
+        .onLedgerInvalidation(paths, scope: [.reports, .checks]) { navigation.refresh(paths) }
         .onDisappear { navigation.cancel() }
         .mainPage(strings: strings) {
-            PageRefreshButton(title: copy("refresh"), id: "overview-refresh") { refresh() }
+            PageRefreshButton(title: copy("refresh"), id: "overview-refresh") { navigation.refresh(paths) }
                 .disabled(navigation.refreshing || paths == nil)
         }
-    }
-
-    private func refresh() {
-        navigation.load(paths)
-        if let paths, case .loaded = navigation.state { navigation.loadOperating(paths) }
     }
 
     private func copy(_ key: String, _ arguments: String...) -> String {

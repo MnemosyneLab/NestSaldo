@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,6 +42,26 @@ func (s *Service) readPrivate(path string) ([]byte, error) {
 	}
 	return value, nil
 }
+
+func (s *Service) checkWriteRequest(ctx context.Context) error {
+	if generation, ok := ctx.Value(requestGenerationKey{}).(uint64); ok &&
+		(s.restoreRevoked.Load() || !s.contexts.active(generation)) {
+		return fail("unauthorized", "connection authorization changed")
+	}
+	return ctx.Err()
+}
+
+func (s *Service) savePreviewPlan(ctx context.Context, id string, plan any) error {
+	return s.app.WithPrivateConfiguration(ctx, func(ctx context.Context) error {
+		if err := s.checkWriteRequest(ctx); err != nil {
+			return err
+		}
+		return s.writePrivate(filepath.Join(s.dir, "plans", id+".json"), plan)
+	})
+}
+
+// Callers hold the application permit through this write and any pruning.
+// Receipt finalization must still run if the client has disconnected.
 func (s *Service) writePrivate(path string, value any) error {
 	if s.repository == nil {
 		return writePrivateJSON(path, value)

@@ -53,7 +53,11 @@ the native archive that the onboarding restore accepts.
 
 1. Open **Settings → Local Data → Create Backup…**. Save the verified
    `.nestsaldo-backup` in a private location separate from the live ledger.
-   It can contain all household records, provider API keys and saved settings.
+   Backups are unencrypted. They can contain all household records, provider
+   API keys, MCP plans and operation receipts. Builds with the
+   [unreleased backup changes](../CHANGELOG.md#unreleased) omit this Mac's
+   MCP authorization. Treat earlier backups and pre-restore safety copies as
+   confidential. Revoke the authorization if a copy may have been exposed.
 2. To restore into an initialized ledger, use **Settings → Local Data →
    Restore from Backup…**. Read the preview, choose which optional
    preferences to restore and confirm. Restoring replaces the ledger and

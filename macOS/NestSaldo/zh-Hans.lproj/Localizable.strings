@@ -565,7 +565,7 @@
 "catalog.preferences.fxProvider" = "汇率提供方";
 "catalog.preferences.groupingSeparator" = "分组分隔符";
 "catalog.preferences.hide" = "隐藏输入";
-"catalog.preferences.key" = "CoinGecko API 密钥";
+"catalog.preferences.key" = "CoinGecko Demo API 密钥";
 "catalog.preferences.keyError" = "无法更新密钥，请重试。";
 "catalog.preferences.keyMissing" = "尚未配置密钥";
 "catalog.preferences.keyPresent" = "已配置密钥";
@@ -628,7 +628,7 @@
 
 /* Local backup, restore and snapshot rebuild. */
 "catalog.localData.backupTitle" = "本地备份";
-"catalog.localData.backupDetail" = "包含家庭账本记录、行情服务密钥和 MCP 设置。";
+"catalog.localData.backupDetail" = "备份未加密，包含账本、行情密钥和 MCP 记录，不含这台 Mac 的 MCP 授权。";
 "catalog.localData.backup" = "创建备份…";
 "catalog.localData.save" = "保存";
 "catalog.localData.restore" = "从备份恢复…";
@@ -1364,6 +1364,7 @@
 "catalog.maintenance.reason.valuation_coverage_pending" = "估值覆盖尚未验证。";
 "catalog.maintenance.reason.rate_limited" = "供应商限制了请求频率。请等待后重试。";
 "catalog.maintenance.reason.provider_authentication" = "供应商拒绝了认证。请检查设置。";
+"catalog.maintenance.reason.quote_currency_mismatch" = "报价单位与投资标的币种不符。请检查行情来源和代码。";
 "catalog.maintenance.reason.provider_error" = "供应商返回错误。";
 "catalog.maintenance.reason.transient_retries_exhausted" = "多次重试后供应商仍未响应。";
 "catalog.maintenance.reason.persist_failed" = "返回的数据未能保存。";
@@ -1429,6 +1430,9 @@
 "catalog.maintenance.market.provenance" = "行情来源";
 "catalog.maintenance.market.provider" = "供应商";
 "catalog.maintenance.market.providerRequired" = "请选择供应商并输入其代码。";
+"catalog.maintenance.market.coinGeckoID" = "CoinGecko ID";
+"catalog.maintenance.market.coinGeckoIDRequired" = "请输入 CoinGecko ID。";
+"catalog.maintenance.market.coinGeckoHint" = "比特币（BTC）的 ID 是 bitcoin。请在设置中填写 CoinGecko Demo API 密钥。";
 "catalog.maintenance.market.providerSymbol" = "供应商代码";
 "catalog.maintenance.market.quotes" = "行情";
 "catalog.maintenance.market.range" = "日期范围";

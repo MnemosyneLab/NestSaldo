@@ -95,7 +95,7 @@ func QualifyYahooHistory(meta vnextFixtureMeta, body []byte) (application.Mappin
 	if strings.TrimSpace(result.Meta.Symbol) != "" && !strings.EqualFold(strings.TrimSpace(result.Meta.Symbol), strings.TrimSpace(meta.ProviderSymbol)) {
 		return invalidInstrumentOutcome(domain.HistoryCompleteness{Status: "invalid"}, "provider_symbol_mismatch"), nil
 	}
-	if strings.TrimSpace(result.Meta.Currency) != "" && !strings.EqualFold(strings.TrimSpace(result.Meta.Currency), strings.TrimSpace(meta.QuoteCurrency)) {
+	if !yahooCurrencyMatches(result.Meta.Currency, meta.QuoteCurrency) {
 		return invalidInstrumentOutcome(domain.HistoryCompleteness{Status: "invalid"}, "quote_currency_mismatch"), nil
 	}
 	if len(result.Timestamp) != len(result.Indicators.Quote[0].Close) {
@@ -233,7 +233,7 @@ func qualifyYahooCryptoHistory(meta vnextFixtureMeta, result yahooHistoryResult)
 	if strings.TrimSpace(result.Meta.Symbol) != "" && !strings.EqualFold(strings.TrimSpace(result.Meta.Symbol), strings.TrimSpace(meta.ProviderSymbol)) {
 		return invalidInstrumentOutcome(domain.HistoryCompleteness{Status: "invalid"}, "provider_symbol_mismatch"), nil
 	}
-	if strings.TrimSpace(result.Meta.Currency) != "" && !strings.EqualFold(strings.TrimSpace(result.Meta.Currency), strings.TrimSpace(meta.QuoteCurrency)) {
+	if !yahooCurrencyMatches(result.Meta.Currency, meta.QuoteCurrency) {
 		return invalidInstrumentOutcome(domain.HistoryCompleteness{Status: "invalid"}, "quote_currency_mismatch"), nil
 	}
 	if len(result.Timestamp) != len(result.Indicators.Quote[0].Close) {

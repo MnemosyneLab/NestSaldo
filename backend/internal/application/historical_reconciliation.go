@@ -182,19 +182,24 @@ func reconciliationConvert(value decimal.Decimal, cell *HistoricalOverviewCell, 
 	if cell.FX == nil || cell.FX.Value == nil {
 		return decimal.Zero, false
 	}
-	rate, err := decimal.NewFromString(*cell.FX.Value)
-	if err != nil || !rate.IsPositive() {
+	rate, err := domain.ParseFxRate(*cell.FX.Value)
+	if err != nil {
 		return decimal.Zero, false
 	}
-	// Match valuation's decimal multiplication/division; any finite-division
-	// remainder remains visible instead of being assigned to investment profit.
-	if cell.FX.Operation == "multiply" {
-		return value.Mul(rate), true
+	// Reuse valuation's signed whole-amount conversion, including its
+	// precision for inverse quotes. Independent component remainders stay visible.
+	from, to := domain.CurrencyCode(cell.Currency), domain.CurrencyCode(base)
+	quote := domain.FXQuote{Rate: rate}
+	switch cell.FX.Operation {
+	case "multiply":
+		quote.BaseCurrency, quote.QuoteCurrency = from, to
+	case "divide":
+		quote.BaseCurrency, quote.QuoteCurrency = to, from
+	default:
+		return decimal.Zero, false
 	}
-	if cell.FX.Operation == "divide" {
-		return value.Div(rate), true
-	}
-	return decimal.Zero, false
+	converted, err := domain.ConvertFXAmount(value, from, to, quote)
+	return converted, err == nil
 }
 func reconciliationPriceCompatible(a, b *HistoricalOverviewEvidence) bool {
 	return a != nil && b != nil && a.Value != nil && b.Value != nil && a.Currency == b.Currency && a.Source == b.Source && a.SourceKey == b.SourceKey && a.PriceBasis == b.PriceBasis && a.ObservationKind == b.ObservationKind && a.TimestampBasis == b.TimestampBasis && a.SourcePolicyVersion == b.SourcePolicyVersion

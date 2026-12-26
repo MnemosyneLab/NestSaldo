@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"path/filepath"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
@@ -228,7 +227,7 @@ func (s *Service) previewReconciliation(ctx context.Context, in ReconciliationIn
 	}
 	id := uuid.New()
 	plan := reconciliationPlan{Link: in.Link, Type: "reconciliation", ID: id.String(), MutationID: ledgerBatchMutationID(id, "reconciliation"), Targets: in.Targets, Commands: saved, Version: version, ExpiresAt: time.Now().UTC().Add(planLifetime)}
-	if err := s.writePrivate(filepath.Join(s.dir, "plans", plan.ID+".json"), plan); err != nil {
+	if err := s.savePreviewPlan(ctx, plan.ID, plan); err != nil {
 		return nil, err
 	}
 	result := ReconciliationPlanPreview{Link: in.Link, PlanID: plan.ID, ExpiresAt: plan.ExpiresAt.Format(time.RFC3339Nano), Targets: in.Targets, Commands: saved, Previews: make([]wire.ChangePreviewDTO, len(previews))}

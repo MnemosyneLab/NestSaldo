@@ -324,8 +324,9 @@ matching Skill ZIP. For storage and archive steps, see
 ## Menu bar commands and keyboard shortcuts
 
 NestSaldo exposes native **File**, **Edit**, **View** and **Go** menu commands
-alongside toolbar controls (navigation and ledger commands are disabled while
-onboarding, busy operations or modal sheets are active):
+alongside toolbar controls. Navigation and ledger commands are disabled during
+onboarding, busy operations and modal sheets. Search (`⌘F`) can still focus
+a registered search field in an active sheet.
 
 | Shortcut | Action |
 | --- | --- |

@@ -12,6 +12,7 @@
 - [Development and local builds](development.md)
 - [Native QA recipes](native/qa.md)
 - [Architecture and storage](architecture.md)
+- [Historical native architecture acceptance](native/architecture-acceptance.md)
 - [Native date and time fields](native/native-date-time-pickers.md)
 - [Native themes and saved preferences](native/native-themes.md)
 - [Native Directory and Settings acceptance record](native/native-directory-settings.md#historical-acceptance)

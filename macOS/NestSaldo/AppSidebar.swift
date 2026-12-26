@@ -150,10 +150,6 @@ struct AppSidebar: View {
             guard let paths else { return }
             manualRefreshRevision &+= 1
             router.invalidation.send(.init(paths: paths, revision: manualRefreshRevision, scope: .all))
-            if selection == .overview {
-                overviewNavigation.load(paths)
-                overviewNavigation.loadOperating(paths)
-            }
         }
     }
 

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Reject mismatched Yahoo quote units, including pence quoted for a
+  pound-denominated investment. Check the symbol before requesting data.
+  Previously saved prices are unchanged. Verify suspect quotes against the
+  provider's original unit before correcting them.
+- Isolate restore staging from leftover SQLite files and preserve recovery
+  progress across interrupted file moves. Preserve damaged local preferences
+  until you explicitly repair them.
+- Exclude this Mac's MCP authorization from new backups. Backups remain
+  unencrypted and may contain market data keys. Keep earlier backups private.
+  An MCP write refused during backup can retry with the same operation ID.
+- Accept valid transactions on days when clocks skip midnight. Aggregate
+  converted income and fees before rounding daily returns and align historical
+  reconciliation with valuation for inverse exchange rates.
+- Refresh visible balances after market updates even with MCP disabled.
+  Keep ledger details on the selected transaction, show matching review
+  priorities and require an explicit action to confirm rule archival.
+
 - Preserve the household's price and currency gains when moving investments
   between accounts, including partial transfers. Exclude days with missing
   exchange rates for dividends or associated fees from return-rate coverage.
@@ -115,7 +132,7 @@ The DMG is ad hoc signed and unnotarized. See the
 
 Build 2 for Apple silicon, with the standalone NestSaldo Skill 3.0.28.
 Distributed as an unnotarized GitHub pre-release. See the
-[preview notes](docs/release-notes.md) for downloads and migration guidance.
+[2.0.1 preview notes](https://github.com/MnemosyneLab/NestSaldo/releases/tag/v2.0.1) for downloads and migration guidance.
 
 ### Added
 

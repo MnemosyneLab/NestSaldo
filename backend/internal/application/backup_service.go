@@ -40,27 +40,12 @@ func (s *Service) CreateBackupReplacing(ctx context.Context, destPath string, se
 	}
 	var result BackupCreateResult
 	err = s.WithExclusive(ctx, ExclusiveBackup, func(ctx context.Context) error {
-		// Use an owned directory: VACUUM INTO requires a nonexistent path.
-		// A fixed temporary filename could collide with another user's file.
-		tempDir, err := os.MkdirTemp(filepath.Dir(destPath), ".nestsaldo-snapshot-*")
+		databaseBytes, counts, err := s.backupSnapshot(ctx, runtime)
 		if err != nil {
-			return &domain.Error{Code: domain.ErrUnavailable, Message: "backup workspace could not be created"}
+			return err
 		}
-		defer os.RemoveAll(tempDir)
-		snapPath := filepath.Join(tempDir, "ledger.sqlite3")
-		s.LockWrites()
-		snapErr := s.SnapshotTo(ctx, snapPath)
-		s.UnlockWrites()
-		if snapErr != nil {
-			return snapErr
-		}
-		_, counts, inspectErr := runtime.InspectDatabase(ctx, snapPath)
-		if inspectErr != nil {
-			return inspectErr
-		}
-		databaseBytes, readErr := os.ReadFile(snapPath)
-		if readErr != nil {
-			return &domain.Error{Code: domain.ErrUnavailable, Message: "the database snapshot could not be read"}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		pkg := BackupPackage{
 			CreatedAt: s.clock().UTC().Format(time.RFC3339),
@@ -90,6 +75,50 @@ func (s *Service) CreateBackupReplacing(ctx context.Context, destPath string, se
 		return nil
 	})
 	return result, err
+}
+
+func (s *Service) backupSnapshot(ctx context.Context, runtime BackupRuntime) (data []byte, counts EntityCounts, err error) {
+	// Never stage the raw ledger on the user's chosen (possibly synced)
+	// destination. Remove the private copy and any sidecars before publishing.
+	dir, err := os.MkdirTemp("", ".nestsaldo-snapshot-*")
+	if err != nil {
+		return nil, counts, &domain.Error{Code: domain.ErrUnavailable, Message: "backup workspace could not be created"}
+	}
+	defer func() {
+		if cleanupErr := os.RemoveAll(dir); cleanupErr != nil && err == nil {
+			err = &domain.Error{Code: domain.ErrUnavailable, Message: "backup workspace could not be removed"}
+		}
+	}()
+	snapshot := filepath.Join(dir, "ledger.sqlite3")
+	s.LockWrites()
+	err = s.SnapshotTo(ctx, snapshot)
+	s.UnlockWrites()
+	if err != nil {
+		return nil, counts, err
+	}
+	export, err := runtime.PrepareSnapshot(ctx, snapshot)
+	if err != nil {
+		return nil, counts, err
+	}
+	info, err := os.Stat(export)
+	if err != nil {
+		return nil, counts, &domain.Error{Code: domain.ErrUnavailable, Message: "the database snapshot could not be inspected"}
+	}
+	if info.Size() > runtime.MaxPackageBytes() {
+		return nil, counts, &domain.Error{Code: domain.ErrBackupInvalidFormat, Message: "backup member exceeds the size limit"}
+	}
+	_, counts, err = runtime.InspectDatabase(ctx, export)
+	if err != nil {
+		return nil, counts, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, counts, err
+	}
+	data, err = os.ReadFile(export)
+	if err != nil {
+		return nil, counts, &domain.Error{Code: domain.ErrUnavailable, Message: "the database snapshot could not be read"}
+	}
+	return data, counts, nil
 }
 
 func (s *Service) LastBackupStatus() (BackupStatus, bool, error) {

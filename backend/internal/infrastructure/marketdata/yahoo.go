@@ -116,8 +116,8 @@ func (p *YahooChartProvider) Capabilities() application.MarketDataCapabilities {
 }
 
 func (p *YahooChartProvider) LatestInstrument(ctx context.Context, identity application.InstrumentMarketIdentity) (application.LatestInstrumentQuote, error) {
-	if strings.TrimSpace(identity.ProviderSymbol) == "" {
-		return application.LatestInstrumentQuote{}, providerValidation("providerSymbol", "provider symbol is required")
+	if err := domain.ValidateYahooProviderSymbol(identity.ProviderSymbol); err != nil {
+		return application.LatestInstrumentQuote{}, err
 	}
 	currency, err := domain.ParseCurrency(identity.QuoteCurrency.String())
 	if err != nil {
@@ -140,8 +140,8 @@ func (p *YahooChartProvider) LatestFX(context.Context, application.FXMarketIdent
 }
 
 func (p *YahooChartProvider) InstrumentDailyHistory(ctx context.Context, identity application.InstrumentMarketIdentity, rng application.DateRange) (application.MappingOutcome[application.InstrumentDailyObservation], error) {
-	if strings.TrimSpace(identity.ProviderSymbol) == "" {
-		return application.MappingOutcome[application.InstrumentDailyObservation]{}, providerValidation("providerSymbol", "provider symbol is required")
+	if err := domain.ValidateYahooProviderSymbol(identity.ProviderSymbol); err != nil {
+		return application.MappingOutcome[application.InstrumentDailyObservation]{}, err
 	}
 	if _, err := domain.ParseCurrency(identity.QuoteCurrency.String()); err != nil {
 		return application.MappingOutcome[application.InstrumentDailyObservation]{}, providerValidation("quoteCurrency", "quote currency is invalid")
@@ -239,6 +239,14 @@ func (p *YahooChartProvider) clock() time.Time {
 	return now.UTC()
 }
 
+// Yahoo distinguishes minor units by case (GBp is pence, GBP is pounds).
+// Only accept the requested currency verbatim. Case folding a provider unit
+// would lose information needed to decide whether to scale the price.
+func yahooCurrencyMatches(raw, expected string) bool {
+	unit := strings.TrimSpace(raw)
+	return unit != "" && unit == strings.TrimSpace(expected)
+}
+
 func normalizeYahooQuote(quote *yfinancemodels.Quote, expectedSymbol string, expectedCurrency domain.CurrencyCode, now time.Time) (application.LatestInstrumentQuote, error) {
 	if quote == nil {
 		return application.LatestInstrumentQuote{}, malformedProvider()
@@ -246,9 +254,8 @@ func normalizeYahooQuote(quote *yfinancemodels.Quote, expectedSymbol string, exp
 	if actual := strings.TrimSpace(quote.Symbol); actual != "" && !strings.EqualFold(actual, strings.TrimSpace(expectedSymbol)) {
 		return application.LatestInstrumentQuote{}, malformedProvider()
 	}
-	actualCurrency, err := domain.ParseCurrency(quote.Currency)
-	if err != nil || actualCurrency != expectedCurrency {
-		return application.LatestInstrumentQuote{}, malformedProvider()
+	if !yahooCurrencyMatches(quote.Currency, expectedCurrency.String()) {
+		return application.LatestInstrumentQuote{}, &domain.Error{Code: domain.ErrMalformedProviderResponse, Field: "quoteCurrency", Message: "Yahoo quote unit does not match the requested currency"}
 	}
 	price, quotedAt, err := selectYahooQuote(quote)
 	if err != nil {
@@ -334,8 +341,7 @@ func qualifyYFinanceHistory(identity application.InstrumentMarketIdentity, rng a
 	if actual := strings.TrimSpace(metadata.Symbol); actual != "" && !strings.EqualFold(actual, strings.TrimSpace(identity.ProviderSymbol)) {
 		return invalidInstrumentOutcome(domain.HistoryCompleteness{Status: "invalid"}, "provider_symbol_mismatch"), nil
 	}
-	actualCurrency, err := domain.ParseCurrency(metadata.Currency)
-	if err != nil || actualCurrency != expectedCurrency {
+	if !yahooCurrencyMatches(metadata.Currency, expectedCurrency.String()) {
 		return invalidInstrumentOutcome(domain.HistoryCompleteness{Status: "invalid"}, "quote_currency_mismatch"), nil
 	}
 

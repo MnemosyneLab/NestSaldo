@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -316,6 +317,10 @@ func DefaultBackupFileName(now time.Time) string {
 }
 
 func ExtractDatabase(pkg Package, dest string) error {
+	return restoreFiles{syncDir}.extractDatabase(pkg, dest)
+}
+
+func (fs restoreFiles) extractDatabase(pkg Package, dest string) (result error) {
 	if err := validateManifestVersion(pkg.Manifest); err != nil {
 		return err
 	}
@@ -326,41 +331,53 @@ func ExtractDatabase(pkg Package, dest string) error {
 	if err != nil {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore staging file could not be created"}
 	}
-	tmpName := tmp.Name()
+	// Only the main file is ours until we have ruled out pre-existing
+	// siblings. The caller takes ownership only after the directory sync.
+	owned := tmp.Name()
+	defer func() {
+		if result != nil {
+			if err := removeStagingFiles(owned, ""); err != nil {
+				result = errors.Join(result, err)
+			}
+		}
+	}()
 	if err := tmp.Chmod(0o600); err != nil {
 		_ = tmp.Close()
-		_ = os.Remove(tmpName)
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore staging permissions could not be set"}
 	}
 	if _, err := tmp.Write(pkg.Database); err != nil {
 		_ = tmp.Close()
-		_ = os.Remove(tmpName)
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore staging file could not be written"}
 	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
-		_ = os.Remove(tmpName)
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore staging file could not be flushed"}
 	}
 	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpName)
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore staging file could not be closed"}
 	}
-	if err := sqlite.PrepareExtractedBackup(context.Background(), tmpName, pkg.Manifest.SchemaVersion); err != nil {
-		_ = os.Remove(tmpName + "-wal")
-		_ = os.Remove(tmpName + "-shm")
-		_ = os.Remove(tmpName)
+	if err := requireUnusedGroup(owned, false); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpName, dest); err != nil {
-		_ = os.Remove(tmpName + "-wal")
-		_ = os.Remove(tmpName + "-shm")
-		_ = os.Remove(tmpName)
+	// Migration checkpoints and closes the private copy. Discard only
+	// sidecars from this attempt before publishing the standalone file.
+	prepareErr := sqlite.PrepareExtractedBackup(context.Background(), owned, pkg.Manifest.SchemaVersion)
+	if err := removeStagingFiles(owned, "-wal", "-shm", "-journal"); err != nil {
+		return errors.Join(prepareErr, err)
+	}
+	if prepareErr != nil {
+		return prepareErr
+	}
+	if err := requireUnusedGroup(dest, true); err != nil {
+		return err
+	}
+	if err := moveBackupNoReplace(owned, dest); err != nil {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore staging file could not be installed"}
 	}
-	_ = os.Remove(tmpName + "-wal")
-	_ = os.Remove(tmpName + "-shm")
-	_ = syncDir(filepath.Dir(dest))
+	owned = dest
+	if err := fs.syncDir(filepath.Dir(dest)); err != nil {
+		return &domain.Error{Code: domain.ErrUnavailable, Message: "the restore staging directory could not be flushed"}
+	}
 	return nil
 }
 
@@ -374,6 +391,10 @@ func syncDir(dir string) error {
 }
 
 func WriteAtomicFile(path string, data []byte, perm os.FileMode) error {
+	return restoreFiles{syncDir}.writeAtomicFile(path, data, perm)
+}
+
+func (fs restoreFiles) writeAtomicFile(path string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -405,6 +426,5 @@ func WriteAtomicFile(path string, data []byte, perm os.FileMode) error {
 		_ = os.Remove(tmpName)
 		return err
 	}
-	_ = syncDir(filepath.Dir(path))
-	return nil
+	return fs.syncDir(filepath.Dir(path))
 }

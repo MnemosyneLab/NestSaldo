@@ -295,6 +295,73 @@ func TestHistoricalReconciliationMissingQuoteAndScopeReasons(t *testing.T) {
 	}
 }
 
+func TestHistoricalReconciliationInverseIncomeMatchesValuation(t *testing.T) {
+	t.Parallel()
+	for _, rate := range []string{"3", "7.123456789123"} {
+		t.Run(rate, func(t *testing.T) {
+			ctx := t.Context()
+			s, _, owner, now := overviewFixture(t)
+			bank := overviewAccount(t, s, owner, "USD bank", "bank_account", "asset", "balance", "USD", "0")
+			if _, err := s.fixtureSetFXPreference(ctx, "CNY", "USD", "manual"); err != nil {
+				t.Fatal(err)
+			}
+			quote, err := s.AppendManualFXQuote(ctx, "CNY", "USD", rate, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.CaptureSyntheticOrigin(ctx, "UTC"); err != nil {
+				t.Fatal(err)
+			}
+			*now = now.AddDate(0, 0, 1)
+			income := mustMoney(t, "1", "USD")
+			if _, err := s.RecordChange(ctx, domain.MoneyAddedInput{
+				HouseholdID: bank.Account.HouseholdID, AccountID: bank.Account.ID,
+				Amount: income, Reason: domain.ReasonIncome, EffectiveAt: *now,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			*now = now.AddDate(0, 0, 1)
+			value, err := domain.ConvertFXAmount(income.Amount(), "USD", "CNY", quote)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, tc := range []struct{ start, end, want string }{
+				{"2026-08-01", "2026-08-02", value.String()},
+				{"2026-08-02", "2026-08-01", value.Neg().String()},
+			} {
+				result, err := s.HistoricalOverview(ctx, tc.start, tc.end)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantOverviewAmount(t, result.Change.NetWorth, tc.want)
+				rec := assertReconciliation(t, result, tc.want, "0")
+				if rec.Status != "reconciled" || len(rec.Reasons) != 0 || reconciliationBucket(rec, "income") != tc.want {
+					t.Fatalf("income from %s to %s: %+v", tc.start, tc.end, rec)
+				}
+			}
+		})
+	}
+}
+
+func TestHistoricalReconciliationSignedFXAndInvalidEvidence(t *testing.T) {
+	t.Parallel()
+	cell := bridgeCell("-1", "", "USD", "7.123456789123")
+	cell.FX.Operation = "divide"
+	if got, ok := reconciliationConvert(decimal.NewFromInt(-1), cell, "CNY"); !ok || got.String() != "-0.14038128251538315" {
+		t.Fatalf("negative price change: %s, ok=%v", got, ok)
+	}
+	for _, rate := range []string{"0", "-1", "invalid", "100000000", "0.000000000001"} {
+		cell.FX.Value = historicalString(rate)
+		if _, ok := reconciliationConvert(decimal.NewFromInt(1), cell, "CNY"); ok {
+			t.Fatalf("accepted invalid rate or overflowing conversion for %s", rate)
+		}
+	}
+	cell.FX = nil
+	if _, ok := reconciliationConvert(decimal.NewFromInt(1), cell, "CNY"); ok {
+		t.Fatal("accepted missing FX evidence")
+	}
+}
+
 func TestHistoricalReconciliationSQLiteMultiCurrencyTransfer(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

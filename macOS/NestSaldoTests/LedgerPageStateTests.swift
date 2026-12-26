@@ -21,6 +21,103 @@ final class LedgerPageStateTests: XCTestCase {
     }
 
     @MainActor
+    func testReviewPriorityBadgesAndDestructiveConfirmation() {
+        let strings = AppLocalization(.english)
+        let expected: [(String, String, ProductTone)] = [
+            ("p0", "exclamationmark.triangle", .loss), ("p1", "flag", .warning), ("p2", "flag", .neutral)
+        ]
+        for (severity, symbol, tone) in expected {
+            let badge = StatusBadge.reviewPriority(severity, strings: strings)
+            XCTAssertEqual(badge.label, strings.review("priority." + severity))
+            XCTAssertEqual(badge.symbol, symbol)
+            XCTAssertEqual(badge.tone, tone)
+        }
+
+        var sheet = ReviewConfirmationSheet(strings: strings, title: "Confirm", message: "Synthetic") {}
+        XCTAssertEqual(sheet.confirmationShortcut, .defaultAction)
+        sheet.destructive = true
+        XCTAssertNil(sheet.confirmationShortcut)
+    }
+
+    func testReviewHistoryPreservesCursorWhenOnlyEpisode26Matches() throws {
+        func item(_ number: Int, instrument: String) throws -> ReviewEpisodeHistoryPage.Item {
+            try JSONDecoder().decode(ReviewEpisodeHistoryPage.Item.self, from: Data("""
+                {"episodeId":"\(number)","ruleName":"Synthetic","instrumentId":"\(instrument)",
+                 "instrumentName":"Synthetic","firstHitOn":"2026-12-01","triggeredOn":"2026-12-01",
+                 "latestClosedOn":"2026-12-02"}
+                """.utf8))
+        }
+        let first = try ReviewEpisodeHistoryPage(items: (1...25).map { try item($0, instrument: "A") },
+                                                 nextCursor: "next")
+        let second = try ReviewEpisodeHistoryPage(items: [item(26, instrument: "B")], nextCursor: nil)
+        let empty = first.filtered(instrumentID: "B", status: "pending")
+        XCTAssertEqual(empty.items?.count, 0)
+        XCTAssertEqual(empty.nextCursor, "next")
+        let match = second.filtered(instrumentID: "B", status: "pending")
+        XCTAssertEqual(match.items?.map(\.id), ["26"])
+        XCTAssertNil(match.nextCursor)
+        XCTAssertEqual(second.filtered(instrumentID: "B", status: "resolved").items?.count, 0)
+        XCTAssertEqual(first.filtered(instrumentID: nil, status: "all").items?.count, 25)
+    }
+
+    @MainActor
+    func testLedgerDetailIgnoresLateSuccessAndFailureAfterSelectionOrRevisionChanges() async throws {
+        struct Unavailable: Error {}
+        let original = LedgerScreen.DetailQuery(id: "A", revision: 0)
+        let stale = try activityDetail("A", note: "old")
+        for next in [LedgerScreen.DetailQuery(id: "B", revision: 0), .init(id: "A", revision: 1)] {
+            let fresh = try activityDetail(XCTUnwrap(next.id), note: "new")
+            for fails in [false, true] {
+                let probe = LedgerDetailProbe(current: original)
+                let gate = DelayedReadGate<Void>()
+                let pending = Task {
+                    await original.load(probe.binding, current: { probe.current }) { _ in
+                        await gate.wait()
+                        if fails { throw Unavailable() }
+                        return stale
+                    }
+                }
+                await gate.waitUntilStarted()
+                probe.current = next
+                await next.load(probe.binding, current: { probe.current }) { _ in fresh }
+                gate.resolve(())
+                await pending.value
+                let id = fresh.activity.id
+                XCTAssertEqual(probe.read.value(for: id, revision: next.revision)?.activity.note, "new")
+                XCTAssertFalse(probe.read.failed(for: id, revision: next.revision))
+            }
+        }
+    }
+
+    @MainActor
+    func testLedgerDetailChecksCurrentRevisionBeforeTheNextReadStarts() async throws {
+        let first = LedgerScreen.DetailQuery(id: "A", revision: 0)
+        let probe = LedgerDetailProbe(current: first)
+        let next = LedgerScreen.DetailQuery(id: "A", revision: 1)
+        let stale = try activityDetail("A", note: "old")
+        await first.load(probe.binding, current: { probe.current }) { _ in
+            probe.current = next
+            return stale
+        }
+        XCTAssertNil(probe.read.value(for: "A", revision: 0))
+        await next.load(probe.binding, current: { probe.current }) { _ in throw CocoaError(.fileReadUnknown) }
+        XCTAssertTrue(probe.read.failed(for: "A", revision: 1))
+        await first.load(probe.binding, current: { probe.current }) { _ in
+            XCTFail("An obsolete task should not start another read")
+            return stale
+        }
+        XCTAssertTrue(probe.read.failed(for: "A", revision: 1))
+    }
+
+    private func activityDetail(_ id: String, note: String) throws -> LedgerActivityDetail {
+        try JSONDecoder().decode(LedgerActivityDetail.self, from: Data("""
+            {"id":"\(id)","kind":"cash_in","reason":"","effectiveAt":"","effectiveLocalDate":"2026-12-01",
+             "createdAt":"","note":"\(note)","repeatEligible":false,"repeatIneligibleReason":"",
+             "effects":[],"undoEligible":false,"fixEligible":false}
+            """.utf8))
+    }
+
+    @MainActor
     func testReturnCalendarArrowsUseOnlyCurrentCursorBounds() async throws {
         let read = CalendarReadProbe<ReturnAnalysisCalendarBounds>()
         let january = try calendarTask("2025-01")
@@ -35,7 +132,7 @@ final class LedgerPageStateTests: XCTestCase {
         XCTAssertEqual(january.moveTarget(in: read.value, forward: true), february.request.cursor)
 
         read.current = february
-        let late = CalendarReadGate<ReturnAnalysisCalendarBounds>()
+        let late = DelayedReadGate<ReturnAnalysisCalendarBounds>()
         let oldRead = Task {
             await february.load(read.binding, current: { read.current }, operation: late.wait)
         }
@@ -81,7 +178,7 @@ final class LedgerPageStateTests: XCTestCase {
         let summary = CalendarReadProbe<String>()
         grid.current = initial
         summary.current = initial
-        let gate = CalendarReadGate<Void>()
+        let gate = DelayedReadGate<Void>()
         let pendingSummary = Task {
             await initial.load(summary.binding, current: { summary.current }) {
                 await gate.wait()
@@ -112,7 +209,7 @@ final class LedgerPageStateTests: XCTestCase {
         let task = try calendarTask("2025-03")
         let read = CalendarReadProbe<String>()
         read.current = task
-        let gate = CalendarReadGate<String>()
+        let gate = DelayedReadGate<String>()
         let cancelled = Task {
             await task.load(read.binding, current: { read.current }, operation: gate.wait)
         }
@@ -1509,6 +1606,18 @@ final class LedgerPageStateTests: XCTestCase {
 }
 
 @MainActor
+private final class LedgerDetailProbe {
+    var current: LedgerScreen.DetailQuery
+    var read = LedgerScreen.DetailQuery.Read()
+
+    init(current: LedgerScreen.DetailQuery) { self.current = current }
+
+    var binding: Binding<LedgerScreen.DetailQuery.Read> {
+        Binding(get: { self.read }, set: { self.read = $0 })
+    }
+}
+
+@MainActor
 private final class CalendarReadProbe<Value> {
     var current: ReturnCalendarTask?
     var value = ReturnCalendarTask.Read<Value>()
@@ -1519,7 +1628,7 @@ private final class CalendarReadProbe<Value> {
 }
 
 @MainActor
-private final class CalendarReadGate<Value> {
+private final class DelayedReadGate<Value> {
     private let started = AsyncStream<Void>.makeStream()
     private var continuation: CheckedContinuation<Value, Never>?
 

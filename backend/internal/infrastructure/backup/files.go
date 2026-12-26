@@ -11,6 +11,60 @@ import (
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 )
 
+// The restore journal and its database groups are published in the same
+// directory. Each transition must be durable before the next can start.
+type restoreFiles struct {
+	syncDir func(string) error
+}
+
+// Use Lstat so a broken link or directory also occupies the name. Check
+// sidecars before SQLite gets a chance to interpret them as part of a copy.
+func requireUnusedGroup(path string, includeMain bool) error {
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		if suffix == "" && !includeMain {
+			continue
+		}
+		if _, err := os.Lstat(path + suffix); !os.IsNotExist(err) {
+			return &domain.Error{Code: domain.ErrConflict, Message: "a restore database path is already in use"}
+		}
+	}
+	return nil
+}
+
+// movableGroup checks every reserved path before the first rename. Leaving
+// an unsupported sibling behind would block both installation and rollback.
+func movableGroup(path string) ([]string, error) {
+	var suffixes []string
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		info, err := os.Lstat(path + suffix)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || suffix == "-journal" || !info.Mode().IsRegular() {
+			return nil, &domain.Error{Code: domain.ErrConflict, Message: "the database file group cannot be moved safely"}
+		}
+		suffixes = append(suffixes, suffix)
+	}
+	return suffixes, nil
+}
+
+func removeStagingGroup(path string) error {
+	return removeStagingFiles(path, "", "-wal", "-shm")
+}
+
+func removeStagingFiles(path string, suffixes ...string) error {
+	for _, suffix := range suffixes {
+		info, err := os.Lstat(path + suffix)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() || os.Remove(path+suffix) != nil {
+			return &domain.Error{Code: domain.ErrUnavailable, Message: "restore staging files could not be removed"}
+		}
+	}
+	return nil
+}
+
 func sidecarPaths(mainPath string) (wal, shm string) {
 	return mainPath + "-wal", mainPath + "-shm"
 }
@@ -36,19 +90,30 @@ type renameFile func(string, string) error
 // as one group. dest must not already have a main file or sidecars. A sidecar
 // failure rolls back files already moved.
 func MoveFileGroup(src, dest string) error {
-	return moveFileGroup(src, dest, os.Rename)
+	return restoreFiles{syncDir}.moveGroup(src, dest)
+}
+
+func (fs restoreFiles) moveGroup(src, dest string) error {
+	if err := moveFileGroup(src, dest, os.Rename); err != nil {
+		return err
+	}
+	if err := fs.syncDir(filepath.Dir(dest)); err != nil {
+		// The renames have already happened. Leave reconciliation to the
+		// journal instead of undoing an indeterminate durable state.
+		return &domain.Error{Code: domain.ErrBackupRestoreSwapFailed, Message: "the restore directory could not be flushed"}
+	}
+	return nil
 }
 
 func moveFileGroup(src, dest string, rename renameFile) error {
-	if GroupExists(dest) {
-		return &domain.Error{Code: domain.ErrConflict, Message: "destination database already exists"}
+	if err := requireUnusedGroup(dest, true); err != nil {
+		return err
 	}
-	srcWAL, srcSHM := sidecarPaths(src)
-	destWAL, destSHM := sidecarPaths(dest)
-	hasMain := fileExists(src)
-	hasWAL := fileExists(srcWAL)
-	hasSHM := fileExists(srcSHM)
-	if !hasMain && !hasWAL && !hasSHM {
+	suffixes, err := movableGroup(src)
+	if err != nil {
+		return err
+	}
+	if len(suffixes) == 0 {
 		return &domain.Error{Code: domain.ErrNotFound, Message: "database file group is missing"}
 	}
 	var done []moveStep
@@ -61,26 +126,13 @@ func moveFileGroup(src, dest string, rename renameFile) error {
 		done = nil
 		return nil
 	}
-	moveOne := func(from, to string, present bool) error {
-		if !present {
-			return nil
+	for _, suffix := range suffixes {
+		step := moveStep{from: src + suffix, to: dest + suffix}
+		if err := rename(step.from, step.to); err != nil {
+			return moveFailure(rollback)
 		}
-		if err := rename(from, to); err != nil {
-			return err
-		}
-		done = append(done, moveStep{from: from, to: to})
-		return nil
+		done = append(done, step)
 	}
-	if err := moveOne(src, dest, hasMain); err != nil {
-		return moveFailure(rollback)
-	}
-	if err := moveOne(srcWAL, destWAL, hasWAL); err != nil {
-		return moveFailure(rollback)
-	}
-	if err := moveOne(srcSHM, destSHM, hasSHM); err != nil {
-		return moveFailure(rollback)
-	}
-	_ = syncDir(filepath.Dir(dest))
 	return nil
 }
 
@@ -151,6 +203,8 @@ func UniqueFailedRestoreName(liveDBPath string, now time.Time) (string, error) {
 	return uniqueGroupName(liveDBPath, now, "failed-restore")
 }
 
+// StagingName is the fixed path in legacy journals. New installs use a
+// unique suffix, but an interrupted older restore still owns its group.
 func StagingName(liveDBPath string) string {
 	return filepath.Base(liveDBPath) + ".restore-staging"
 }

@@ -4,7 +4,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
+	"time"
+
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/infrastructure/sqlite"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/settings"
 
 	"github.com/google/uuid"
 )
@@ -98,6 +103,71 @@ func TestCommitPlanReplaysReceiptAfterPlanFileIsPruned(t *testing.T) {
 		ledgerActivityID(t, recovered["result"].(map[string]any)) != ledgerActivityID(t, receipt["result"].(map[string]any)) ||
 		ledgerActivityCount(t, fx.app) != 1 {
 		t.Fatalf("durable batch receipt recovered under the wrong family or reposted: %v", recovered)
+	}
+}
+
+// Unlike batches and reconciliation, these families need either a stored
+// plan or a completed outer receipt. An unavailable outcome must not repost.
+func TestCommitPlanPrunedCorrectionAndProductRecovery(t *testing.T) {
+	for _, kind := range []string{"correction", "product_operation", "product_terms", "product_valuation"} {
+		t.Run(kind, func(t *testing.T) {
+			fx, db, _ := newPersistentProductFixture(t, func() time.Time {
+				return time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
+			})
+			c := ledgerSession(t, fx)
+			var plan map[string]any
+			switch kind {
+			case "correction":
+				original := ledgerPreview(t, c, incomeRequest(fx.checking, "10"))
+				posted := ledgerCommit(t, c, uuid.NewString(), original["planId"].(string))
+				plan = correctionPreview(t, c, map[string]any{"action": "undo", "activityId": ledgerActivityID(t, posted)})
+			case "product_operation":
+				plan = productPlanHTTP(t, c, productExistingInput(fx.brokerage))
+			case "product_terms":
+				id, _ := productDataSeed(t, fx, c, "term_deposit")
+				plan = productDataPreviewHTTP(t, c, "preview_product_terms", productTermsInput(id, 1, "term_deposit"))
+			case "product_valuation":
+				id, _ := productDataSeed(t, fx, c, "locked_product")
+				plan = productDataPreviewHTTP(t, c, "preview_product_valuation", ProductValuationInput{ProductID: id, Amount: "1100"})
+			}
+
+			planID, opID := plan["planId"].(string), uuid.NewString()
+			args := func(id string) map[string]any {
+				return map[string]any{"operationId": id, "input": map[string]any{"planId": planID}}
+			}
+			receipt := commitPlanData(t, c, args(opID))
+			repo := sqlite.NewConfigurationRepository(db)
+			if _, err := repo.PruneMCPState(time.Now().Add(2*time.Hour), mcpKeepNewestOperations); err != nil {
+				t.Fatal(err)
+			}
+			if _, found, err := repo.LoadConfiguration(settings.MCPPlanKeyPrefix + planID); err != nil || found {
+				t.Fatalf("plan was not pruned: found=%v err=%v", found, err)
+			}
+			// This fixture has one SQLite connection. Count all writes, since
+			// terms and valuation changes do not add a ledger activity.
+			writes := func() int64 {
+				t.Helper()
+				var n int64
+				if err := db.SQL.QueryRow("SELECT total_changes()").Scan(&n); err != nil {
+					t.Fatal(err)
+				}
+				return n
+			}
+			before := writes()
+			if replay := commitPlanData(t, c, args(opID)); !reflect.DeepEqual(replay, receipt) {
+				t.Fatal("retry did not return the original completed receipt")
+			}
+			if code := ledgerErrorCode(t, c, "commit_plan", args(uuid.NewString())); code != "operation_outcome_unknown" || writes() != before {
+				t.Fatalf("retry with a new ID: code=%q writes=%d", code, writes()-before)
+			}
+			if err := repo.DeleteConfiguration(settings.MCPOperationKeyPrefix + opID); err != nil {
+				t.Fatal(err)
+			}
+			before = writes()
+			if code := ledgerErrorCode(t, c, "commit_plan", args(opID)); code != "operation_outcome_unknown" || writes() != before {
+				t.Fatalf("retry without either record: code=%q writes=%d", code, writes()-before)
+			}
+		})
 	}
 }
 

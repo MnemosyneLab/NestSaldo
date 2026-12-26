@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
@@ -66,13 +67,17 @@ func StatusPath(liveDBPath string) string {
 }
 
 func WriteJournal(liveDBPath string, journal Journal) error {
+	return restoreFiles{syncDir}.writeJournal(liveDBPath, journal)
+}
+
+func (fs restoreFiles) writeJournal(liveDBPath string, journal Journal) error {
 	journal.FormatVersion = FormatVersion
 	data, err := jsoncodec.MarshalIndent(journal, "", "  ")
 	if err != nil {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore journal could not be encoded"}
 	}
 	data = append(data, '\n')
-	if err := WriteAtomicFile(JournalPath(liveDBPath), data, 0o600); err != nil {
+	if err := fs.writeAtomicFile(JournalPath(liveDBPath), data, 0o600); err != nil {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore journal could not be written"}
 	}
 	return nil
@@ -97,6 +102,9 @@ func RemoveJournal(liveDBPath string) error {
 	err := os.Remove(JournalPath(liveDBPath))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore journal could not be removed"}
+	}
+	if err == nil && syncDir(filepath.Dir(liveDBPath)) != nil {
+		return &domain.Error{Code: domain.ErrUnavailable, Message: "restore journal removal could not be flushed"}
 	}
 	return nil
 }
@@ -147,6 +155,13 @@ func ReconcileOnStartup(liveDBPath string, store *settings.Store) error {
 // the exact plan they checked instead of having it read again.
 func ReconcileJournalOnStartup(liveDBPath string, store *settings.Store, journal Journal) error {
 	dir := filepath.Dir(liveDBPath)
+	if name := journal.StagingName; name != "" {
+		legacy := StagingName(liveDBPath)
+		if filepath.Base(name) != name || (name != legacy && !strings.HasPrefix(name, legacy+"-")) ||
+			strings.EqualFold(name, journal.SafetyName) || strings.EqualFold(name, journal.FailedName) {
+			return recoveryBlocked("restore staging path is invalid")
+		}
+	}
 	safety := filepath.Join(dir, journal.SafetyName)
 	liveExists := GroupExists(liveDBPath)
 	safetyExists := journal.SafetyName != "" && GroupExists(safety)
@@ -346,10 +361,8 @@ func resumeFileGroupMove(src, dest string) error {
 func finishRecovery(liveDBPath string, journal Journal) error {
 	if journal.StagingName != "" {
 		staging := filepath.Join(filepath.Dir(liveDBPath), journal.StagingName)
-		for _, suffix := range []string{"", "-wal", "-shm"} {
-			if err := os.Remove(staging + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return &domain.Error{Code: domain.ErrUnavailable, Message: "restore staging files could not be removed"}
-			}
+		if err := removeStagingGroup(staging); err != nil {
+			return err
 		}
 	}
 	return RemoveJournal(liveDBPath)

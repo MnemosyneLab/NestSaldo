@@ -21,9 +21,22 @@ struct LedgerScreen: View {
     let openInstrument: (String) -> Void
     let selectActivity: (String) -> Void
 
-    private struct DetailQuery: Equatable {
+    struct DetailQuery: Equatable {
+        typealias Read = KeyedRead<String, Int, LedgerActivityDetail>
+
         let id: String?
         let revision: Int
+
+        @MainActor
+        func load(_ read: Binding<Read>, current: () -> Self,
+                  fetch: (String) async throws -> LedgerActivityDetail) async {
+            guard !Task.isCancelled, self == current() else { return }
+            guard let id else { read.wrappedValue = Read(); return }
+            let ticket = read.wrappedValue.begin(id, revision: revision, retainingValue: false)
+            let result = try? await fetch(id)
+            guard !Task.isCancelled, self == current() else { return }
+            read.wrappedValue.finish(ticket, value: result?.activity.id == id ? result : nil)
+        }
     }
 
     private struct Editor: Identifiable {
@@ -50,8 +63,7 @@ struct LedgerScreen: View {
     @Environment(\.colorScheme) private var scheme
     @State private var pages = LedgerPageState()
     @State private var revision = 0
-    @State private var detail: LedgerActivityDetail?
-    @State private var detailFailed = false
+    @State private var detail = DetailQuery.Read()
     @State private var detailRevision = 0
     @State private var editor: Editor?
     @State private var posting: LedgerPostingRequest?
@@ -79,7 +91,6 @@ struct LedgerScreen: View {
     private var filter: LedgerFilter { navigation.filter(in: ledgerTimeZone) }
     private var query: LedgerPageState.Query { .init(filter: filter, revision: revision) }
     private var detailQuery: DetailQuery { DetailQuery(id: navigation.selection, revision: detailRevision) }
-    private var selectedDetail: LedgerActivityDetail? { detail?.activity.id == navigation.selection ? detail : nil }
 
     var body: some View {
         Group {
@@ -91,7 +102,11 @@ struct LedgerScreen: View {
                 }
                 .mainPageColumn(inset: 0)
                 .task(id: query) { [query] in await load(paths, query: query) }
-                .task(id: detailQuery) { await loadDetail(paths, query: detailQuery) }
+                .task(id: detailQuery) { [detailQuery] in
+                    await detailQuery.load($detail, current: { self.detailQuery }) { id in
+                        try await LedgerClient.detail(paths, id: id)
+                    }
+                }
                 .onChange(of: navigation.scrollRequest) { _, request in
                     guard let target = request.anchor else { return }
                     if case let .ready(rows) = pages.phase(for: query),
@@ -559,7 +574,8 @@ struct LedgerScreen: View {
         VStack(spacing: 0) {
             // A deep link can finish loading detail before the account directory.
             // Wait for it so liability balances never briefly show as amounts owed.
-            if let selection = selectedDetail, optionsRevision == revision {
+            if let id = navigation.selection, let selection = detail.value(for: id, revision: detailRevision),
+               optionsRevision == revision {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) { activityDetail(selection) }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -570,7 +586,7 @@ struct LedgerScreen: View {
 #if DEBUG
                 .task(id: selection.activity.id) { await QAWindowCapture.captureIfRequested(suffix: "ledger-detail") }
 #endif
-            } else if detailFailed || (navigation.selection != nil && accountContextFailed) {
+            } else if let id = navigation.selection, detail.failed(for: id, revision: detailRevision) || accountContextFailed {
                 ProductStateView(title: strings.ledger("failed"), symbol: "exclamationmark.triangle",
                                  detail: strings.ledger("failed.detail")) {
                     Button(strings.text(.retry)) {
@@ -892,20 +908,6 @@ struct LedgerScreen: View {
                     navigation.requestScroll(to: id, filter: query.filter)
                 }
             }
-        }
-    }
-
-    private func loadDetail(_ paths: LedgerPaths, query: DetailQuery) async {
-        detailFailed = false
-        guard let id = query.id else { detail = nil; return }
-        do {
-            let value = try await LedgerClient.detail(paths, id: id)
-            guard !Task.isCancelled, id == navigation.selection else { return }
-            detail = value
-        } catch {
-            guard !Task.isCancelled else { return }
-            detail = nil
-            detailFailed = true
         }
     }
 

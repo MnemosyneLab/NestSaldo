@@ -1,5 +1,13 @@
 import SwiftUI
 
+extension StatusBadge {
+    static func reviewPriority(_ severity: String, strings: AppLocalization) -> Self {
+        Self(label: strings.review("priority." + severity),
+             symbol: severity == "p0" ? "exclamationmark.triangle" : "flag",
+             tone: severity == "p0" ? .loss : severity == "p1" ? .warning : .neutral)
+    }
+}
+
 enum ReviewSheetRoute: String, CaseIterable, Identifiable {
     case rules, historyTitle, ignoredList
     var id: Self { self }
@@ -225,10 +233,7 @@ struct ChecksReview: View {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(rule.name).font(.headline)
                             Spacer(minLength: 6)
-                            StatusBadge(label: strings.review("priority." + rule.severity),
-                                        symbol: rule.severity == "p0" ? "exclamationmark.triangle" : "flag",
-                                        tone: rule.severity == "p0" ? .loss : rule.severity == "p1" ? .warning : .neutral)
-                                .font(.caption)
+                            StatusBadge.reviewPriority(rule.severity, strings: strings).font(.caption)
                         }
                         LabeledContent(strings.review("handling"), value: strings.review("status." + rule.status))
                         ReviewWindowDetails(value: rule.window, strings: strings)

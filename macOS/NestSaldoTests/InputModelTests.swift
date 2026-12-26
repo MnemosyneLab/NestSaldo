@@ -536,6 +536,75 @@ extension InputModelTests {
         XCTAssertNil(ChartDateIndex<String>([]).nearest(to: gap))
     }
 
+    @MainActor
+    func testLedgerRevisionPollTracksMarketCommitsWithoutAnMCPListenerAndExternalWrites() async throws {
+        let paths = try maintenanceTestPaths()
+        let observer = ExternalMCPChanges.LedgerRevisionObserver()
+        observer.select(paths)
+        var revision: UInt64 = 0
+        var reads = 0
+        let read: @MainActor (LedgerPaths) async throws -> UInt64 = { requested in
+            XCTAssertEqual(requested, paths)
+            reads += 1
+            return revision
+        }
+
+        let initial = await observer.poll(paths, read: read)
+        XCTAssertNil(initial)
+        // A market job committed a batch before cancellation while the listener was off.
+        revision += 1
+        let market = await observer.poll(paths, read: read)
+        XCTAssertEqual(market?.paths, paths)
+        XCTAssertEqual(market?.revision, 1)
+        XCTAssertEqual(market?.scope, .all)
+        observer.select(paths)
+        let unchanged = await observer.poll(paths, read: read)
+        XCTAssertNil(unchanged)
+
+        // With MCP enabled an external write advances the same counter.
+        revision += 1
+        let failed = await observer.poll(paths) { _ in throw LedgerFailure.invalidResponse }
+        XCTAssertNil(failed)
+        let external = await observer.poll(paths, read: read)
+        XCTAssertEqual(external?.revision, 2)
+        XCTAssertEqual(external?.scope, .all)
+        let repeated = await observer.poll(paths, read: read)
+        XCTAssertNil(repeated)
+        XCTAssertEqual(reads, 5)
+    }
+
+    @MainActor
+    func testLedgerRevisionPollRejectsLateAndCancelledReadsAndRetainsFirstChange() async throws {
+        let paths = try maintenanceTestPaths()
+        let other = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/other.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/other.json"
+        ]))
+        let observer = ExternalMCPChanges.LedgerRevisionObserver()
+        observer.select(paths)
+        let first = await observer.poll(paths) { _ in 1 }
+        XCTAssertEqual(first?.revision, 1)
+        let stale = await observer.poll(paths) { _ in
+            observer.select(other)
+            return 2
+        }
+        XCTAssertNil(stale)
+        let next = await observer.poll(other) { _ in 1 }
+        XCTAssertEqual(next?.paths, other)
+        XCTAssertEqual(next?.revision, 1)
+
+        var pending: CheckedContinuation<UInt64, Never>?
+        let read = Task {
+            await observer.poll(other) { _ in await withCheckedContinuation { pending = $0 } }
+        }
+        await waitForMaintenance { pending != nil }
+        read.cancel()
+        try XCTUnwrap(pending).resume(returning: 2)
+        let cancelled = await read.value
+        XCTAssertNil(cancelled)
+        let resumed = await observer.poll(other) { _ in 2 }
+        XCTAssertEqual(resumed?.revision, 2)
+    }
+
     func testReportArchiveRefreshesOnFirstSuccessfulPollAndRevisionChanges() throws {
         let paths = try XCTUnwrap(LedgerPaths(environment: [
             "NESTSALDO_DATABASE_PATH": "/synthetic/a.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/a.json"

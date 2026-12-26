@@ -27,7 +27,7 @@ type ConfigurationRepository interface {
 const DurableSettingsKey = "settings"
 
 // MCPConnectionKey holds the active listener identity and authorization.
-// Backups retain the row, but restoring onto a host requires fresh consent.
+// New backups exclude the row. Restore also removes it from older archives' installed copies.
 const MCPConnectionKey = "mcp.connection"
 
 // MCPOperationKeyPrefix namespaces MCP operation receipts in app_configuration.
@@ -189,9 +189,10 @@ func (s *Store) Attach(repository ConfigurationRepository) error {
 		}
 	}
 	s.repository = repository
-	if status == LoadStatusIncompatible {
+	if status != LoadStatusMissing && status != LoadStatusClean {
 		return nil
 	}
+	// Rebuild missing files and strip durable fields from clean legacy files.
 	// Losing optional presentation preferences must not make durable data unusable.
 	if err := s.writeFile(value); err != nil {
 		slog.Warn("could not rebuild presentation preferences")

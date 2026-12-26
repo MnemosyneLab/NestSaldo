@@ -434,7 +434,11 @@ func financialContextEnvelope(next http.Handler, registered ...map[string]bool) 
 		if r.Method == http.MethodPost {
 			raw, err := io.ReadAll(r.Body)
 			if err != nil {
-				http.Error(w, "request body exceeds limit", http.StatusRequestEntityTooLarge)
+				if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+					http.Error(w, "request body exceeds limit", http.StatusRequestEntityTooLarge)
+				} else {
+					http.Error(w, "could not read request body", http.StatusBadRequest)
+				}
 				return
 			}
 			r.Body.Close()

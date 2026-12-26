@@ -122,6 +122,43 @@ final class OverviewTests: XCTestCase {
     }
 
     @MainActor
+    func testOverviewRefreshRetriesFailedAndEmptyPagesAndReadsOneSummaryWhenLoaded() async throws {
+        let paths = try XCTUnwrap(LedgerPaths(environment: [
+            "NESTSALDO_DATABASE_PATH": "/synthetic/overview.sqlite", "NESTSALDO_SETTINGS_PATH": "/synthetic/overview.json"
+        ]))
+        let empty = try overviewFixture(accountCount: 0)
+        let loaded = try overviewFixture()
+        let trend = try trendFixture("2026-11-04", change: "20")
+        var overviewReads = 0
+        var summaryReads = 0
+        let navigation = OverviewNavigation(readOverview: { _ in
+            overviewReads += 1
+            switch overviewReads {
+            case 1: throw LedgerFailure.invalidResponse
+            case 2: return empty
+            default: return loaded
+            }
+        }, readTrend: { _, _, _, _ in trend }, readOperating: { _ in
+            summaryReads += 1
+            return .init(upcoming: .init(attention: 0, dataChecks: 0, scheduled: 0, completeness: "complete",
+                                         windowStartOn: "2026-12-01", windowEndOn: "2026-12-31"))
+        })
+
+        await navigation.load(paths)?.value
+        guard case .failed = navigation.state else { return XCTFail("Expected the initial failure") }
+        await navigation.refresh(paths)?.value
+        guard case .empty = navigation.state else { return XCTFail("Expected an empty ledger") }
+        await navigation.refresh(paths)?.value
+        guard case .loaded = navigation.state else { return XCTFail("Expected the dashboard") }
+        XCTAssertNil(navigation.operatingRead)
+        await navigation.refresh(paths)?.value
+        await navigation.operatingRead?.value
+        XCTAssertEqual(overviewReads, 4)
+        XCTAssertEqual(summaryReads, 1)
+        XCTAssertEqual(navigation.operating?.upcoming.isClear, true)
+    }
+
+    @MainActor
     func testOverviewTrendRejectsLateResponsesAndRetriesCurrentRange() async throws {
         let ledger = try XCTUnwrap(LedgerPaths(environment: [
             "NESTSALDO_DATABASE_PATH": "/tmp/overview-trend-test.sqlite3",
@@ -282,9 +319,9 @@ final class OverviewTests: XCTestCase {
         return #"{"assets":\#(value),"liabilities":\#(value),"netWorth":\#(value)}"#
     }
 
-    private func overviewFixture(presets: String = "[]") throws -> Overview {
+    private func overviewFixture(accountCount: Int = 1, presets: String = "[]") throws -> Overview {
         let json = #"""
-        {"accountCount":1,"currency":"CNY","complete":true,"displayValuation":\#(displayValuation),
+        {"accountCount":\#(accountCount),"currency":"CNY","complete":true,"displayValuation":\#(displayValuation),
          "assetComposition":{"positive":"100","negative":"0","missingCount":0,"zeroCount":0,"paths":[]},
          "missingInputs":[],"assetsByType":[],"liabilitiesByType":[],"byInstitution":[],"byAccountType":[],"byMember":[],"byGroup":[],
          "trendPresets":\#(presets)}

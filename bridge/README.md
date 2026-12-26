@@ -49,8 +49,9 @@ zone and default civil date. The empty handle can complete onboarding or inspect
 discard and confirm a native recovery preview. Invalid files return an error.
 
 `nestsaldo_complete_onboarding` takes a UTF-8 JSON request with a household name, base
-currency and ordered member names. It rejects unknown fields. An omitted history start date uses the
-current day in the ledger time zone. The operation creates the initial history
+currency and ordered member names. Optional `timezone` defaults to the resolved
+startup zone. Optional `historyStartDate` (YYYY-MM-DD) defaults to the current
+day in that zone. Unknown fields are rejected. The operation creates the initial history
 and directory records together with the household. After creating or restoring,
 close the session and call `nestsaldo_open_startup` again. Portfolio and regular
 management operations return `onboarding_required` on the empty setup handle and
@@ -196,14 +197,18 @@ Reference periods are checked independently.
 
 Policy `household-closed-days/6` preserves price and currency movements
 when both legs of a position transfer are in scope. Returns with missing
-exchange rates for associated income or fees have partial coverage. Reports
-saved under an earlier policy are marked for verification. Their stored
+exchange rates for associated income or fees have partial coverage.
+
+Policy `household-closed-days/7` converts each payment at its own effective
+time and sums the converted values within each day, component and return
+category before rounding to four decimal places. Reports saved under an
+earlier policy are marked for verification. Their stored
 values remain available, and analysis differences require matching policies.
 
 Reference values come from the ledger at generation time and are saved
 with that version. No prior report needs to exist. A backfill that changes
 only a reference can produce a new version. The version comparison endpoint
-can compare compatible balance sheets across policies 2 through 6.
+can compare compatible balance sheets across policies 2 through 7.
 
 A pending row and its latest detail have `stale: true`. The optional
 `staleReason` is `activity`, `valuation`, `price`, `fx` or `multiple` when the

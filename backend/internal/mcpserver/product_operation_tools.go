@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"path/filepath"
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
@@ -105,7 +104,7 @@ func (s *Service) previewProductOperation(ctx context.Context, in ProductOperati
 		return nil, err
 	}
 	plan := productOperationPlan{Type: "product_operation", ID: domain.NewProductOperationID().String(), Command: normalized, ReviewedStateHash: preview.ReviewedStateHash, Version: version, ExpiresAt: time.Now().UTC().Add(planLifetime)}
-	if err := s.writePrivate(filepath.Join(s.dir, "plans", plan.ID+".json"), plan); err != nil {
+	if err := s.savePreviewPlan(ctx, plan.ID, plan); err != nil {
 		return nil, err
 	}
 	return ProductOperationPlanPreview{PlanID: plan.ID, ExpiresAt: plan.ExpiresAt.Format(time.RFC3339Nano), Preview: liquidity.FromProductOperationPreview(preview)}, nil

@@ -314,8 +314,7 @@ func (s *Store) Load() (Settings, error) {
 }
 
 // LoadWithStatus returns safe settings plus the provenance of those settings.
-// Callers that persist automatically must not replace the source file when
-// the schema is incompatible; an explicit settings Save or Reset may do so.
+// Only an explicit Save or Reset may replace recovered or incompatible files.
 func (s *Store) LoadWithStatus() (Settings, LoadStatus, error) {
 	if s == nil {
 		return Default(), LoadStatusRecovered, errors.New("settings store is missing")
@@ -337,7 +336,7 @@ func (s *Store) loadCombined() (Settings, LoadStatus, error) {
 	if !found {
 		return value, status, errors.New("application settings are missing")
 	}
-	if status != LoadStatusIncompatible && (err != nil || status != LoadStatusClean) {
+	if status == LoadStatusMissing {
 		if writeErr := s.writeFile(value); writeErr == nil {
 			status = LoadStatusClean
 		}
@@ -365,14 +364,15 @@ func (s *Store) loadFile() (Settings, LoadStatus, error) {
 		// Settings are presentation-only. A malformed file must not strand the
 		// frontend in its startup loading state; use safe defaults while keeping
 		// the original file untouched until an explicit save/reset.
-		slog.Warn("settings file is malformed; using defaults", "path", s.Path, "error", err)
+		// Decoder errors can include excerpts from legacy files containing secrets.
+		slog.Warn("settings file is malformed; using defaults")
 		return defaults, LoadStatusRecovered, nil
 	}
 	if loaded.SchemaVersion != CurrentSchemaVersion {
 		// A different schema version changes what the fields mean, so no
 		// individual field can be trusted; fall back to full defaults while
 		// keeping the original file untouched until an explicit save/reset.
-		slog.Warn("settings file uses an unsupported schema; using defaults", "path", s.Path, "schema_version", loaded.SchemaVersion)
+		slog.Warn("settings file uses an unsupported schema; using defaults", "schema_version", loaded.SchemaVersion)
 		return defaults, LoadStatusIncompatible, nil
 	}
 	repaired := salvage(loaded, defaults)
