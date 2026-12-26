@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
-	"github.com/shopspring/decimal"
 )
 
 func (s *Service) InstrumentQuoteSeries(ctx context.Context, id domain.InstrumentID, trendRange domain.TrendRange, sourceFilter domain.QuoteSourceFilter) (domain.QuoteSeries, error) {
@@ -100,7 +99,7 @@ func fxRateInDirection(quote domain.FXQuote, base, quoteCurrency domain.Currency
 		return quote.Rate.Canonical(), nil
 	}
 	if quote.BaseCurrency == quoteCurrency && quote.QuoteCurrency == base {
-		inverted, err := domain.NewFxRate(decimal.NewFromInt(1).Div(quote.Rate.Decimal()).RoundBank(12))
+		inverted, err := domain.InvertFxRateHalfEven(quote.Rate)
 		if err != nil {
 			return "", err
 		}

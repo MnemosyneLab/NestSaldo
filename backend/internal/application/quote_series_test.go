@@ -152,6 +152,16 @@ func TestFXQuoteSeriesInvertsStoredOrientation(t *testing.T) {
 	}
 }
 
+func TestFXQuoteSeriesRoundsReciprocalHalfEven(t *testing.T) {
+	t.Parallel()
+	// Dividing to 16 places first would turn this into a false midpoint.
+	quote := displayTestQuote(t, "USD", "CNY", "7.19553")
+	points := fxSeriesObservations([]domain.FXQuote{quote}, "CNY", "USD")
+	if len(points) != 1 || points[0].Value != "0.138975169307" || points[0].ID != quote.ID.String() {
+		t.Fatalf("inverse observations: %+v", points)
+	}
+}
+
 func TestFXQuoteSeriesRejectsSameCurrency(t *testing.T) {
 	t.Parallel()
 	service, ctx, _, _ := newOnboardedService(t, "fx-series-same", []string{"Owner"})
