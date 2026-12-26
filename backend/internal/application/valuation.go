@@ -411,6 +411,23 @@ func (v *ValuationService) valueAccount(snapshot domain.PortfolioSnapshot, recor
 	return valuedAccount{model: model, baseExact: baseTotal, hasBase: hasBase, componentMissing: componentMissing}, nil
 }
 
+// currentHoldingQuote keeps valuation and gains on the same price. A converted
+// metal price needs eligible FX even to express its native value. Return the
+// missing preference separately so valuation can identify the affected pair.
+func (v *ValuationService) currentHoldingQuote(snapshot domain.PortfolioSnapshot, instrument domain.Instrument) (*domain.InstrumentQuote, *domain.FXPreference) {
+	quote := selectInstrumentQuote(instrument, snapshot.InstrumentQuotes)
+	if convertedMetalRequiresFX(instrument, quote) {
+		preference := findFXPreference(snapshot.FXPreferences, "USD", instrument.QuoteCurrency)
+		if preference == nil {
+			preference = &domain.FXPreference{HouseholdID: snapshot.Household.ID, SourceKind: domain.QuoteSourceProvider}
+		}
+		if selectFXQuote(*preference, snapshot.FXQuotes, "USD", instrument.QuoteCurrency, v.providerKey(), nil) == nil {
+			return nil, preference
+		}
+	}
+	return quote, nil
+}
+
 func (v *ValuationService) valueHolding(snapshot domain.PortfolioSnapshot, accountID domain.AccountID, holding domain.Holding, instrument domain.Instrument) (domain.ValuationComponent, []domain.MissingInputView, error) {
 	id := instrument.ID
 	name, symbol := instrumentIdentity(instrument)
@@ -441,14 +458,9 @@ func (v *ValuationService) valueHolding(snapshot domain.PortfolioSnapshot, accou
 		quote = selection.quote
 		historyCoverageComplete = selection.coverageComplete
 	} else {
-		quote = selectInstrumentQuote(instrument, snapshot.InstrumentQuotes)
-	}
-	if !v.historical && convertedMetalRequiresFX(instrument, quote) {
-		preference := findFXPreference(snapshot.FXPreferences, "USD", instrument.QuoteCurrency)
-		if preference == nil {
-			preference = &domain.FXPreference{HouseholdID: snapshot.Household.ID, SourceKind: domain.QuoteSourceProvider}
-		}
-		if selectFXQuote(*preference, snapshot.FXQuotes, "USD", instrument.QuoteCurrency, v.providerKey(), nil) == nil {
+		var preference *domain.FXPreference
+		quote, preference = v.currentHoldingQuote(snapshot, instrument)
+		if preference != nil {
 			return domain.ValuationComponent{AccountID: accountID, HoldingID: &holding.ID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, InstrumentProviderSymbol: providerSymbol, PreferenceObservationID: instrument.PreferenceObservationID, NativeCurrency: instrument.QuoteCurrency, Available: false}, []domain.MissingInputView{{Kind: domain.MissingFXRate, AccountID: accountID, InstrumentID: &id, InstrumentName: name, InstrumentShortName: instrument.ShortName, InstrumentSymbol: symbol, InstrumentProviderSymbol: providerSymbol, QuoteSource: preference.SourceKind, BaseCurrency: "USD", QuoteCurrency: instrument.QuoteCurrency}}, nil
 		}
 	}

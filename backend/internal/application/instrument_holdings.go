@@ -65,8 +65,8 @@ func (g *GainService) instrumentHoldingsFrom(ctx context.Context, inputs domain.
 		if err != nil {
 			return nil, nil, err
 		}
-		// Available also includes base-currency decomposition. Native values remain
-		// valid when FX is missing; only their individual pointers determine availability.
+		// Missing base-currency FX alone leaves native values valid. FX required
+		// for the price itself is different, so check each native amount directly.
 		amounts := domain.HoldingAmounts{Quantity: gain.Quantity, TotalCost: gain.TotalCost, CurrentValue: gain.CurrentValue, UnrealizedGain: gain.UnrealizedGain, CostMissingReason: gain.CostMissingReason}
 		if amounts.CurrentValue == nil {
 			amounts.ValueMissingReason = gain.MissingReason

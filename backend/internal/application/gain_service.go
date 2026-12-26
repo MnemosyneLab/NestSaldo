@@ -699,7 +699,12 @@ func (g *GainService) holdingGain(ctx context.Context, snapshot domain.Portfolio
 		exact.UnrealizedBase = new(big.Rat)
 		return view, nil
 	}
-	quote := selectInstrumentQuote(instrument, snapshot.InstrumentQuotes)
+	quote, missingFX := g.valuation.currentHoldingQuote(snapshot, instrument)
+	if missingFX != nil {
+		view.Available = false
+		view.MissingReason = "current foreign-exchange rate is unavailable"
+		return view, nil
+	}
 	if quote == nil {
 		view.Available = false
 		view.MissingReason = "current instrument price is unavailable"
@@ -741,7 +746,7 @@ func (g *GainService) holdingGain(ctx context.Context, snapshot domain.Portfolio
 	if !costKnown {
 		return view, nil
 	}
-	decomposition, decompositionErr := g.decomposeHolding(ctx, snapshot, holding, instrument, result, replay, fxQuotes, origin)
+	decomposition, decompositionErr := g.decomposeHolding(ctx, snapshot, holding, instrument, exact, replay, fxQuotes, origin)
 	if decompositionErr != nil {
 		return domain.HoldingGainView{}, decompositionErr
 	}
@@ -769,7 +774,7 @@ type holdingDecomposition struct {
 	CurrencyMovement               domain.SignedMoneyView
 }
 
-func (g *GainService) decomposeHolding(ctx context.Context, snapshot domain.PortfolioSnapshot, holding domain.Holding, instrument domain.Instrument, replayResult domain.CostBasisResult, replay *costBasisReplayContext, fxQuotes []domain.FXQuote, origin *domain.HistoryOrigin) (holdingDecomposition, error) {
+func (g *GainService) decomposeHolding(ctx context.Context, snapshot domain.PortfolioSnapshot, holding domain.Holding, instrument domain.Instrument, exact *exactHoldingGain, replay *costBasisReplayContext, fxQuotes []domain.FXQuote, origin *domain.HistoryOrigin) (holdingDecomposition, error) {
 	startingCost, events, err := replay.preparedEvents(ctx, holding.ID, nil)
 	if err != nil {
 		return holdingDecomposition{}, err
@@ -781,33 +786,11 @@ func (g *GainService) decomposeHolding(ctx context.Context, snapshot domain.Port
 	if !available {
 		return holdingDecomposition{Available: false, MissingReason: "acquisition foreign-exchange rate is unavailable"}, nil
 	}
-	nativeCost, err := holding.Quantity.Multiply(replayResult.Current.AverageUnitCost)
-	if err != nil {
-		return holdingDecomposition{}, err
-	}
-	baseCost := new(big.Rat).Mul(rationalFromDecimal(nativeCost), acquisitionRate)
-	// The current value is converted through ValuationService so the current
-	// quote and FX orientation remain exactly the same as Portfolio valuation.
-	currentQuote := selectInstrumentQuote(instrument, snapshot.InstrumentQuotes)
-	if currentQuote == nil {
-		return holdingDecomposition{Available: false, MissingReason: "current instrument price is unavailable"}, nil
-	}
-	currentNative, err := holding.Quantity.Multiply(currentQuote.UnitPrice)
-	if err != nil {
-		return holdingDecomposition{}, err
-	}
-	currentBase, _, missing, err := g.valuation.convert(snapshot, holding.AccountID, currentNative, instrument.QuoteCurrency)
-	if err != nil {
-		return holdingDecomposition{}, err
-	}
-	if missing != nil {
-		return holdingDecomposition{Available: false, MissingReason: "current foreign-exchange rate is unavailable"}, nil
-	}
-	currentBaseExact := rationalFromDecimal(currentBase)
-	unrealized := new(big.Rat).Sub(currentBaseExact, baseCost)
-	nativePriceMovement := new(big.Rat).Sub(rationalFromDecimal(currentQuote.UnitPrice.Decimal()), rationalFromDecimal(replayResult.Current.AverageUnitCost.Decimal()))
-	nativePriceMovement.Mul(nativePriceMovement, rationalFromDecimal(holding.Quantity.Decimal()))
-	instrumentMovement := new(big.Rat).Mul(nativePriceMovement, acquisitionRate)
+	// Use the same eligible price and base conversion as holdingGain, before
+	// rounding either the cost or the change in native value for display.
+	baseCost := new(big.Rat).Mul(rationalFromDecimal(exact.Cost), acquisitionRate)
+	unrealized := new(big.Rat).Sub(exact.ValueBase, baseCost)
+	instrumentMovement := new(big.Rat).Mul(rationalFromDecimal(exact.Unrealized), acquisitionRate)
 	currencyMovement := new(big.Rat).Sub(unrealized, instrumentMovement)
 	costView, err := rationalMoneyView(baseCost, snapshot.Household.BaseCurrency)
 	if err != nil {

@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -9,9 +10,63 @@ import (
 	"github.com/google/uuid"
 )
 
+func createMetalPosition(t *testing.T, ctx context.Context, s *Service, owner domain.MemberID, i domain.Instrument) domain.Holding {
+	t.Helper()
+	account := createHoldingsAccount(t, s, ctx, owner, "Metals")
+	h, err := s.fixtureCreateHolding(ctx, HoldingInput{AccountID: account.Account.ID.String(), InstrumentID: i.ID.String(), Quantity: "2", UnitCost: "5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.CaptureSyntheticOriginWithCosts(ctx, "UTC", map[domain.HoldingID]string{h.ID: "5"}); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func assertMetalPosition(t *testing.T, ctx context.Context, s *Service, h domain.Holding, value, unrealized string) {
+	t.Helper()
+	assets, err := s.InvestmentAssets(ctx, nil, nil, false)
+	if err != nil || len(assets.Positions) != 1 || len(assets.Positions[0].Holdings.Holdings) != 1 {
+		t.Fatalf("metal position: %+v, %v", assets, err)
+	}
+	row := assets.Positions[0]
+	for _, amounts := range []domain.HoldingAmounts{row.Holdings.Amounts, row.Holdings.Holdings[0].Amounts} {
+		if amounts.Quantity != "2" || amounts.TotalCost == nil || amounts.TotalCost.Amount != "10" {
+			t.Fatalf("lost quantity or cost: %+v", amounts)
+		}
+		if value == "" {
+			if amounts.CurrentValue != nil || amounts.UnrealizedGain != nil || amounts.ValueMissingReason == "" || amounts.GainMissingReason == "" {
+				t.Fatalf("missing conversion FX should suppress value and gain: %+v", amounts)
+			}
+		} else if amounts.CurrentValue == nil || amounts.CurrentValue.Amount != value || amounts.UnrealizedGain == nil || amounts.UnrealizedGain.Amount != unrealized {
+			t.Fatalf("want value %s, gain %s: %+v", value, unrealized, amounts)
+		}
+	}
+	if value != "" {
+		if !assets.Portfolio.Complete || row.BaseValue == nil || row.BaseValue.Amount != value || row.PriceEvidence == nil || row.WeightBPS == nil || *row.WeightBPS != 10000 {
+			t.Fatalf("eligible metal quote not valued: %+v", assets)
+		}
+		return
+	}
+	missing := assets.Portfolio.MissingInputs
+	if assets.Portfolio.Complete || len(missing) != 1 || missing[0].Kind != domain.MissingFXRate || missing[0].BaseCurrency != "USD" || missing[0].QuoteCurrency != "CNY" ||
+		row.BaseValue != nil || row.PriceEvidence != nil || row.WeightBPS != nil {
+		t.Fatalf("want missing USD/CNY only: %+v", assets)
+	}
+	gain, err := s.HoldingGain(ctx, h.ID)
+	if err != nil || gain.Available || gain.CurrentValue != nil || gain.CurrentValueBase != nil || gain.UnrealizedGain != nil || gain.UnrealizedGainBase != nil ||
+		gain.MissingReason != "current foreign-exchange rate is unavailable" || gain.RealizedGain == nil || gain.RealizedGain.Amount != "0" {
+		t.Fatalf("holding gain with missing conversion FX: %+v %v", gain, err)
+	}
+	account, err := s.AccountGain(ctx, h.AccountID)
+	if err != nil || account.Available || account.CurrentValue != nil || account.UnrealizedGain != nil {
+		t.Fatalf("account gain with missing conversion FX: %+v %v", account, err)
+	}
+}
+
 func TestAgentFXRetractionRestoresConvertedMetalRevision(t *testing.T) {
 	t.Parallel()
-	s, ctx, _, setClock := newOnboardedService(t, "agent-metal-fx-rollback", nil)
+	s, ctx, boot, setClock := newOnboardedService(t, "agent-metal-fx-rollback", nil)
 	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
 	setClock(now)
 	_, err := s.fixtureSetFXPreference(ctx, "USD", "CNY", "manual")
@@ -38,6 +93,7 @@ func TestAgentFXRetractionRestoresConvertedMetalRevision(t *testing.T) {
 	if _, err = s.repository.AppendProviderInstrumentQuoteIfChanged(ctx, initial); err != nil {
 		t.Fatal(err)
 	}
+	h := createMetalPosition(t, ctx, s, boot.Members[0].ID, i)
 	added, err := s.ImportAgentMarketData(ctx, uuid.NewString(), AgentMarketDataInput{Items: []AgentMarketDataItem{{BaseCurrency: "USD", QuoteCurrency: "CNY", Value: "7", Kind: "latest", QuotedAt: now.Add(-time.Hour).Format(time.RFC3339), SourceTitle: "Agent FX"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +102,7 @@ func TestAgentFXRetractionRestoresConvertedMetalRevision(t *testing.T) {
 	if err != nil || before == nil || before.UnitPrice.Canonical() != "7" {
 		t.Fatalf("setup reprice failed: %+v %v", before, err)
 	}
+	assertMetalPosition(t, ctx, s, h, "14", "4")
 	result, err := s.ImportAgentMarketData(ctx, uuid.NewString(), AgentMarketDataInput{Items: []AgentMarketDataItem{{Operation: "retract", TargetQuoteID: added.QuoteIDs[0], SourceTitle: "Withdraw"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -64,6 +121,7 @@ func TestAgentFXRetractionRestoresConvertedMetalRevision(t *testing.T) {
 	if !after.QuotedAt.Equal(oldAt) || after.Revision <= before.Revision {
 		t.Fatalf("fallback did not preserve observation time and advance conversion revision: before=%+v after=%+v", before, after)
 	}
+	assertMetalPosition(t, ctx, s, h, "12", "2")
 	snapshot, err := s.repository.ReadPortfolioSnapshot(ctx, domain.AccountFilter{})
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +237,7 @@ func TestAgentDailySeriesFiltersEffectiveDateAcrossTimezones(t *testing.T) {
 
 func TestAgentLastFXRetractionMakesConvertedMetalUnavailable(t *testing.T) {
 	t.Parallel()
-	s, ctx, _, setClock := newOnboardedService(t, "last-metal-fx", nil)
+	s, ctx, boot, setClock := newOnboardedService(t, "last-metal-fx", nil)
 	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
 	setClock(now)
 	added, err := s.ImportAgentMarketData(ctx, uuid.NewString(), AgentMarketDataInput{Items: []AgentMarketDataItem{{BaseCurrency: "USD", QuoteCurrency: "CNY", Value: "7", Kind: "latest", QuotedAt: now.Add(-time.Hour).Format(time.RFC3339), SourceTitle: "Agent FX"}}})
@@ -205,7 +263,17 @@ func TestAgentLastFXRetractionMakesConvertedMetalUnavailable(t *testing.T) {
 	if current, err := s.CurrentInstrumentQuote(ctx, i.ID); err != nil || current == nil {
 		t.Fatalf("conversion unavailable before withdrawal: %+v %v", current, err)
 	}
-	_, err = s.ImportAgentMarketData(ctx, uuid.NewString(), AgentMarketDataInput{Items: []AgentMarketDataItem{{Operation: "retract", TargetQuoteID: added.QuoteIDs[0], SourceTitle: "Withdraw"}}})
+	h := createMetalPosition(t, ctx, s, boot.Members[0].ID, i)
+	assertMetalPosition(t, ctx, s, h, "14", "4")
+	corrected, err := s.ImportAgentMarketData(ctx, uuid.NewString(), AgentMarketDataInput{Items: []AgentMarketDataItem{{
+		Operation: "correct", TargetQuoteID: added.QuoteIDs[0], BaseCurrency: "USD", QuoteCurrency: "CNY", Value: "9",
+		Kind: "latest", QuotedAt: at.Format(time.RFC3339), SourceTitle: "Corrected FX",
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertMetalPosition(t, ctx, s, h, "18", "8")
+	_, err = s.ImportAgentMarketData(ctx, uuid.NewString(), AgentMarketDataInput{Items: []AgentMarketDataItem{{Operation: "retract", TargetQuoteID: corrected.QuoteIDs[0], SourceTitle: "Withdraw"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,6 +290,15 @@ func TestAgentLastFXRetractionMakesConvertedMetalUnavailable(t *testing.T) {
 	if err != nil || component.Available || len(missing) != 1 || missing[0].Kind != domain.MissingFXRate {
 		t.Fatalf("portfolio should report missing conversion FX: %+v %+v %v", component, missing, err)
 	}
+	assertMetalPosition(t, ctx, s, h, "", "")
+	db, err := sqlite.OpenExisting(s.repository.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	reopened := NewService(sqlite.NewRepository(db))
+	reopened.setClock(func() time.Time { return now })
+	assertMetalPosition(t, ctx, reopened, h, "", "")
 	// A direct local-currency Agent price does not depend on the withdrawn FX.
 	_, err = s.ImportAgentMarketData(ctx, uuid.NewString(), AgentMarketDataInput{Items: []AgentMarketDataItem{{InstrumentID: i.ID.String(), Currency: "CNY", Value: "8", Kind: "latest", QuotedAt: now.Format(time.RFC3339), SourceTitle: "Local gold price"}}})
 	if err != nil {
@@ -230,6 +307,7 @@ func TestAgentLastFXRetractionMakesConvertedMetalUnavailable(t *testing.T) {
 	if current, err := s.CurrentInstrumentQuote(ctx, i.ID); err != nil || current == nil || current.UnitPrice.Canonical() != "8" {
 		t.Fatalf("direct local price should remain available: %+v %v", current, err)
 	}
+	assertMetalPosition(t, ctx, s, h, "16", "6")
 }
 
 func TestAgentMixedFXAgreeAcrossCurrentAndPortfolio(t *testing.T) {
