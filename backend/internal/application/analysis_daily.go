@@ -348,6 +348,15 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 	capital.addBeginning(day.BeginningValue.Amount())
 	var capitalStart, capitalEnd, marketStart, marketEnd time.Time
 	for _, effect := range effects {
+		if effect.returnComponent != nil && !effect.returnKnown {
+			// A priced holding can still have an unpriced dividend or fee.
+			// Its cash leg may be outside the investment scope. Keep the
+			// other returns, but do not attribute a synthetic zero or rate
+			// this day without the activity-time exchange rate.
+			day.Status = domain.CompletenessPartial
+			day.ValuationMissing = true
+			continue
+		}
 		if effect.amountKnown {
 			if effect.bucket != nil {
 				if err := addBucket(day.AssetBuckets, *effect.bucket, effect.amount, valueCurrency(current, query.Valuation, baseCurrency)); err != nil {
@@ -359,7 +368,7 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 				neutralTotal = neutralTotal.Add(effect.amount)
 			}
 		}
-		if effect.returnComponent != nil && effect.returnKnown {
+		if effect.returnComponent != nil {
 			if err := addReturn(day.ReturnComponents, *effect.returnComponent, effect.returnAmount, valueCurrency(current, query.Valuation, baseCurrency)); err != nil {
 				return domain.ComponentDay{}, err
 			}
@@ -398,7 +407,7 @@ func buildComponentDay(date string, component domain.ComponentID, previous, curr
 		}
 		if effect.bucket != nil || effect.returnComponent != nil || dietzFlow != nil || potentialDietzFlow != nil {
 			projectionAmount := effect.amount
-			if effect.returnComponent != nil && effect.returnKnown {
+			if effect.returnComponent != nil {
 				projectionAmount = effect.returnAmount
 			}
 			attributedAmount, amountErr := newSigned(projectionAmount, valueCurrency(current, query.Valuation, baseCurrency))
