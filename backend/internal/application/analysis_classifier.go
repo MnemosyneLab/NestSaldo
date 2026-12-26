@@ -24,7 +24,7 @@ type classifiedAnalysisEffect struct {
 	neutral              bool
 	relatedHolding       *domain.HoldingID
 	relatedInstrument    *domain.InstrumentID
-	transferMark         *positionTransferMark
+	transferMark         *holdingMark
 }
 
 // classifyActivity is the single classification pass shared by Asset Changes

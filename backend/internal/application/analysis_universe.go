@@ -91,7 +91,9 @@ func resolveAnalysisUniverse(input AnalysisInputs, query domain.AnalysisQuery) (
 			key := component.Key()
 			componentsByKey[key] = component
 			evidence := exposureByKey[key]
-			if !snapshotItemIsKnownZero(item) {
+			// A held position can be worth zero. Its stamped price is still
+			// evidence of exposure, including an entire period at zero.
+			if !snapshotItemIsKnownZero(item) || (item.HoldingID != nil && item.QuoteID != nil) {
 				evidence.nonzeroOrUnknown = true
 			} else {
 				evidence.zeroCloses++

@@ -5,12 +5,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// A market reference shared by the two quantity legs, independent of cost basis.
-type positionTransferMark struct {
-	price   decimal.Decimal
-	fxQuote *domain.FXQuote
-}
-
 func isPairedPositionTransfer(activity domain.Activity, endpoints []domain.ComponentID) bool {
 	if activity.Kind != domain.ActivityPositionTransfer || len(activity.Effects) != 2 || len(endpoints) != 2 {
 		return false
@@ -31,8 +25,7 @@ func (u analysisUniverse) classifyPositionTransfer(activity domain.Activity, end
 	mark := u.positionTransferClose(endpoints[0], close, input, query)
 	amount := decimal.Zero
 	if mark != nil {
-		native := activity.Effects[0].Quantity.Decimal().Mul(mark.price)
-		exact, available, err := convertForAnalysis(native, endpoints[0].Currency, input.Portfolio.Household.BaseCurrency, mark.fxQuote, query.Valuation)
+		exact, available, err := mark.value(activity.Effects[0].Quantity.Decimal(), mark.fxQuote, endpoints[0].Currency, input.Portfolio.Household.BaseCurrency, query.Valuation)
 		if err != nil {
 			return nil, err
 		}
@@ -60,17 +53,23 @@ func (u analysisUniverse) classifyPositionTransfer(activity domain.Activity, end
 // A full transfer can leave either or both endpoints at zero (A → B → C).
 // Use the instrument's adopted close across the selected holdings so each hop
 // cancels and the source retains the day's price and currency movements.
-func (u analysisUniverse) positionTransferClose(component domain.ComponentID, close domain.DailyValuationSnapshot, input AnalysisInputs, query domain.AnalysisQuery) *positionTransferMark {
+func (u analysisUniverse) positionTransferClose(component domain.ComponentID, close domain.DailyValuationSnapshot, input AnalysisInputs, query domain.AnalysisQuery) *holdingMark {
 	for _, item := range close.Items {
 		if item.InstrumentID == nil || *item.InstrumentID != *component.InstrumentID || item.NativeCurrency != component.Currency ||
-			!u.componentInUniverse(componentIDForItem(item, u.accounts[item.AccountID])) || snapshotItemIsKnownZero(item) {
+			!u.componentInUniverse(componentIDForItem(item, u.accounts[item.AccountID])) || (snapshotItemIsKnownZero(item) && item.QuoteID == nil) {
 			continue
 		}
 		quote := u.quoteForItem(item, input.InstrumentQuotes, close.CutoffAt)
 		if !item.Complete || quote == nil {
 			return nil
 		}
-		mark := &positionTransferMark{price: quote.UnitPrice.Decimal()}
+		mark := &holdingMark{price: quote.UnitPrice.Decimal()}
+		if snapshotItemIsKnownZero(item) {
+			if quote.UnitPrice.IsZero() {
+				return mark // A quoted loss to zero needs no closing FX.
+			}
+			continue
+		}
 		if query.Valuation == domain.ValuationBase {
 			var ok bool
 			mark.fxQuote, ok = u.fxQuoteForItem(item, input, close.CutoffAt)
@@ -98,7 +97,7 @@ func (u analysisUniverse) positionTransferClose(component domain.ComponentID, cl
 	if sale == nil {
 		return nil
 	}
-	mark := &positionTransferMark{price: sale.TradeDetail.UnitPrice.Decimal()}
+	mark := &holdingMark{trade: sale.TradeDetail}
 	household := input.Portfolio.Household
 	if query.Valuation == domain.ValuationBase && component.Currency != household.BaseCurrency {
 		mark.fxQuote = fxQuoteAt(input.FXQuotes, input.Portfolio.FXPreferences, household.ID, component.Currency, household.BaseCurrency, sale.EffectiveAt)

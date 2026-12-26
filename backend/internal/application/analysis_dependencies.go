@@ -145,7 +145,9 @@ func planAnalysisQuoteRead(input AnalysisInputs, query domain.AnalysisQuery, loc
 					fxIDs[*item.FXQuoteID] = true
 					read.FXQuoteIDs = append(read.FXQuoteIDs, *item.FXQuoteID)
 				}
-			} else if item.NativeAmount != "" && item.NativeAmount != "0" {
+			} else if item.NativeAmount != "" && (item.NativeAmount != "0" || item.HoldingID != nil && item.QuoteID != nil) {
+				// A position quoted at zero needs no FX to value that close,
+				// but a rebound uses its opening FX for price attribution.
 				addFX(item.NativeCurrency, snapshot.CutoffAt)
 			}
 		}
