@@ -109,6 +109,79 @@ func TestAnalysisQuoteEvidencePreciseFallbacks(t *testing.T) {
 		[]string{earlyFX, fxRealtime, fxDaily, fxProvider})
 }
 
+func TestAnalysisQuoteEvidenceProviderCorrections(t *testing.T) {
+	db, repo, household, _, instrument := seedPortfolioRepository(t)
+	ctx := t.Context()
+	at := time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)
+	price := func(provider string, binding, revision int, quoted, created time.Time, conversion string) string {
+		t.Helper()
+		id := domain.NewInstrumentQuoteID().String()
+		_, err := db.SQL.ExecContext(ctx, `INSERT INTO instrument_quotes(id,instrument_id,unit_price,currency,source_kind,source_key,
+ binding_revision,revision,quoted_at,created_at,observation_kind,conversion_json) VALUES(?,?,'100',?,'provider',?,?,?,?,?,'realtime',?)`,
+			id, instrument.ID.String(), instrument.QuoteCurrency.String(), provider, nullablePositiveInt(binding), revision, formatTimestamp(quoted), formatTimestamp(created), conversion)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	rate := func(provider string, revision int, quoted, created time.Time) string {
+		t.Helper()
+		id := domain.NewFXQuoteID().String()
+		_, err := db.SQL.ExecContext(ctx, `INSERT INTO fx_quotes(id,household_id,base_currency,quote_currency,rate,source_kind,source_key,
+ revision,quoted_at,created_at,observation_kind) VALUES(?,?,'USD','CNY','7','provider',?,?,?,?,'latest')`,
+			id, household.ID.String(), provider, revision, formatTimestamp(quoted), formatTimestamp(created))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// A revision outranks a later creation time only within its own
+	// provider, binding and observation time. Keep each stream's winner
+	// for the cross-provider comparison in currentQuoteSelection.
+	early, late := at.Add(-time.Hour), at.Add(time.Hour)
+	price("alpha", 1, 7, early, late, "")
+	rate("alpha", 7, early, late)
+	oldPrice := price("alpha", 1, 8, early, early, "")
+	oldRate := rate("alpha", 8, early, early)
+	price(" ALPHA ", 0, 1, at, late, "")
+	rate(" ALPHA ", 1, at, late)
+	correction := price("alpha", 1, 2, at, at, "")
+	correctedRate := rate("alpha", 2, at, at)
+	newBinding := price("alpha", 2, 1, at, late, "")
+	otherPrice := price("beta", 1, 1, at, late, "")
+	otherRate := rate("beta", 1, at, late)
+	const raw = `{"policy":"metal_usd_troy_ounce_v1","rawQuotedAt":"2026-08-24T11:30:00Z"}`
+	price("alpha", 1, 2, at, late, raw)
+	converted := price("alpha", 1, 3, at, at, raw)
+	otherMetal := price("alpha", 2, 1, at, late, raw)
+	for _, tc := range []struct {
+		name    string
+		cutoffs []time.Time
+	}{
+		{"single", []time.Time{at}},
+		{"batch", []time.Time{at, early, early.Add(-time.Nanosecond)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var read domain.AnalysisQuoteRead
+			for _, cutoff := range tc.cutoffs {
+				read.InstrumentFallback = append(read.InstrumentFallback, domain.AnalysisInstrumentQuoteRequest{InstrumentID: instrument.ID, Cutoff: cutoff})
+				read.FXFallback = append(read.FXFallback, domain.AnalysisFXQuoteRequest{Native: "USD", Base: "CNY", Preference: domain.QuoteSourceProvider, Cutoff: cutoff})
+			}
+			prices, rates, err := repo.LoadAnalysisQuoteEvidence(ctx, household.ID, read)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantPrices := []string{correction, newBinding, otherPrice, converted, otherMetal}
+			wantRates := []string{correctedRate, otherRate}
+			if len(tc.cutoffs) > 1 {
+				wantPrices = append(wantPrices, oldPrice)
+				wantRates = append(wantRates, oldRate)
+			}
+			assertAnalysisQuoteIDs(t, prices, rates, wantPrices, wantRates)
+		})
+	}
+}
+
 func assertAnalysisQuoteIDs(t *testing.T, prices []domain.InstrumentQuote, rates []domain.FXQuote, wantPrices, wantRates []string) {
 	t.Helper()
 	var gotPrices, gotRates []string

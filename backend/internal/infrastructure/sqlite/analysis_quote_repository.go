@@ -117,18 +117,25 @@ func loadAnalysisQuoteEvidence(ctx context.Context, query queryer, household dom
 
 // Rank once per dependency key and resolver class. The order within each
 // class mirrors currentQuoteSelection.add and is independent of the cutoff.
+// Revisions are local to one provider and binding. Keep each stream's
+// winner until Go compares sources, including on repeated cutoff requests.
 const analysisCandidateRanks = `
+), streams AS (
+ SELECT *,
+  CASE WHEN kind <> 'daily' AND source_kind = 'provider' THEN lower(trim(source_key)) ELSE '' END AS provider,
+  CASE WHEN kind <> 'daily' AND source_kind = 'provider' THEN max(1, COALESCE(binding_revision, 1)) ELSE 0 END AS binding
+ FROM candidates
 ), ranked AS MATERIALIZED (
- SELECT key_id, request_count, id, kind, quoted_at,
- row_number() OVER (PARTITION BY key_id, kind ORDER BY
+ SELECT key_id, request_count, id, kind, provider, binding, quoted_at,
+ row_number() OVER (PARTITION BY key_id, kind, provider, binding ORDER BY
   CASE WHEN kind = 'daily' THEN effective_date END DESC,
   CASE WHEN kind = 'daily' THEN source_kind = 'agent' END DESC,
   CASE WHEN kind = 'converted' THEN raw_at END DESC,
-  CASE WHEN kind = 'converted' THEN revision END DESC,
   CASE WHEN kind <> 'converted' THEN quoted_at END DESC,
   CASE WHEN kind <> 'converted' THEN source_kind = 'agent' END DESC,
+  CASE WHEN kind = 'converted' OR provider <> '' THEN revision END DESC,
   created_at DESC, id DESC) AS position
- FROM candidates
+ FROM streams
 `
 
 // Each quote is eligible from its quoted instant onwards. As we advance
@@ -137,23 +144,23 @@ const analysisCandidateRanks = `
 // the inclusive cutoff. A key requested once can use its rank directly.
 const analysisCandidateWinners = `
 ), repeated_classes AS (
- SELECT DISTINCT key_id, kind FROM ranked WHERE request_count > 1
-), events(key_id, kind, instant, is_request, position) AS (
- SELECT key_id, kind, quoted_at, 0, position FROM ranked WHERE request_count > 1
+ SELECT DISTINCT key_id, kind, provider, binding FROM ranked WHERE request_count > 1
+), events(key_id, kind, provider, binding, instant, is_request, position) AS (
+ SELECT key_id, kind, provider, binding, quoted_at, 0, position FROM ranked WHERE request_count > 1
  UNION ALL
- SELECT t.key_id, c.kind, t.cutoff, 1, NULL
+ SELECT t.key_id, c.kind, c.provider, c.binding, t.cutoff, 1, NULL
  FROM request_times t JOIN repeated_classes c USING (key_id)
 ), ranked_events AS (
- SELECT key_id, kind, is_request,
+ SELECT key_id, kind, provider, binding, is_request,
  min(position) OVER (
-  PARTITION BY key_id, kind ORDER BY instant, is_request ROWS UNBOUNDED PRECEDING
+  PARTITION BY key_id, kind, provider, binding ORDER BY instant, is_request ROWS UNBOUNDED PRECEDING
  ) AS position FROM events
 ), wanted AS (
- SELECT DISTINCT key_id, kind, position FROM ranked_events WHERE is_request = 1 AND position IS NOT NULL
+ SELECT DISTINCT key_id, kind, provider, binding, position FROM ranked_events WHERE is_request = 1 AND position IS NOT NULL
 ), winners AS (
  SELECT id FROM ranked WHERE request_count = 1 AND position = 1
  UNION
- SELECT r.id FROM ranked r JOIN wanted w USING (key_id, kind, position)
+ SELECT r.id FROM ranked r JOIN wanted w USING (key_id, kind, provider, binding, position)
 )
 `
 
@@ -165,7 +172,7 @@ func analysisInstrumentFallbackSQL(values string) string {
  ), request_times AS (
   SELECT k.key_id, r.cutoff FROM requests r JOIN keys k USING (instrument_id) WHERE k.request_count > 1
  ), eligible AS (
-  SELECT k.key_id, k.request_count, q.id, q.source_kind, q.effective_date, COALESCE(q.revision, 0) AS revision,
+  SELECT k.key_id, k.request_count, q.id, q.source_kind, q.source_key, q.binding_revision, q.effective_date, COALESCE(q.revision, 0) AS revision,
    nestsaldo_instant_key(q.quoted_at) AS quoted_at, nestsaldo_instant_key(q.created_at) AS created_at,
    COALESCE(q.observation_kind, '') AS observation_kind,
    CASE WHEN q.source_kind = 'provider' THEN nestsaldo_metal_raw_key(q.conversion_json) END AS raw_at
@@ -191,7 +198,7 @@ func analysisFXFallbackSQL(values string) string {
   UNION ALL
   SELECT key_id, request_count, base, native, preference, cutoff FROM keys
  ), candidates AS (
- SELECT r.key_id, r.request_count, q.id, q.source_kind, q.effective_date, 0 AS revision, NULL AS raw_at,
+ SELECT r.key_id, r.request_count, q.id, q.source_kind, q.source_key, 1 AS binding_revision, q.effective_date, COALESCE(q.revision, 0) AS revision, NULL AS raw_at,
   nestsaldo_instant_key(q.quoted_at) AS quoted_at, nestsaldo_instant_key(q.created_at) AS created_at,
   CASE WHEN q.observation_kind = 'daily_reference' AND COALESCE(q.effective_date, '') <> '' THEN 'daily'
        ELSE 'realtime' END AS kind
