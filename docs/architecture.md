@@ -55,7 +55,11 @@ history without moving the effective date of the original binding. Existing
 ledgers retain their recorded binding history. Provider live quotes carry
 the binding revision used for the request.
 
-A native backup includes the SQLite configuration, retained wealth report
+New native backups omit the Mac's MCP listener authorization. When present,
+the exporter removes it on a private SQLite snapshot and compacts that copy
+again before packaging. This leaves the running listener and its credentials
+unchanged. The archive still includes MCP plans and operation receipts,
+other SQLite configuration, retained wealth report
 archives (`wealth.report.v1.` keys storing report indexes, up to three version
 bodies per period, and source checkpoints within schema 2—with no persisted
 batch queue table), and provider credentials. Consecutive same-day impact
@@ -72,8 +76,11 @@ prevent duplicate execution. See [retry guidance](../skills/nestsaldo/references
 Backup creation and restore verify retained report archive
 integrity before installing. On restore, the native host preserves the verified
 archive and safety copy.
-Before it starts services against the installed ledger, it removes the archived
-MCP listener authorization from that ledger. Provider keys and operation
+Each new restore uses a private staging name and checks for unfinished
+recovery before moving the live database and its sidecars. Earlier archives
+and pre-restore safety copies may still contain an authorization. Before it
+starts services against the installed ledger, the app removes any such
+authorization from that ledger. Provider keys and operation
 receipts follow the restored data. External MCP stays disabled after restore. Settings independently manages the
 client authorization and the local listener. Ordinary restarts honor the saved
 listener preference and authorization.
