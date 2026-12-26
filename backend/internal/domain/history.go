@@ -158,6 +158,9 @@ type InstrumentProviderBindingRevision struct {
 	BindingRevision int
 	EffectiveFrom   time.Time
 	CreatedAt       time.Time
+	// SelectionOrder orders explicit selections at the same instant. The
+	// original definition has order zero and remains the identity of quotes.
+	SelectionOrder int64 `json:",omitempty"`
 }
 
 type FXPreferenceObservation struct {

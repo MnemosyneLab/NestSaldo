@@ -46,6 +46,15 @@ private staging copy before installation.
 Retain the original archive if you need its historical data. New backups use
 schema 2 and native archive format 2.
 
+Schema 2 records a provider or symbol change as a dated instrument preference
+observation. Its `instrument.provider-selection.v1.` configuration entry links
+the observation to an immutable provider binding revision and records the
+selection order for edits at the same instant. Both writes are in the same
+transaction. Selecting a previous provider can therefore reuse its quote
+history without moving the effective date of the original binding. Existing
+ledgers retain their recorded binding history. Provider live quotes carry
+the binding revision used for the request.
+
 A native backup includes the SQLite configuration, retained wealth report
 archives (`wealth.report.v1.` keys storing report indexes, up to three version
 bodies per period, and source checkpoints within schema 2—with no persisted

@@ -1342,6 +1342,8 @@
 "catalog.maintenance.issue.missing_agent_fx" = "Agent exchange rate needed";
 "catalog.maintenance.issue.missing_provider_key" = "Provider setup required";
 "catalog.maintenance.issue.missing_binding" = "Provider mapping missing";
+"catalog.maintenance.issue.unknown_provider_selection" = "Provider switch date unknown";
+"catalog.maintenance.reason.unknown_provider_selection" = "The current provider differs from the last recorded one. The switch date cannot be recovered. Check the provider and symbol, then save the source to use it from now on. Earlier valuations keep the last recorded provider.";
 "catalog.maintenance.issue.initial_anchor_missing" = "Opening quote missing";
 "catalog.maintenance.issue.unsupported_coverage" = "Coverage unsupported";
 "catalog.maintenance.issue.stale_account_value" = "Account value out of date";

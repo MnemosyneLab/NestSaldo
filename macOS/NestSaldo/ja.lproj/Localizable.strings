@@ -1342,6 +1342,8 @@
 "catalog.maintenance.issue.missing_agent_fx" = "Agent の為替データが必要";
 "catalog.maintenance.issue.missing_provider_key" = "プロバイダ設定が必要";
 "catalog.maintenance.issue.missing_binding" = "プロバイダの銘柄設定がありません";
+"catalog.maintenance.issue.unknown_provider_selection" = "プロバイダの切り替え日が不明です";
+"catalog.maintenance.reason.unknown_provider_selection" = "現在のプロバイダは最後に記録されたものと異なり、切り替え日は復元できません。プロバイダと銘柄コードを確認して取得元を保存すると、以後の評価に反映されます。過去の評価には最後に記録されたプロバイダを使用します。";
 "catalog.maintenance.issue.initial_anchor_missing" = "開始時点の価格・為替がありません";
 "catalog.maintenance.issue.unsupported_coverage" = "対象範囲がサポートされていません";
 "catalog.maintenance.issue.stale_account_value" = "口座の評価額が古くなっています";

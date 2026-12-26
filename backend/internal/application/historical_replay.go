@@ -318,6 +318,7 @@ func (r HistoricalReplay) snapshotFromBalances(ctx context.Context, origin *doma
 				instrument.ProviderSymbol = nil
 				instrument.MarketCode = nil
 				instrument.ProviderBindingRevision = 0
+				instrument.ProviderBindingEffectiveFrom = time.Time{}
 			} else {
 				providerKey := binding.ProviderKey
 				providerSymbol := binding.ProviderSymbol
@@ -330,6 +331,7 @@ func (r HistoricalReplay) snapshotFromBalances(ctx context.Context, origin *doma
 					instrument.MarketCode = nil
 				}
 				instrument.ProviderBindingRevision = binding.BindingRevision
+				instrument.ProviderBindingEffectiveFrom = binding.EffectiveFrom
 			}
 		}
 		filteredInstruments = append(filteredInstruments, instrument)
@@ -542,9 +544,22 @@ func latestInstrumentProviderBindingRevision(bindings []domain.InstrumentProvide
 	return selected
 }
 
+// A missing selection time cannot be inferred from a mutable instrument's
+// updated_at. Preserve the last known route until the next explicit edit.
+func providerSelectionConflict(instrument domain.Instrument, bindings []domain.InstrumentProviderBindingRevision, at time.Time) bool {
+	if instrument.QuoteSource != domain.QuoteSourceProvider || instrument.ProviderBindingRevision <= 0 || instrument.ProviderBindingEffectiveFrom.After(at) {
+		return false
+	}
+	b := latestInstrumentProviderBindingRevision(bindings, instrument.ID, at)
+	return b != nil && b.Enabled && b.ProviderKey != pointerText(instrument.ProviderKey)
+}
+
 func instrumentProviderBindingLater(candidate, selected domain.InstrumentProviderBindingRevision) bool {
 	if !candidate.EffectiveFrom.Equal(selected.EffectiveFrom) {
 		return candidate.EffectiveFrom.After(selected.EffectiveFrom)
+	}
+	if candidate.SelectionOrder != selected.SelectionOrder {
+		return candidate.SelectionOrder > selected.SelectionOrder
 	}
 	if !candidate.CreatedAt.Equal(selected.CreatedAt) {
 		return candidate.CreatedAt.After(selected.CreatedAt)

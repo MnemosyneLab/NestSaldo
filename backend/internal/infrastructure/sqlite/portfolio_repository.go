@@ -226,7 +226,7 @@ func (r *Repository) UpdateInstrumentWithObservation(ctx context.Context, instru
 		if observation.InstrumentID != instrument.ID || observation.SourceKind != instrument.QuoteSource {
 			return &domain.Error{Code: domain.ErrIntegrity, Message: "instrument preference observation does not match the updated Instrument"}
 		}
-		return appendInstrumentPreferenceObservationTx(ctx, tx, observation)
+		return appendInstrumentSelectionTx(ctx, tx, observation)
 	})
 }
 
@@ -367,7 +367,7 @@ func (r *Repository) SetInstrumentQuoteSourceWithObservation(ctx context.Context
 		if observation.InstrumentID != id || observation.SourceKind != parsedSource {
 			return &domain.Error{Code: domain.ErrIntegrity, Message: "instrument preference observation does not match the updated Instrument"}
 		}
-		return appendInstrumentPreferenceObservationTx(ctx, tx, observation)
+		return appendInstrumentSelectionTx(ctx, tx, observation)
 	})
 }
 

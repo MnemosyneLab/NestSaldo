@@ -1342,6 +1342,8 @@
 "catalog.maintenance.issue.missing_agent_fx" = "需要 Agent 匯率";
 "catalog.maintenance.issue.missing_provider_key" = "需要設定供應商";
 "catalog.maintenance.issue.missing_binding" = "缺少供應商對應";
+"catalog.maintenance.issue.unknown_provider_selection" = "行情供應商切換日期不明";
+"catalog.maintenance.reason.unknown_provider_selection" = "目前的供應商與上次記錄的供應商不同，無法還原切換日期。請核對供應商和代碼，然後儲存行情來源。新設定從儲存時起生效，此前的估值仍使用當時最後記錄的供應商。";
 "catalog.maintenance.issue.initial_anchor_missing" = "缺少起始行情";
 "catalog.maintenance.issue.unsupported_coverage" = "不支援此涵蓋範圍";
 "catalog.maintenance.issue.stale_account_value" = "帳戶估值已過期";

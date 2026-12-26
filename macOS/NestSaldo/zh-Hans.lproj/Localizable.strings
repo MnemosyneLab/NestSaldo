@@ -1342,6 +1342,8 @@
 "catalog.maintenance.issue.missing_agent_fx" = "需要 Agent 汇率";
 "catalog.maintenance.issue.missing_provider_key" = "需要配置供应商";
 "catalog.maintenance.issue.missing_binding" = "缺少供应商映射";
+"catalog.maintenance.issue.unknown_provider_selection" = "行情供应商切换日期不明";
+"catalog.maintenance.reason.unknown_provider_selection" = "当前供应商与上次记录的供应商不同，无法还原切换日期。请核对供应商和代码，然后保存行情来源。新设置从保存时起生效，此前的估值仍使用当时最后记录的供应商。";
 "catalog.maintenance.issue.initial_anchor_missing" = "缺少起始行情";
 "catalog.maintenance.issue.unsupported_coverage" = "不支持此覆盖范围";
 "catalog.maintenance.issue.stale_account_value" = "账户估值已过期";

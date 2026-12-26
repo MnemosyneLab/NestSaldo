@@ -18,6 +18,7 @@ const (
 	HealthKindMissingAgentFX           = "missing_agent_fx"
 	HealthKindMissingProviderKey       = "missing_provider_key"
 	HealthKindMissingBinding           = "missing_binding"
+	HealthKindUnknownProviderSelection = "unknown_provider_selection"
 	HealthKindInitialAnchorMissing     = "initial_anchor_missing"
 	HealthKindUnsupportedCoverage      = "unsupported_coverage"
 	HealthKindStaleAccountValue        = "stale_account_value"
@@ -83,32 +84,43 @@ type MarketDataHealthReport struct {
 // missing inputs, dirty snapshots, and the last in-process sync job. It never
 // calls LatestInstrument, LatestFX, InstrumentDailyHistory, or FXDailyHistory.
 func (s *Service) ScanMarketDataHealth(ctx context.Context) (MarketDataHealthReport, error) {
-	household, err := s.requireHousehold(ctx)
-	if err != nil {
-		return MarketDataHealthReport{}, err
-	}
-	origin, err := s.HistoryOrigin(ctx)
-	if err != nil {
-		return MarketDataHealthReport{}, err
-	}
-	if origin == nil {
-		return MarketDataHealthReport{}, &domain.Error{Code: domain.ErrIntegrity, Message: "ledger history origin is missing"}
-	}
-
 	plan, err := s.PlanHistorySync(ctx, HistorySyncOptions{})
 	if err != nil {
 		return MarketDataHealthReport{}, err
 	}
-	instruments, err := s.repository.ListInstruments(ctx, household.ID, false)
+	origin, err := s.requireHistoryOrigin(ctx, plan.HouseholdID)
+	if err != nil {
+		return MarketDataHealthReport{}, err
+	}
+	instruments, err := s.repository.ListInstruments(ctx, plan.HouseholdID, false)
 	if err != nil {
 		return MarketDataHealthReport{}, err
 	}
 	names := map[domain.InstrumentID]domain.Instrument{}
+	bindings, err := s.repository.ListInstrumentProviderBindingRevisions(ctx, plan.HouseholdID)
+	if err != nil {
+		return MarketDataHealthReport{}, err
+	}
+	byInstrument := make(map[domain.InstrumentID][]domain.InstrumentProviderBindingRevision)
+	for _, b := range bindings {
+		byInstrument[b.InstrumentID] = append(byInstrument[b.InstrumentID], b)
+	}
+	var issues []HealthIssue
+	now := s.clock()
 	for _, instrument := range instruments {
 		names[instrument.ID] = instrument
+		if providerSelectionConflict(instrument, byInstrument[instrument.ID], now) {
+			// Advisory only. Keep normal refresh and snapshot repair available.
+			issues = append(issues, HealthIssue{
+				ID: "selection-" + instrument.ID.String(), Kind: HealthKindUnknownProviderSelection,
+				Severity: HealthSeverityWarning, Action: HealthActionInstrumentEditor,
+				TargetKey: instrumentTargetKey(instrument.ID), GroupKey: "instrument:" + instrument.ID.String(),
+				InstrumentID: instrument.ID.String(), Provider: pointerText(instrument.ProviderKey), Label: instrument.DisplayLabel(),
+				Code: HealthKindUnknownProviderSelection, Reason: HealthKindUnknownProviderSelection,
+			})
+		}
 	}
 
-	var issues []HealthIssue
 	blockedProviders := s.localProviderBlocks(ctx, plan.Instruments)
 	coveredInstruments := map[string]struct{}{}
 
@@ -159,7 +171,7 @@ func (s *Service) ScanMarketDataHealth(ctx context.Context) (MarketDataHealthRep
 	}
 	issues = append(issues, manualIssues...)
 
-	fxIssues, fxCovered, err := s.scanFXHealth(ctx, household.ID, origin, plan)
+	fxIssues, fxCovered, err := s.scanFXHealth(ctx, plan.HouseholdID, origin, plan)
 	if err != nil {
 		return MarketDataHealthReport{}, err
 	}
@@ -204,7 +216,7 @@ func (s *Service) ScanMarketDataHealth(ctx context.Context) (MarketDataHealthRep
 			issues[i].Collapsed = true
 		}
 	}
-	state, err := s.repository.DailySnapshotState(ctx, household.ID)
+	state, err := s.repository.DailySnapshotState(ctx, plan.HouseholdID)
 	if err != nil {
 		return MarketDataHealthReport{}, err
 	}
