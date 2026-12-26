@@ -22,6 +22,7 @@ GO_DIRECTORIES = {"go-cache", "go-mod", "go-path"}
 BUILD_SCHEME = "NestSaldo QA"
 DISPLAY_NAME = "NestSaldo"
 SKILL_PATH = "skills/nestsaldo"
+FIXED_TIMESTAMP = (2026, 1, 1, 0, 0, 0)
 BUILD_PROGRESS_INTERVAL = 15
 BUILD_POLL_INTERVAL = 0.25
 
@@ -218,10 +219,14 @@ def package_skill(ref):
     with tempfile.TemporaryDirectory(prefix=".nestsaldo-skill.", dir=DIST) as staging:
         staged_zip = Path(staging) / destination.name
         with zipfile.ZipFile(staged_zip, "w") as archive:
-            archive.writestr("nestsaldo/", b"")
-            for name, (mode, oid) in files.items():
+            root_info = zipfile.ZipInfo("nestsaldo/", date_time=FIXED_TIMESTAMP)
+            root_info.create_system = 3
+            root_info.external_attr = 0o040755 << 16
+            archive.writestr(root_info, b"")
+            for name in sorted(files):
+                mode, oid = files[name]
                 data = version_bytes if name == "VERSION" else git_output("cat-file", "blob", oid)
-                member = zipfile.ZipInfo(f"nestsaldo/{name}")
+                member = zipfile.ZipInfo(f"nestsaldo/{name}", date_time=FIXED_TIMESTAMP)
                 member.create_system = 3
                 member.external_attr = int(mode, 8) << 16
                 archive.writestr(member, data, compress_type=zipfile.ZIP_DEFLATED)

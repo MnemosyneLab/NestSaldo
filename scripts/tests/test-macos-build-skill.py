@@ -42,7 +42,7 @@ class PackageSkillTests(unittest.TestCase):
         self.env["PATH"] = str(tools) + os.pathsep + self.env["PATH"]
 
     def git(self, *args):
-        return subprocess.check_output(["git", *args], cwd=self.root)
+        return subprocess.check_output(["git", "-c", "commit.gpgsign=false", *args], cwd=self.root)
 
     def commit(self, version, content):
         (self.skill / "VERSION").write_text(version)
@@ -87,6 +87,36 @@ class PackageSkillTests(unittest.TestCase):
         self.git("add", "--", "skills/nestsaldo/VERSION")
         self.assert_package("2.0.0", "Second snapshot.\n")
         self.assert_package("1.2.3", "First snapshot.\n", "--ref", old)
+
+    def test_reproducible_across_time_zones_and_matches_bundled_skill(self):
+        self.skill.joinpath("references/usage.md").chmod(0o755)
+        self.commit("1.2.3\n", "Snapshot.\n")
+        output = self.root / "dist/nestsaldo-skill-1.2.3.zip"
+        self.env["TZ"] = "UTC0"
+        self.assert_package("1.2.3", "Snapshot.\n")
+        first = output.read_bytes()
+        self.env["TZ"] = "EST5"
+        self.assert_package("1.2.3", "Snapshot.\n")
+        self.assertEqual(first, output.read_bytes())
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual({e.date_time for e in archive.infolist()}, {(2026, 1, 1, 0, 0, 0)})
+            entry = archive.getinfo("nestsaldo/references/usage.md")
+            self.assertEqual(entry.external_attr >> 16, 0o100755)
+
+        resources = self.root / "Resources"
+        subprocess.run(
+            [sys.executable, str(SCRIPT.with_name("bundle-skill")), str(resources), "--source", str(self.skill)],
+            check=True, capture_output=True,
+        )
+        self.assertEqual(first, (resources / output.name).read_bytes())
+
+    def test_rejects_tracked_symlinks(self):
+        (self.skill / "references/link.md").symlink_to("../SKILL.md")
+        self.commit("1.2.3\n", "Snapshot.\n")
+        result = self.run_script("package-skill")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("regular tracked skill file", result.stderr)
+        self.assertFalse((self.root / "dist").exists())
 
     def test_rejects_invalid_committed_version(self):
         self.commit("../1.2.3\n", "Snapshot.\n")
