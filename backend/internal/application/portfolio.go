@@ -107,21 +107,27 @@ func (s *Service) CurrentInstrumentQuote(ctx context.Context, id domain.Instrume
 	if err != nil {
 		return nil, err
 	}
-	quotes, err := s.repository.ListInstrumentQuotes(ctx, id)
+	quote, _, err := s.currentInstrumentQuote(ctx, instrument)
+	return quote, err
+}
+
+// Entry drafts distinguish an obsolete provider reference from no price.
+func (s *Service) currentInstrumentQuote(ctx context.Context, instrument domain.Instrument) (*domain.InstrumentQuote, bool, error) {
+	quotes, err := s.repository.ListInstrumentQuotes(ctx, instrument.ID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	quote := selectInstrumentQuote(instrument, quotes)
+	quote, mismatch := selectInstrumentQuoteWithMismatch(instrument, quotes)
 	if convertedMetalRequiresFX(instrument, quote) {
 		fx, err := s.CurrentFXQuote(ctx, "USD", instrument.QuoteCurrency)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if fx == nil {
-			return nil, nil
+			return nil, false, nil
 		}
 	}
-	return quote, nil
+	return quote, mismatch, nil
 }
 
 // InstrumentQuoteHistory returns the locally persisted quote facts for one

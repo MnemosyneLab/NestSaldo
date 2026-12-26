@@ -418,7 +418,7 @@ func (s *Stager) CreateInstrument(ctx context.Context, input InstrumentInput) (d
 	if err := s.writer.CreateInstrument(ctx, instrument); err != nil {
 		return domain.Instrument{}, err
 	}
-	return instrument, nil
+	return s.repository.Instrument(ctx, household.ID, instrument.ID)
 }
 
 func (s *Stager) UpdateInstrument(ctx context.Context, id domain.InstrumentID, input InstrumentInput) (domain.Instrument, error) {

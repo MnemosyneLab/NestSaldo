@@ -437,7 +437,7 @@ func NewAccountCashValue(account Account, amount Money, effectiveAt, createdAt t
 }
 
 // InstrumentQuote is immutable history. Selection is handled by the
-// application/valuation layer using QuoteSource and timestamps.
+// application/valuation layer using the binding, source and timestamps.
 type InstrumentQuote struct {
 	ID                  InstrumentQuoteID
 	InstrumentID        InstrumentID
@@ -473,6 +473,17 @@ type InstrumentQuoteInput struct {
 	Delayed    bool
 }
 
+// MatchesProviderBinding compares both fields because revision numbers are
+// local to a provider and can coincide across providers.
+func (i Instrument) MatchesProviderBinding(provider string, revision int) bool {
+	return revision > 0 && revision == i.ProviderBindingRevision && i.matchesProvider(provider)
+}
+
+func (i Instrument) matchesProvider(provider string) bool {
+	provider = strings.TrimSpace(provider)
+	return i.ProviderKey != nil && provider != "" && strings.EqualFold(strings.TrimSpace(*i.ProviderKey), provider)
+}
+
 func NewInstrumentQuote(instrument Instrument, input InstrumentQuoteInput, createdAt time.Time) (InstrumentQuote, error) {
 	source, sourceKey, err := normalizeQuoteSource(input.SourceKind, input.SourceKey)
 	if err != nil {
@@ -488,7 +499,12 @@ func NewInstrumentQuote(instrument Instrument, input InstrumentQuoteInput, creat
 	if currency != instrument.QuoteCurrency {
 		return InstrumentQuote{}, validation("currency", "must match instrument quote currency")
 	}
-	return InstrumentQuote{ID: NewInstrumentQuoteID(), InstrumentID: instrument.ID, UnitPrice: input.UnitPrice, Currency: currency, SourceKind: source, SourceKey: sourceKey, QuotedAt: normalizeTime(input.QuotedAt), CreatedAt: normalizeTime(createdAt), Delayed: input.Delayed}, nil
+	quote := InstrumentQuote{ID: NewInstrumentQuoteID(), InstrumentID: instrument.ID, UnitPrice: input.UnitPrice, Currency: currency, SourceKind: source, SourceKey: sourceKey, QuotedAt: normalizeTime(input.QuotedAt), CreatedAt: normalizeTime(createdAt), Delayed: input.Delayed}
+	if source == QuoteSourceProvider && instrument.matchesProvider(sourceKey) {
+		quote.BindingRevision = instrument.ProviderBindingRevision
+		quote.SourceKey = *instrument.ProviderKey
+	}
+	return quote, nil
 }
 
 // FXQuote stores an oriented observation: 1 BaseCurrency = Rate

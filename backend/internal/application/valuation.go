@@ -681,15 +681,38 @@ func fxRateFromQuote(quote *domain.FXQuote, native, householdBase domain.Currenc
 }
 
 func selectInstrumentQuote(instrument domain.Instrument, quotes []domain.InstrumentQuote) *domain.InstrumentQuote {
+	quote, _ := selectInstrumentQuoteWithMismatch(instrument, quotes)
+	return quote
+}
+
+// Before realtime quotes carried a revision, only a provider's first symbol
+// can be inferred. Once that symbol changes, neither the observation time
+// nor the fetch time proves which symbol was requested. Keep the original
+// facts in history and require a new fetch. Mirror this in listInstrumentQuotesQuery.
+func currentProviderBindingMatches(instrument domain.Instrument, quote domain.InstrumentQuote) bool {
+	revision := quote.BindingRevision
+	if revision == 0 && (quote.ObservationKind == "" || quote.ObservationKind == string(InstrumentObservationRealtime)) {
+		revision = 1
+	}
+	return instrument.MatchesProviderBinding(quote.SourceKey, revision)
+}
+
+func selectInstrumentQuoteWithMismatch(instrument domain.Instrument, quotes []domain.InstrumentQuote) (*domain.InstrumentQuote, bool) {
 	var selection currentQuoteSelection[*domain.InstrumentQuote]
+	mismatch := false
 	for index := range quotes {
 		quote := &quotes[index]
 		if quote.InstrumentID != instrument.ID || !quoteSourceAllowed(instrument.QuoteSource, quote.SourceKind) || quote.Currency != instrument.QuoteCurrency {
 			continue
 		}
+		if quote.SourceKind == domain.QuoteSourceProvider && !currentProviderBindingMatches(instrument, *quote) {
+			mismatch = true
+			continue
+		}
 		selection.add(quote, instrumentQuoteOrder(*quote))
 	}
-	return selection.selected()
+	selected := selection.selected()
+	return selected, selected == nil && mismatch
 }
 
 // Agent observations can supplement a saved provider or manual preference.
@@ -742,10 +765,7 @@ func selectHistoricalInstrumentQuoteWithCoverageAtMarketDate(instrument domain.I
 			if quote.SourceKind != domain.QuoteSourceProvider || quote.ObservationKind != string(InstrumentObservationClose) || quote.ValueEffectiveAt.IsZero() {
 				continue
 			}
-			if instrument.ProviderKey == nil || strings.TrimSpace(*instrument.ProviderKey) == "" || strings.ToLower(strings.TrimSpace(quote.SourceKey)) != strings.ToLower(strings.TrimSpace(*instrument.ProviderKey)) {
-				continue
-			}
-			if instrument.ProviderBindingRevision <= 0 || quote.BindingRevision != instrument.ProviderBindingRevision {
+			if !instrument.MatchesProviderBinding(quote.SourceKey, quote.BindingRevision) {
 				continue
 			}
 			if !historicalInstrumentQualityMatches(*quote) {

@@ -367,7 +367,7 @@ func (s *Service) repriceMetalsForFX(ctx context.Context, householdID domain.Hou
 		var evidence metalConversionEvidence
 		var selection currentQuoteSelection[*domain.InstrumentQuote]
 		for _, quote := range quotes {
-			if quote.SourceKind != domain.QuoteSourceProvider || quote.ConversionJSON == "" {
+			if quote.SourceKind != domain.QuoteSourceProvider || quote.ConversionJSON == "" || !currentProviderBindingMatches(instrument, quote) {
 				continue
 			}
 			if err := jsoncodec.Unmarshal([]byte(quote.ConversionJSON), &evidence); err != nil {

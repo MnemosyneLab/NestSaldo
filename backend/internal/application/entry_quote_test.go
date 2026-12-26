@@ -148,7 +148,8 @@ func TestEntryQuoteRejectsOlderProviderBinding(t *testing.T) {
 	}
 	clock(now.Add(time.Second))
 	input.ProviderSymbol = "QA_NEW"
-	if _, err := s.UpdateInstrument(ctx, created.ID, input); err != nil {
+	updated, err := s.UpdateInstrument(ctx, created.ID, input)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if result, err := s.EntryQuote(ctx, request); err != nil || result.Status != "reference_mismatch" || result.Value != "" {
@@ -156,9 +157,11 @@ func TestEntryQuoteRejectsOlderProviderBinding(t *testing.T) {
 	}
 	now = now.Add(3 * time.Second)
 	clock(now)
-	observation.ID = domain.NewInstrumentQuoteID()
-	observation.CreatedAt = now
-	observation.QuotedAt = now.Add(-time.Second)
+	observation, err = domain.NewInstrumentQuote(updated, domain.InstrumentQuoteInput{UnitPrice: price,
+		SourceKind: domain.QuoteSourceProvider, SourceKey: "yahoo_finance", QuotedAt: now.Add(-time.Second)}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := s.repository.AppendInstrumentQuote(ctx, observation); err != nil {
 		t.Fatal(err)
 	}

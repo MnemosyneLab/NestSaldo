@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -313,7 +314,7 @@ func (s *Service) refreshTarget(ctx context.Context, target refreshTarget, marke
 			return providerRefreshFailure(target, providerErr)
 		}
 		quotedAt, timeErr := NormalizeProviderObservationTime(quote.QuotedAt, s.clock())
-		if timeErr != nil || quote.Currency != target.instrument.QuoteCurrency || quote.SourceKey == "" {
+		if timeErr != nil || quote.Currency != target.instrument.QuoteCurrency || !strings.EqualFold(strings.TrimSpace(quote.SourceKey), target.providerKey) {
 			return failedRefresh(target, malformedProviderError()), false
 		}
 		stored, createErr := domain.NewInstrumentQuote(target.instrument, domain.InstrumentQuoteInput{UnitPrice: quote.Price, Currency: quote.Currency, SourceKind: domain.QuoteSourceProvider, SourceKey: quote.SourceKey, QuotedAt: quotedAt, Delayed: quote.Delayed}, s.clock())
@@ -510,7 +511,7 @@ func (s *Service) applyQuoteCache(snapshot domain.PortfolioSnapshot, targets []r
 				}
 				continue
 			}
-			if quote.SourceKind != domain.QuoteSourceProvider || quote.SourceKey != target.providerKey {
+			if quote.SourceKind != domain.QuoteSourceProvider || !currentProviderBindingMatches(target.instrument, quote) {
 				continue
 			}
 			checked := quote.FetchedAt
@@ -641,7 +642,7 @@ func instrumentRefreshTarget(instrument domain.Instrument) refreshTarget {
 		target.skipCode = domain.ErrUnavailable
 		return target
 	}
-	if instrument.ProviderKey == nil || instrument.ProviderSymbol == nil || strings.TrimSpace(*instrument.ProviderKey) == "" || strings.TrimSpace(*instrument.ProviderSymbol) == "" {
+	if instrument.ProviderBindingRevision <= 0 || instrument.ProviderKey == nil || instrument.ProviderSymbol == nil || strings.TrimSpace(*instrument.ProviderKey) == "" || strings.TrimSpace(*instrument.ProviderSymbol) == "" {
 		target.skip = true
 		target.skipCode = domain.ErrValidation
 		return target
@@ -713,5 +714,5 @@ func refreshCacheKey(target refreshTarget, fxProvider string) string {
 	if target.kind == RefreshFXTarget {
 		provider = fxProvider
 	}
-	return target.key + "|" + provider + "|" + target.providerSymbol + "|" + target.instrument.UpdatedAt.Format(time.RFC3339Nano)
+	return target.key + "|" + provider + "|" + target.providerSymbol + "|" + strconv.Itoa(target.instrument.ProviderBindingRevision) + "|" + target.instrument.UpdatedAt.Format(time.RFC3339Nano)
 }
