@@ -1127,6 +1127,7 @@ func computeHoldingBridge(component domain.ComponentID, previous, current domain
 	}
 	expected := q0
 	transferredOut := decimal.Zero
+	var transferClose *positionTransferMark
 	for _, effect := range effects {
 		if effect.activity.TradeDetail != nil && effect.activity.TradeDetail.HoldingID == *component.HoldingID {
 			// A trade fee may be projected onto this holding as a return-only
@@ -1155,6 +1156,18 @@ func computeHoldingBridge(component domain.ComponentID, previous, current domain
 			expected = expected.Add(quantity)
 		}
 		if effect.activity.Kind == domain.ActivityPositionTransfer && effect.effect.Quantity != nil && effect.effect.HoldingID != nil && *effect.effect.HoldingID == *component.HoldingID {
+			if effect.neutral && effect.effect.Classification == domain.ClassificationInternalTransfer {
+				// Equal and opposite segments at one mark keep both sides balanced,
+				// including zero closes after a purchase, onward transfer or sale.
+				transferClose = effect.transferMark
+				if transferClose == nil {
+					return holdingBridge{partial: true}, nil
+				}
+				quantity := signedDirection(effect.effect.Direction, effect.effect.Quantity.Decimal())
+				segments = append(segments, segment{quantity: quantity, price: transferClose.price, fxQuote: transferClose.fxQuote})
+				expected = expected.Add(quantity)
+				continue
+			}
 			// A priced adjustment establishes a new valuation segment just
 			// like a trade. Keep its notional in Adjustment and attribute only
 			// the movement after that entry to price/FX returns.
@@ -1211,7 +1224,12 @@ func computeHoldingBridge(component domain.ComponentID, previous, current domain
 		if quantityMismatch || net.Abs().GreaterThan(decimal.NewFromFloat(1e-8)) {
 			return holdingBridge{partial: true}, nil
 		}
-		if len(segments) > 0 {
+		if transferClose != nil {
+			// The receiver can sell out while other units remain in the
+			// household. Use their close for the same price/FX split as
+			// selling those units directly from the source.
+			closePrice, closeFXQuote = transferClose.price, transferClose.fxQuote
+		} else if len(segments) > 0 {
 			last := segments[len(segments)-1]
 			closePrice, closeFXQuote = last.price, last.fxQuote
 		}
