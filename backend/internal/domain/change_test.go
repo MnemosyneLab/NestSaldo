@@ -513,3 +513,25 @@ func TestManualValueContributionsTransferWithoutExternalIncome(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveLocalDateTimeAcrossMidnightTransitions(t *testing.T) {
+	for _, tc := range []struct{ zone, day, clock, wantUTC string }{
+		{"America/Santiago", "2024-09-08", "12:00", "2024-09-08T15:00:00Z"},
+		{"America/Santiago", "2024-09-09", "12:00", "2024-09-09T15:00:00Z"},
+		{"America/Havana", "2026-03-08", "12:00", "2026-03-08T16:00:00Z"},
+		{"America/Havana", "2026-03-08", "01:00:17", "2026-03-08T05:00:17Z"},
+		{"America/Santiago", "2024-09-08", "00:30", ""},
+		{"America/Havana", "2026-03-08", "00:30:17", ""},
+		{"America/Havana", "2025-11-02", "00:30", ""},
+		{"Pacific/Apia", "2011-12-30", "12:00", ""},
+	} {
+		got, err := ResolveLocalDateTime(tc.day, tc.clock, tc.zone)
+		if tc.wantUTC == "" {
+			if e, ok := err.(*Error); !ok || e.Code != ErrInvalidChangeTime || e.Field != "time" {
+				t.Errorf("%+v: expected invalid local time, got %v, %v", tc, got, err)
+			}
+		} else if err != nil || got.Format(time.RFC3339) != tc.wantUTC {
+			t.Errorf("%+v: got %v, %v", tc, got, err)
+		}
+	}
+}
