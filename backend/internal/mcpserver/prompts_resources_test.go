@@ -6,10 +6,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/application"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/domain"
 	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/jsoncodec"
+	"github.com/MnemosyneLab/NestSaldo/backend/v2/internal/testfixture"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -241,7 +243,7 @@ func TestMCPResourcesAndTemplates(t *testing.T) {
 
 func TestMCPWealthReportResourceEndToEnd(t *testing.T) {
 	t.Parallel()
-	s, _, _, _ := wealthReportMCPFixture(t)
+	s, app, _, _ := wealthReportMCPFixture(t)
 	if _, err := s.Enable(ReadWrite); err != nil {
 		t.Fatal(err)
 	}
@@ -283,6 +285,9 @@ func TestMCPWealthReportResourceEndToEnd(t *testing.T) {
 		period := row["period"].(map[string]any)
 		id := period["id"].(string)
 		uri, _ := row["resourceUri"].(string)
+		if _, linked := row["resourceUri"]; linked != (id == julyID || id == week1ID) {
+			t.Errorf("only saved periods should have a resource: %s linked=%v", id, linked)
+		}
 		foundByID[id] = uri
 	}
 
@@ -321,6 +326,20 @@ func TestMCPWealthReportResourceEndToEnd(t *testing.T) {
 		}
 	}
 
+	// The archive remains intact when the ledger clock crosses back into July.
+	testfixture.SetClock(app, func() time.Time { return time.Date(2026, 7, 31, 23, 59, 59, 0, time.UTC) })
+	if _, err := c.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: foundByID[julyID]}); err == nil {
+		t.Error("saved URI returned the future close of a reopened month")
+	}
+	for _, entry := range readJSON(resourceURIWealthReportsIdx)["periods"].([]any) {
+		if _, linked := entry.(map[string]any)["resourceUri"]; linked {
+			t.Error("reopened periods cannot be linked to closed reports")
+		}
+	}
+	testfixture.SetClock(app, func() time.Time { return time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC) })
+	if restored := readJSON(foundByID[julyID]); restored["version"] != float64(1) {
+		t.Fatalf("reclosed period lost its archive: %+v", restored)
+	}
 	// Ungenerated valid period IDs and malformed IDs must still fail cleanly.
 	for _, badURI := range []string{
 		"nestsaldo://wealth-reports/" + ungeneratedWeekID,

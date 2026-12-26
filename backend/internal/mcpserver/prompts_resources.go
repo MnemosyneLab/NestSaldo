@@ -373,7 +373,7 @@ func (s *Service) registerResources(set *toolSet, mode string) {
 		URI:         resourceURIWealthReportsIdx,
 		Name:        "wealth_reports_index",
 		Title:       "Wealth Reports Index",
-		Description: "Summary counts and up to 24 recent period headers for weekly, monthly, quarterly and annual wealth reports. Call list_wealth_reports for full filtering and paging.",
+		Description: "Summary counts and up to 24 recent periods. Only saved reports include a resource URI. Use get_wealth_report with preview=true for an open period with closed days, or list_wealth_reports for filtering and paging.",
 		MIMEType:    resourceJSONMIME,
 		Annotations: &mcp.Annotations{Audience: []mcp.Role{"assistant", "user"}},
 	}, func(ctx context.Context, _ *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
@@ -412,13 +412,13 @@ func (s *Service) registerResources(set *toolSet, mode string) {
 		summary.MatchedCount = len(rows)
 		type wealthReportIndexEntry struct {
 			application.WealthReportRow
-			ResourceURI string `json:"resourceUri"`
+			ResourceURI string `json:"resourceUri,omitempty"`
 		}
 		entries := make([]wealthReportIndexEntry, len(rows))
 		for i, row := range rows {
-			entries[i] = wealthReportIndexEntry{
-				WealthReportRow: row,
-				ResourceURI:     wealthReportResourceURI(row.Period.ID),
+			entries[i].WealthReportRow = row
+			if row.Version > 0 && !row.Period.Preview {
+				entries[i].ResourceURI = wealthReportResourceURI(row.Period.ID)
 			}
 		}
 		return jsonResourceResult(resourceURIWealthReportsIdx, map[string]any{
