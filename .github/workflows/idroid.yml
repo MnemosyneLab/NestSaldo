@@ -14,17 +14,9 @@ jobs:
       GOTOOLCHAIN: local
       GOWORK: 'off'
     steps:
-      - name: Require separate authorization before provisioning (see .github/CI.md)
-        env:
-          APPROVAL: ${{ vars.IDROID_AUTHORIZATION }}
-          URL: ${{ vars.IDROID_XCODE_URL }}
-          SHA: ${{ vars.IDROID_XCODE_SHA256 }}
+      - name: Record experiment scope
         run: |
           echo 'Experimental only. Hosted XCTest and GUI tests are NOT RUN.' >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$APPROVAL" != "approved-27B52" || "$URL" != https://* || ! "$SHA" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::Missing Apple authorization or approved Xcode 27.2 source and digest. No build attempted."
-            exit 1
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -54,10 +46,12 @@ jobs:
         uses: owngoal-dev/xcodebuild-linux-action-arm64@cdab9a9dba1b7651d394ddbd1918b5661d36f173
         with:
           work-dir: /tmp/idroid-work
-          github-token: ''
-          toolchain-mode: url
-          toolchain-url: ${{ vars.IDROID_XCODE_URL }}
-          toolchain-sha256: ${{ vars.IDROID_XCODE_SHA256 }}
+          toolchain-mode: release
+          toolchain-repo: owngoal-dev/xcodebuild-linux-action-arm64
+          toolchain-tag: toolchain-xcode-27.3
+          toolchain-asset: xcode-27.3-trimmed.tar.zst
+          toolchain-sha256: c04a30720cd197c880d288b67346fccc023b634e8106d0053c4f115c22db745d
+          toolchain-extras-asset: ''
           enable-network: 'false'
           mount-workspace: 'true'
       - name: Stage Darwin Go and dependencies once

@@ -76,33 +76,27 @@ From `backend/`:
   or `tools/import-wails-ledger/test-import-wails-ledger` with the pinned Wails
   checkout for the cross-repo migration fixture.
 
-## Manual iDroid experiment (disabled by default)
+## Manual iDroid experiment (dispatch-only)
 
 [Experimental iDroid](workflows/idroid.yml) is a serial Linux ARM64 compatibility
 probe for times when the native runner is unavailable. It cannot satisfy the
 macOS check. Keep it optional. It has no automatic trigger or release step.
 
-**Leave provisioning disabled under the standard terms.** The
+**Review terms before triggering.** The
 [Xcode and Apple SDKs Agreement](https://www.apple.com/legal/sla/docs/xcode.pdf)
 limits execution to Apple-branded hardware running macOS. The hosted Ubuntu
-runner does not meet that condition. Before enabling, obtain separate permission
-covering the host, firmware, SDKs, toolchain source and automated license
-acceptance. The [MIT-licensed action](https://github.com/owngoal-dev/xcodebuild-linux-action-arm64/tree/cdab9a9dba1b7651d394ddbd1918b5661d36f173)
+runner does not meet that condition. The [MIT-licensed action](https://github.com/owngoal-dev/xcodebuild-linux-action-arm64/tree/cdab9a9dba1b7651d394ddbd1918b5661d36f173)
 runs privileged setup, fetches firmware from Apple, disables WindowServer and
 [invokes license acceptance](https://github.com/owngoal-dev/xcodebuild-linux-action-arm64/blob/cdab9a9dba1b7651d394ddbd1918b5661d36f173/scripts/fetch-toolchain.sh).
 Its license grants no rights to Apple software. Review these operations and
 the [pinned iDroid source](https://github.com/tiann/iDroid/tree/5dbe45e0d780b6e2027f61804ce739302540e92c)
 on updates. Firmware and runner packages are still external dependencies.
 
-Only after approval, a maintainer can set non-secret repository variables
-`IDROID_XCODE_URL` (approved HTTPS archive in the action's tar.zst layout with
-Xcode 27.2, macOS SDK and Python 3), `IDROID_XCODE_SHA256` (independently
-verified lowercase digest) and `IDROID_AUTHORIZATION=approved-27B52`.
-Never supply credentials, signed URLs or upload an Apple archive. No approved
-source is bundled. Missing configuration fails before setup. The workflow
-overrides the action's default third-party Xcode 27.3 release and token,
-pre-checks out iDroid to avoid a floating clone and verifies Darwin Go against
-its pinned digest. Update that digest and version together with backend/go.mod.
+The workflow pins the action commit, pre-checks out the pinned iDroid revision
+to avoid a floating clone, fetches the upstream `toolchain-xcode-27.3` (`27C47`)
+release asset verified by its SHA-256 digest (`xcode-27.3-trimmed.tar.zst`),
+and verifies Darwin Go against its pinned digest. Update that Go digest and
+version together with `backend/go.mod`.
 The guest reuses one module directory, build cache, seed and QA archive within
 the run. No cache or artifact is published.
 

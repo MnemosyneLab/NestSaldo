@@ -7,7 +7,13 @@ GO_EXECUTABLE="$(command -v go)"
 SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
 export GO_EXECUTABLE SDKROOT
 go version
-xcodebuild -version | grep -Fx 'Build version 27B52'
+xcode_version="$(xcodebuild -version)"
+printf '%s\n' "$xcode_version"
+if [[ "$PWD" == /work/workspace ]]; then
+    printf '%s\n' "$xcode_version" | grep -Fx 'Build version 27C47'
+else
+    printf '%s\n' "$xcode_version" | grep -Eq '^Build version (27B52|27C47)$'
+fi
 /usr/bin/python3 -c 'import sqlite3, zoneinfo'
 
 mkdir -p .local/idroid
