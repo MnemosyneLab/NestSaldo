@@ -66,6 +66,7 @@ jobs:
         run: bash .github/idroid-provision.sh
       - name: Build QA and execute standalone checks
         env:
+          IDROID_WAIT_NETWORK: '0'
           RUNNER: ${{ steps.guest.outputs.runner }}
           ROOT: ${{ steps.guest.outputs.root }}
           IKERNEL: ${{ steps.guest.outputs.ikernel }}

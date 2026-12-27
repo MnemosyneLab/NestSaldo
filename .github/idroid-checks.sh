@@ -32,9 +32,17 @@ if [[ "$PWD" != /work/workspace ]]; then
     fi
 fi
 echo "Synthetic bridge fixtures: $run"
+xcode_flags=(CODE_SIGNING_ALLOWED=NO)
+if [[ "$PWD" == /work/workspace ]]; then
+    xcode_flags+=(
+        SWIFT_COMPILATION_MODE=wholemodule
+        SWIFT_OPTIMIZATION_LEVEL=-Onone
+        COMPILER_INDEX_STORE_ENABLE=NO
+    )
+fi
 time xcodebuild -quiet -project macOS/NestSaldo.xcodeproj -scheme 'NestSaldo QA' \
     -configuration Debug -destination 'platform=macOS,arch=arm64' \
-    -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO build
+    -derivedDataPath "$derived" "${xcode_flags[@]}" build
 plist="$app/Contents/Info.plist"
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = com.mnemosynelab.nestsaldo.qa
 for key in CFBundleExecutable CFBundleDisplayName; do
@@ -135,26 +143,32 @@ def run_task(name, cmd):
     elapsed = time.monotonic() - started
     return name, proc.returncode, elapsed, proc.stdout
 
-def run_wave(label, tasks):
-    wave_start = time.monotonic()
-    failures = []
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
-        future_map = {pool.submit(run_task, name, cmd): name for name, cmd in tasks}
-        for future in as_completed(future_map):
-            name, rc, elapsed, out = future.result()
-            status = "PASS" if rc == 0 else f"FAIL({rc})"
-            print(f"=== [{status}] {name} ({elapsed:.2f}s) ===", flush=True)
-            if out:
-                print(out.rstrip(), flush=True)
-            if rc != 0:
-                failures.append((name, rc))
-    print(f"--- {label} finished in {time.monotonic() - wave_start:.2f}s ---", flush=True)
-    if failures:
-        summary = ", ".join(f"{name}={rc}" for name, rc in failures)
-        raise SystemExit(f"{label} failed: {summary}")
+# Use a single worker pool: launch wave1 immediately and enqueue wave2 as soon
+# as overview finishes warming .build/native-bridge-modules (no barrier wait on build-cache).
+total_start = time.monotonic()
+failures = []
+wave2_submitted = False
+with ThreadPoolExecutor(max_workers=jobs) as pool:
+    pending = {pool.submit(run_task, name, cmd): name for name, cmd in wave1}
+    while pending:
+        done = next(as_completed(pending))
+        pending.pop(done)
+        name, rc, elapsed, out = done.result()
+        status = "PASS" if rc == 0 else f"FAIL({rc})"
+        print(f"=== [{status}] {name} ({elapsed:.2f}s) ===", flush=True)
+        if out:
+            print(out.rstrip(), flush=True)
+        if rc != 0:
+            failures.append((name, rc))
+        if name == "overview" and rc == 0 and not wave2_submitted:
+            wave2_submitted = True
+            for suite_name, suite_cmd in wave2:
+                pending[pool.submit(run_task, suite_name, suite_cmd)] = suite_name
 
-run_wave("wave1", wave1)
-run_wave("wave2", wave2)
+print(f"--- all standalone checks finished in {time.monotonic() - total_start:.2f}s ---", flush=True)
+if failures:
+    summary = ", ".join(f"{name}={rc}" for name, rc in failures)
+    raise SystemExit(f"checks failed: {summary}")
 PY
 
 echo 'Standalone checks complete. Hosted XCTest and GUI tests NOT RUN.'

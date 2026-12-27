@@ -30,12 +30,13 @@ TOOLS_CACHE="$CACHE/tools"
 GOMOD_CACHE="$CACHE/go-modules"
 GOBUILD_CACHE="$CACHE/go-build"
 XCODE_ARCHIVE="$WORK/$XCODE_ASSET"
+XCODE_STAGE="$WORK/xcode-stage"
 GO_TARBALL="$TOOLS_CACHE/go${GO_VERSION}.darwin-arm64.tar.gz"
 
 test "$(uname -s)-$(uname -m)" = Linux-aarch64
 grep -Fx "go ${GO_VERSION}" backend/go.mod
 
-mkdir -p "$WORK" "$BUILD_DIR" "$TOOLS_CACHE" "$GOMOD_CACHE" "$GOBUILD_CACHE" "$WORK/go-stage"
+mkdir -p "$WORK" "$BUILD_DIR" "$TOOLS_CACHE" "$GOMOD_CACHE" "$GOBUILD_CACHE" "$WORK/go-stage" "$XCODE_STAGE"
 
 # Fetch pinned upstream helper scripts (fwprep patch, firmware fetcher, launchd config, runner).
 if [[ ! -d "$ACTION_DIR/.git" ]]; then
@@ -75,13 +76,15 @@ else
     rm -rf "$IDROID_DIR"
 fi
 
-# Overlap Xcode download+verify and Darwin Go staging with Apple IPSW fetch + fwprep install.
+# Overlap Xcode download+verify+extract and Darwin Go staging with Apple IPSW fetch + fwprep install.
 (
     set -euo pipefail
-    echo "[idroid-provision] downloading and verifying ${XCODE_ASSET} in background"
+    echo "[idroid-provision] downloading, verifying and extracting ${XCODE_ASSET} in background"
     gh release download "$XCODE_TAG" --repo "$XCODE_REPO" --pattern "$XCODE_ASSET" --output "$XCODE_ARCHIVE"
     printf '%s  %s\n' "$XCODE_SHA256" "$XCODE_ARCHIVE" | sha256sum --check -
-    echo "[idroid-provision] ${XCODE_ASSET} verified"
+    zstd -d -T0 < "$XCODE_ARCHIVE" | tar -xf - -C "$XCODE_STAGE"
+    rm -f "$XCODE_ARCHIVE"
+    echo "[idroid-provision] ${XCODE_ASSET} verified and staged"
 ) &
 xcode_pid=$!
 
@@ -122,9 +125,13 @@ mkdir -p "$ROOT/work" "$ROOT/private/tmp" "$ROOT/private/var/db" \
 wait "$xcode_pid"
 wait "$go_pid"
 
-echo "[idroid-provision] extracting ${XCODE_ASSET} into guest rootfs"
-zstd -d -T0 < "$XCODE_ARCHIVE" | tar -xf - -C "$ROOT"
-rm -f "$XCODE_ARCHIVE"
+echo "[idroid-provision] moving staged Xcode into guest rootfs"
+mkdir -p "$ROOT/Applications" "$ROOT/Library"
+mv "$XCODE_STAGE/Applications/Xcode.app" "$ROOT/Applications/Xcode.app"
+if [[ -d "$XCODE_STAGE/Library" ]]; then
+    cp -alf "$XCODE_STAGE/Library/." "$ROOT/Library/"
+fi
+rm -rf "$XCODE_STAGE"
 ln -sfn /Applications/Xcode.app/Contents/Developer "$ROOT/private/var/db/xcode_select_link"
 
 mv "$WORK/go-stage/go" "$ROOT/work/go"
