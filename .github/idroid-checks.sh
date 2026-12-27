@@ -3,13 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export GOWORK=off GOTOOLCHAIN=local MACOSX_DEPLOYMENT_TARGET=27.0
-GO_EXECUTABLE="$(command -v go)"
-SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
-export GO_EXECUTABLE SDKROOT
-
 if [[ "$PWD" == /work/workspace ]]; then
     /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -license accept >/dev/null 2>&1 || true
 fi
+GO_EXECUTABLE="$(command -v go)"
+SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+export GO_EXECUTABLE SDKROOT
 
 go version
 xcode_version="$(xcodebuild -version)"
