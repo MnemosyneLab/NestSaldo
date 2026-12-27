@@ -34,11 +34,7 @@ fi
 echo "Synthetic bridge fixtures: $run"
 xcode_flags=(CODE_SIGNING_ALLOWED=NO)
 if [[ "$PWD" == /work/workspace ]]; then
-    xcode_flags+=(
-        SWIFT_COMPILATION_MODE=wholemodule
-        SWIFT_OPTIMIZATION_LEVEL=-Onone
-        COMPILER_INDEX_STORE_ENABLE=NO
-    )
+    xcode_flags+=(COMPILER_INDEX_STORE_ENABLE=NO)
 fi
 time xcodebuild -quiet -project macOS/NestSaldo.xcodeproj -scheme 'NestSaldo QA' \
     -configuration Debug -destination 'platform=macOS,arch=arm64' \
