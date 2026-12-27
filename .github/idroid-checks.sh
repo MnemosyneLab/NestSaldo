@@ -6,11 +6,17 @@ export GOWORK=off GOTOOLCHAIN=local MACOSX_DEPLOYMENT_TARGET=27.0
 GO_EXECUTABLE="$(command -v go)"
 SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
 export GO_EXECUTABLE SDKROOT
+
+if [[ "$PWD" == /work/workspace ]]; then
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -license accept >/dev/null 2>&1 || true
+fi
+
 go version
 xcode_version="$(xcodebuild -version)"
 printf '%s\n' "$xcode_version"
 if [[ "$PWD" == /work/workspace ]]; then
     printf '%s\n' "$xcode_version" | grep -Fx 'Build version 27C47'
+    (cd backend && go mod verify)
 else
     printf '%s\n' "$xcode_version" | grep -Eq '^Build version (27B52|27C47)$'
 fi
@@ -42,28 +48,114 @@ echo 'QA app and Go archive built (app not launched)'
 
 export NESTSALDO_BRIDGE_SEED="$run/seed"
 (cd backend && go build -mod=readonly -o "$NESTSALDO_BRIDGE_SEED" ./cmd/native-overview-qa-seed)
+seed_pids=()
 for scenario in complete partial empty; do
-    "$NESTSALDO_BRIDGE_SEED" -dir "$run/$scenario" -scenario "$scenario" > "$run/$scenario.json"
+    "$NESTSALDO_BRIDGE_SEED" -dir "$run/$scenario" -scenario "$scenario" > "$run/$scenario.json" &
+    seed_pids+=("$!")
 done
-time scripts/tests/test-native-bridge "$run" "$run/build"
-time scripts/tests/test-native-overview-parity
-for suite in wealth-reports accounts activity investments maintenance wealth-history asset-changes return-analysis directory local-data preferences themes external-mcp; do
-    time scripts/tests/test-native-management-client "$suite"
-done
-
-time scripts/tests/test-native-catalog
-for check in AssetTreemapChecks AssetStructureChecks; do
-    swiftc macOS/NestSaldo/AssetTreemapLayout.swift macOS/NestSaldo/AssetStructureData.swift \
-        "macOS/Checks/$check.swift" -o "$run/$check"
-    "$run/$check"
-done
-for check in LedgerClockDialChecks LedgerDateRangeChecks; do
-    swiftc macOS/NestSaldo/Components/Inputs/InputModels.swift "macOS/Checks/$check.swift" -o "$run/$check"
-    "$run/$check"
+for pid in "${seed_pids[@]}"; do
+    wait "$pid"
 done
 
 # The header invalidation regression skips itself on other platforms.
 test "$(uname -s)-$(uname -m)" = Darwin-arm64
-time python3 scripts/tests/test-macos-build-cache.py -v 2>&1 | tee "$run/cache.log"
-grep -Fx OK "$run/cache.log"
+
+jobs="${IDROID_JOBS:-}"
+if [[ -z "$jobs" ]]; then
+    cpus="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+    jobs=$((cpus > 4 ? 4 : cpus))
+    if [[ "$jobs" -lt 1 ]]; then jobs=1; fi
+fi
+echo "Running standalone checks with concurrency=$jobs"
+
+# Wave 1 runs overview (warms .build/native-bridge-modules) concurrently with
+# independent C bridge, catalog, standalone Swift geometry/input checks and cache regressions.
+# Wave 2 runs all 13 management suites concurrently using the warmed SDK module cache.
+/usr/bin/python3 - "$run" "$jobs" <<'PY'
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+run_dir = Path(sys.argv[1])
+jobs = int(sys.argv[2])
+
+standalone_swift = (
+    "set -euo pipefail\n"
+    f'run="{run_dir}"\n'
+    "for check in AssetTreemapChecks AssetStructureChecks; do\n"
+    '  swiftc macOS/NestSaldo/AssetTreemapLayout.swift macOS/NestSaldo/AssetStructureData.swift "macOS/Checks/$check.swift" -o "$run/$check"\n'
+    '  "$run/$check"\n'
+    "done\n"
+    "for check in LedgerClockDialChecks LedgerDateRangeChecks; do\n"
+    '  swiftc macOS/NestSaldo/Components/Inputs/InputModels.swift "macOS/Checks/$check.swift" -o "$run/$check"\n'
+    '  "$run/$check"\n'
+    "done\n"
+)
+
+cache_check = (
+    "set -euo pipefail\n"
+    f'log="{run_dir}/cache.log"\n'
+    'python3 scripts/tests/test-macos-build-cache.py -v 2>&1 | tee "$log"\n'
+    'grep -Fx OK "$log"\n'
+)
+
+wave1 = [
+    ("overview", ["scripts/tests/test-native-overview-parity"]),
+    ("build-cache", ["/bin/bash", "-c", cache_check]),
+    ("catalog", ["scripts/tests/test-native-catalog"]),
+    ("c-bridge+swift-checks", ["/bin/bash", "-c",
+        f'set -euo pipefail\nscripts/tests/test-native-bridge "{run_dir}" "{run_dir}/build"\n{standalone_swift}']),
+]
+
+# Longest-processing-time first for tightest 4-way packing.
+wave2 = [
+    (suite, ["scripts/tests/test-native-management-client", suite])
+    for suite in (
+        "wealth-reports",
+        "return-analysis",
+        "investments",
+        "wealth-history",
+        "asset-changes",
+        "activity",
+        "maintenance",
+        "local-data",
+        "external-mcp",
+        "accounts",
+        "preferences",
+        "themes",
+        "directory",
+    )
+]
+
+def run_task(name, cmd):
+    started = time.monotonic()
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    elapsed = time.monotonic() - started
+    return name, proc.returncode, elapsed, proc.stdout
+
+def run_wave(label, tasks):
+    wave_start = time.monotonic()
+    failures = []
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        future_map = {pool.submit(run_task, name, cmd): name for name, cmd in tasks}
+        for future in as_completed(future_map):
+            name, rc, elapsed, out = future.result()
+            status = "PASS" if rc == 0 else f"FAIL({rc})"
+            print(f"=== [{status}] {name} ({elapsed:.2f}s) ===", flush=True)
+            if out:
+                print(out.rstrip(), flush=True)
+            if rc != 0:
+                failures.append((name, rc))
+    print(f"--- {label} finished in {time.monotonic() - wave_start:.2f}s ---", flush=True)
+    if failures:
+        summary = ", ".join(f"{name}={rc}" for name, rc in failures)
+        raise SystemExit(f"{label} failed: {summary}")
+
+run_wave("wave1", wave1)
+run_wave("wave2", wave2)
+PY
+
 echo 'Standalone checks complete. Hosted XCTest and GUI tests NOT RUN.'

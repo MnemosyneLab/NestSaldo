@@ -92,13 +92,18 @@ Its license grants no rights to Apple software. Review these operations and
 the [pinned iDroid source](https://github.com/tiann/iDroid/tree/5dbe45e0d780b6e2027f61804ce739302540e92c)
 on updates. Firmware and runner packages are still external dependencies.
 
-The workflow pins the action commit, pre-checks out the pinned iDroid revision
-to avoid a floating clone, fetches the upstream `toolchain-xcode-27.3` (`27C47`)
-release asset verified by its SHA-256 digest (`xcode-27.3-trimmed.tar.zst`),
-and verifies Darwin Go against its pinned digest. Update that Go digest and
-version together with `backend/go.mod`.
-The guest reuses one module directory, build cache, seed and QA archive within
-the run. No cache or artifact is published.
+The workflow pins the upstream helper scripts, pre-checks out the pinned iDroid
+revision to avoid a floating clone, fetches the upstream `toolchain-xcode-27.3`
+(`27C47`) release asset verified by its SHA-256 digest
+(`xcode-27.3-trimmed.tar.zst`), and verifies Darwin Go against its pinned digest.
+Update that Go digest and version together with `backend/go.mod`.
+Open-source host tools (`ikernel`, `fwprep`, the Darwin Go archive) and Go
+module/build caches are cached via `actions/cache`; Apple firmware, macOS
+rootfs and Xcode archives are never cached or published as artifacts.
+Inside the guest, [idroid-checks.sh](idroid-checks.sh) builds the unsigned QA
+app and Go archive once, then runs the independent C, overview, 13 management
+suites, catalog, geometry, input model and cache regressions concurrently across
+four workers.
 
 After the workflow exists on the [default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch),
 select **Actions → Experimental iDroid → Run workflow** on a trusted ref, or run

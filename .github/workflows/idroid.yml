@@ -13,6 +13,8 @@ jobs:
     env:
       GOTOOLCHAIN: local
       GOWORK: 'off'
+      IDROID_WORK_DIR: /tmp/idroid-work
+      IDROID_CACHE_DIR: /tmp/idroid-cache
     steps:
       - name: Record experiment scope
         run: |
@@ -30,48 +32,43 @@ jobs:
           else
             test "$?" -eq 1
           fi
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      - name: Cache open-source iDroid host tools and Darwin Go archive
+        id: tools-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/idroid-cache/tools
+          key: idroid-tools-ubuntu24-arm64-5dbe45e0d780-cdab9a9dba1b-go1.27.4
+      - name: Cache Go modules
+        id: gomod-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/idroid-cache/go-modules
+          key: idroid-gomod-go1.27.4-${{ hashFiles('backend/go.sum') }}
+      - name: Cache Darwin Go build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/idroid-cache/go-build
+          key: idroid-gocache-darwin-arm64-go1.27.4-27C47-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            idroid-gocache-darwin-arm64-go1.27.4-27C47-${{ hashFiles('backend/go.sum') }}-
+            idroid-gocache-darwin-arm64-go1.27.4-27C47-
+      - name: Setup host Go on cache miss
+        if: steps.tools-cache.outputs.cache-hit != 'true' || steps.gomod-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: backend/go.mod
           cache: false
-      - name: Pin iDroid before the action can clone its default branch
-        run: |
-          repo=/tmp/idroid-work/iDroid
-          revision=5dbe45e0d780b6e2027f61804ce739302540e92c
-          git init "$repo"
-          git -C "$repo" fetch --depth=1 https://github.com/tiann/iDroid.git "$revision"
-          git -C "$repo" checkout --detach "$revision"
-      - name: Provision headless guest
+      - name: Provision headless guest and overlap Xcode/Go staging
         id: guest
-        uses: owngoal-dev/xcodebuild-linux-action-arm64@cdab9a9dba1b7651d394ddbd1918b5661d36f173
-        with:
-          work-dir: /tmp/idroid-work
-          toolchain-mode: release
-          toolchain-repo: owngoal-dev/xcodebuild-linux-action-arm64
-          toolchain-tag: toolchain-xcode-27.3
-          toolchain-asset: xcode-27.3-trimmed.tar.zst
-          toolchain-sha256: c04a30720cd197c880d288b67346fccc023b634e8106d0053c4f115c22db745d
-          toolchain-extras-asset: ''
-          enable-network: 'false'
-          mount-workspace: 'true'
-      - name: Stage Darwin Go and dependencies once
         env:
-          ROOT: ${{ steps.guest.outputs.root }}
-        run: |
-          grep -Fx 'go 1.27.4' backend/go.mod
-          curl -fsSL https://go.dev/dl/go1.27.4.darwin-arm64.tar.gz -o "$RUNNER_TEMP/go.tar.gz"
-          echo "91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4  $RUNNER_TEMP/go.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/go.tar.gz" -C "$ROOT/work"
-          export GOMODCACHE="$ROOT/work/modules"
-          cd backend
-          go mod download
-          go mod verify
-          git diff --exit-code -- go.mod go.sum
-      - name: Build QA and execute standalone checks serially
+          GH_TOKEN: ${{ github.token }}
+          GOMOD_CACHE_HIT: ${{ steps.gomod-cache.outputs.cache-hit }}
+        run: bash .github/idroid-provision.sh
+      - name: Build QA and execute standalone checks
         env:
           RUNNER: ${{ steps.guest.outputs.runner }}
           ROOT: ${{ steps.guest.outputs.root }}
           IKERNEL: ${{ steps.guest.outputs.ikernel }}
         run: |
           "$RUNNER" --root "$ROOT" --ikernel "$IKERNEL" --timeout 2100 -- \
-            /bin/bash -c 'export PATH=/work/go/bin:$PATH GOMODCACHE=/work/modules GOPROXY=off; exec /bin/bash /work/workspace/.github/idroid-checks.sh'
+            /bin/bash -c 'export PATH=/work/go/bin:$PATH GOCACHE=/work/go-cache GOMODCACHE=/work/modules GOPROXY=off; exec /bin/bash /work/workspace/.github/idroid-checks.sh'
